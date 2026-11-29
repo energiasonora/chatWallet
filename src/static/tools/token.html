@@ -1,0 +1,799 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Token soberano · crear y desplegar un ERC-20 sin dueño</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/ethers/6.13.2/ethers.umd.min.js"></script>
+<script src="token-soberano-contract.js"></script>
+<style>
+  :root{
+    --bg:#FAFAF7; --panel:#FFFFFF; --ink:#1A1B22; --muted:#6B6E7B;
+    --line:#E4E2DA; --accent:#4338CA;
+    --a:#2563EB; --b:#B45309; --c:#7C3AED; --d:#0F766E;
+    --ok:#15803D; --bad:#DC2626; --warn:#B45309;
+    --mono:ui-monospace,'SF Mono','Cascadia Mono',Menlo,Consolas,monospace;
+  }
+  *{box-sizing:border-box; margin:0}
+  body{
+    background:var(--bg); color:var(--ink);
+    font:16px/1.55 system-ui,-apple-system,'Segoe UI',Roboto,sans-serif;
+    padding:2rem 1rem 5rem;
+  }
+  .wrap{max-width:880px; margin:0 auto}
+  header{margin-bottom:2.5rem; position:relative}
+  .back{font:600 .78rem/1 var(--mono); color:var(--muted); text-decoration:none; display:inline-block; margin-bottom:1rem}
+  .back:hover{color:var(--ink)}
+  h1{font-size:1.7rem; letter-spacing:-.02em; line-height:1.2; padding-right:9rem}
+  header p{color:var(--muted); margin-top:.5rem; max-width:62ch}
+  .langs{position:absolute; top:0; right:0; display:flex; gap:.3rem}
+  .langs button{
+    font:600 .72rem/1 var(--mono); padding:.45rem .6rem; border-radius:6px;
+    border:1px solid var(--line); background:var(--panel); color:var(--muted); cursor:pointer;
+  }
+  .langs button.active{border-color:var(--ink); background:var(--ink); color:#fff}
+  .step{
+    background:var(--panel); border:1px solid var(--line); border-radius:10px;
+    padding:1.4rem 1.5rem; margin-bottom:1.4rem;
+  }
+  .step h2{font-size:1.05rem; margin-bottom:.25rem}
+  .step .why{color:var(--muted); font-size:.88rem; margin-bottom:1rem; max-width:66ch}
+  code{font-family:var(--mono); background:#F1F0EA; padding:.1em .35em; border-radius:4px; font-size:.92em}
+  .tag{
+    display:inline-block; font:600 .7rem/1 var(--mono); color:var(--accent);
+    border:1px solid var(--accent); border-radius:99px; padding:.3rem .6rem;
+    margin-bottom:.7rem; letter-spacing:.06em;
+  }
+  label.l{display:block; font-size:.8rem; font-weight:600; color:var(--muted); margin:.8rem 0 .3rem}
+  input[type=text], select{
+    width:100%; font:.85rem/1.5 var(--mono); padding:.6rem .7rem;
+    border:1px solid var(--line); border-radius:7px; background:#FCFCFA; color:var(--ink);
+  }
+  input:focus, select:focus{outline:2px solid var(--accent); outline-offset:1px}
+  .grid2{display:grid; grid-template-columns:1fr 1fr; gap:0 1rem}
+  @media (max-width:560px){ .grid2{grid-template-columns:1fr} h1{padding-right:0; margin-top:2.6rem} }
+  button.b{
+    font:600 .85rem/1 inherit; padding:.65rem 1.1rem; border-radius:7px;
+    border:1px solid var(--ink); background:var(--ink); color:#fff; cursor:pointer;
+  }
+  button.b.secondary{background:transparent; color:var(--ink)}
+  button.b:hover{opacity:.85}
+  button.b:disabled{opacity:.4; cursor:not-allowed}
+  button:focus-visible{outline:2px solid var(--accent); outline-offset:2px}
+  .row{display:flex; gap:.6rem; flex-wrap:wrap; margin-top:.9rem; align-items:center}
+  .field{margin-top:.8rem}
+  .field .k{font:600 .72rem/1 var(--mono); color:var(--muted); letter-spacing:.05em}
+  .field .val{
+    font:.82rem/1.6 var(--mono); word-break:break-all; margin-top:.25rem;
+    background:#FCFCFA; border:1px solid var(--line); border-radius:7px; padding:.55rem .7rem;
+  }
+  .val.empty{color:var(--muted); font-style:italic}
+  .val a{color:var(--accent)}
+  .cando{display:grid; grid-template-columns:1fr 1fr; gap:1rem; margin-top:1rem}
+  @media (max-width:560px){ .cando{grid-template-columns:1fr} }
+  .cando div{border:1px solid var(--line); border-radius:8px; padding:.8rem 1rem; font-size:.85rem}
+  .cando h3{font-size:.78rem; font-family:var(--mono); letter-spacing:.05em; margin-bottom:.4rem}
+  .cando .yes h3{color:var(--ok)} .cando .no h3{color:var(--bad)}
+  .cando ul{padding-left:1.1rem; color:var(--ink)}
+  .cando li{margin:.15rem 0}
+  details{margin-top:.8rem; border:1px solid var(--line); border-radius:7px; background:#FCFCFA}
+  summary{cursor:pointer; padding:.6rem .8rem; font:600 .8rem/1.3 var(--mono); color:var(--muted)}
+  pre{font:.76rem/1.55 var(--mono); padding:.2rem .9rem .9rem; overflow:auto; max-height:420px; white-space:pre}
+  .words{font:.76rem/1.75 var(--mono); word-break:break-all; margin-top:.4rem;
+    background:#FCFCFA; border:1px solid var(--line); border-radius:7px; padding:.6rem .8rem}
+  .words .w{display:block}
+  .words .i{color:var(--muted); user-select:none; display:inline-block; width:2.4rem}
+  .w.ca{color:var(--a)} .w.cb{color:var(--b)} .w.cc{color:var(--c)} .w.cd{color:var(--d)} .w.cx{color:var(--muted)}
+  .legend{display:flex; gap:1.1rem; flex-wrap:wrap; margin-top:.5rem; font:.74rem var(--mono)}
+  .legend span::before{content:'■ '}
+  .legend .la{color:var(--a)} .legend .lb{color:var(--b)} .legend .lc{color:var(--c)} .legend .ld{color:var(--d)} .legend .lx{color:var(--muted)}
+  .modes{display:flex; gap:1.2rem; margin-top:.4rem; font-size:.88rem; flex-wrap:wrap}
+  .modes label{display:flex; align-items:center; gap:.4rem; cursor:pointer}
+  .box{margin-top:1rem; padding:.7rem .9rem; border-radius:7px; font-size:.86rem; display:none}
+  .box.show{display:block}
+  .box.ok{background:#F0FDF4; border:1px solid var(--ok); color:var(--ok); font-weight:600}
+  .box.bad{background:#FEF2F2; border:1px solid var(--bad); color:var(--bad); font-weight:600}
+  .box.warn{background:#FFFBEB; border:1px solid var(--warn); color:#78350F}
+  .box.info{background:#F5F5FF; border:1px solid #C7C8F0; color:var(--ink)}
+  .box label{display:flex; gap:.5rem; align-items:flex-start; margin-top:.5rem; font-weight:600; cursor:pointer}
+  .note{font-size:.8rem; color:var(--muted); margin-top:.8rem; max-width:68ch}
+  .arrow{text-align:center; color:var(--muted); font-size:1.3rem; margin:-.4rem 0 1rem}
+  .status{font:.8rem/1.5 var(--mono); color:var(--muted); margin-top:.6rem; min-height:1.2em}
+  footer{margin-top:2rem; font-size:.8rem; color:var(--muted)}
+  [hidden]{display:none !important}
+  [hidden]{display:none !important}
+</style>
+</head>
+<body>
+<div class="wrap">
+
+<header>
+  <a class="back" href="./" data-i18n="back"></a>
+  <div class="langs" role="group" aria-label="Language">
+    <button data-lang="es" class="active">ES</button>
+    <button data-lang="en">EN</button>
+    <button data-lang="fr">FR</button>
+  </div>
+  <h1 data-i18n="h1"></h1>
+  <p data-i18n-html="intro"></p>
+</header>
+
+<!-- PASO 1 · DISEÑO -->
+<section class="step">
+  <span class="tag" data-i18n="tag1"></span>
+  <h2 data-i18n="h2_1"></h2>
+  <p class="why" data-i18n-html="why1"></p>
+  <div class="grid2">
+    <div><label class="l" for="inName" data-i18n="lblName"></label>
+      <input type="text" id="inName" maxlength="64" spellcheck="false"></div>
+    <div><label class="l" for="inSymbol" data-i18n="lblSymbol"></label>
+      <input type="text" id="inSymbol" maxlength="12" spellcheck="false" autocapitalize="characters"></div>
+    <div><label class="l" for="inSupply" data-i18n="lblSupply"></label>
+      <input type="text" id="inSupply" inputmode="decimal" value="1000000" spellcheck="false"></div>
+    <div><label class="l" for="inTo" data-i18n="lblTo"></label>
+      <input type="text" id="inTo" placeholder="0x… (vacío = quien despliega)" spellcheck="false"></div>
+  </div>
+  <div class="field"><div class="k" data-i18n="kSupplyRaw"></div><div class="val empty" id="outSupplyRaw">—</div></div>
+  <div class="box bad" id="designErr"></div>
+  <div class="cando">
+    <div class="yes"><h3 data-i18n="canTitle"></h3><ul data-i18n-html="canList"></ul></div>
+    <div class="no"><h3 data-i18n="cantTitle"></h3><ul data-i18n-html="cantList"></ul></div>
+  </div>
+</section>
+
+<div class="arrow">↓</div>
+
+<!-- PASO 2 · CONTRATO -->
+<section class="step">
+  <span class="tag" data-i18n="tag2"></span>
+  <h2 data-i18n="h2_2"></h2>
+  <p class="why" data-i18n-html="why2"></p>
+  <details>
+    <summary id="srcSummary"></summary>
+    <pre id="srcCode"></pre>
+  </details>
+  <div class="field"><div class="k" data-i18n="kCompiler"></div><div class="val" id="outCompiler">—</div></div>
+  <div class="field"><div class="k" data-i18n="kSizes"></div><div class="val" id="outSizes">—</div></div>
+  <label class="l" data-i18n="lblArgs"></label>
+  <div class="words" id="argWords"></div>
+  <div class="legend">
+    <span class="lx" data-i18n="legOff"></span><span class="lb" data-i18n="legSupply"></span>
+    <span class="la" data-i18n="legTo"></span><span class="lc" data-i18n="legName"></span><span class="ld" data-i18n="legSymbol"></span>
+  </div>
+  <p class="note" data-i18n-html="note2"></p>
+</section>
+
+<div class="arrow">↓</div>
+
+<!-- PASO 3 · RED Y FIRMANTE -->
+<section class="step">
+  <span class="tag" data-i18n="tag3"></span>
+  <h2 data-i18n="h2_3"></h2>
+  <p class="why" data-i18n-html="why3"></p>
+  <label class="l" for="selNet" data-i18n="lblNet"></label>
+  <select id="selNet"></select>
+  <div id="customRpcRow" hidden>
+    <label class="l" for="inRpc" data-i18n="lblRpc"></label>
+    <input type="text" id="inRpc" placeholder="https://…" spellcheck="false">
+  </div>
+  <div class="box warn" id="mainnetWarn">
+    <span data-i18n-html="mainnetWarn"></span>
+    <label><input type="checkbox" id="mainnetOk"> <span data-i18n="mainnetOk"></span></label>
+  </div>
+  <label class="l" data-i18n="lblSigner"></label>
+  <div class="modes" role="radiogroup" aria-label="Signer">
+    <label><input type="radio" name="signer" value="local" checked> <span data-i18n="modeLocal"></span></label>
+    <label><input type="radio" name="signer" value="wallet"> <span data-i18n="modeWallet"></span></label>
+  </div>
+  <p class="note" id="signerNote"></p>
+  <div class="row" id="localRow">
+    <button class="b secondary" id="btnNewKey" data-i18n="btnNewKey"></button>
+    <button class="b secondary" id="btnShowKey" data-i18n="btnShowKey"></button>
+  </div>
+  <div class="row" id="walletRow" hidden>
+    <button class="b secondary" id="btnConnect" data-i18n="btnConnect"></button>
+  </div>
+  <div class="field" id="keyField" hidden><div class="k" data-i18n="kKey"></div><div class="val" id="outKey"></div></div>
+  <div class="field"><div class="k" data-i18n="kFrom"></div><div class="val empty" id="outFrom">—</div></div>
+  <div class="field"><div class="k" data-i18n="kBalance"></div><div class="val empty" id="outBalance">—</div></div>
+  <div class="field"><div class="k" data-i18n="kPredicted"></div><div class="val empty" id="outPredicted">—</div></div>
+  <div class="field"><div class="k" data-i18n="kCost"></div><div class="val empty" id="outCost">—</div></div>
+  <div class="row"><button class="b secondary" id="btnRefresh" data-i18n="btnRefresh"></button></div>
+  <div class="status" id="st3"></div>
+  <p class="note" data-i18n-html="note3"></p>
+</section>
+
+<div class="arrow">↓</div>
+
+<!-- PASO 4 · DESPLEGAR -->
+<section class="step">
+  <span class="tag" data-i18n="tag4"></span>
+  <h2 data-i18n="h2_4"></h2>
+  <p class="why" data-i18n-html="why4"></p>
+  <div class="row"><button class="b" id="btnDeploy" data-i18n="btnDeploy"></button></div>
+  <div class="status" id="st4"></div>
+  <div class="field"><div class="k" data-i18n="kTx"></div><div class="val empty" id="outTx">—</div></div>
+  <div class="field"><div class="k" data-i18n="kAddr"></div><div class="val empty" id="outAddr">—</div></div>
+  <div class="field"><div class="k" data-i18n="kGasUsed"></div><div class="val empty" id="outGasUsed">—</div></div>
+  <div class="box ok" id="deployOk"></div>
+  <div class="box bad" id="deployErr"></div>
+</section>
+
+<div class="arrow">↓</div>
+
+<!-- PASO 5 · VERIFICAR -->
+<section class="step">
+  <span class="tag" data-i18n="tag5"></span>
+  <h2 data-i18n="h2_5"></h2>
+  <p class="why" data-i18n-html="why5"></p>
+  <label class="l" for="inVerify" data-i18n="lblVerify"></label>
+  <input type="text" id="inVerify" placeholder="0x…" spellcheck="false">
+  <div class="row"><button class="b secondary" id="btnVerify" data-i18n="btnVerify"></button></div>
+  <div class="status" id="st5"></div>
+  <div class="grid2">
+    <div class="field"><div class="k">name()</div><div class="val empty" id="vName">—</div></div>
+    <div class="field"><div class="k">symbol()</div><div class="val empty" id="vSymbol">—</div></div>
+    <div class="field"><div class="k">decimals()</div><div class="val empty" id="vDecimals">—</div></div>
+    <div class="field"><div class="k">totalSupply()</div><div class="val empty" id="vSupply">—</div></div>
+  </div>
+  <div class="field"><div class="k" data-i18n="kCodeHash"></div><div class="val empty" id="vCodeHash">—</div></div>
+  <div class="field"><div class="k" data-i18n="kExpectedHash"></div><div class="val" id="vExpected">—</div></div>
+  <div class="box ok" id="verifyOk"></div>
+  <div class="box bad" id="verifyBad"></div>
+  <div class="box info" id="chatwalletTip" data-i18n-html="chatwalletTip"></div>
+</section>
+
+<footer data-i18n="footer"></footer>
+</div>
+
+<script>
+const E = ethers;
+const C = window.TOKEN_SOBERANO;
+const $ = id => document.getElementById(id);
+const KEY_STORE = 'cw-tools-token-key';
+
+/* ---------------- redes ----------------
+   Las testnets van primero: es donde hay que practicar. Los RPC son públicos y sin clave. */
+const NETS = [
+  { id: 84532,    name: 'Base Sepolia',     test: true,  sym: 'ETH',  rpc: 'https://sepolia.base.org',                 exp: 'https://sepolia.basescan.org' },
+  { id: 11155111, name: 'Ethereum Sepolia', test: true,  sym: 'ETH',  rpc: 'https://ethereum-sepolia-rpc.publicnode.com', exp: 'https://sepolia.etherscan.io' },
+  { id: 421614,   name: 'Arbitrum Sepolia', test: true,  sym: 'ETH',  rpc: 'https://sepolia-rollup.arbitrum.io/rpc',   exp: 'https://sepolia.arbiscan.io' },
+  { id: 8453,     name: 'Base',             test: false, sym: 'ETH',  rpc: 'https://mainnet.base.org',                 exp: 'https://basescan.org' },
+  { id: 42161,    name: 'Arbitrum One',     test: false, sym: 'ETH',  rpc: 'https://arb1.arbitrum.io/rpc',             exp: 'https://arbiscan.io' },
+  { id: 10,       name: 'Optimism',         test: false, sym: 'ETH',  rpc: 'https://mainnet.optimism.io',              exp: 'https://optimistic.etherscan.io' },
+  { id: 100,      name: 'Gnosis',           test: false, sym: 'xDAI', rpc: 'https://rpc.gnosischain.com',              exp: 'https://gnosisscan.io' },
+  { id: 137,      name: 'Polygon',          test: false, sym: 'POL',  rpc: 'https://polygon-rpc.com',                  exp: 'https://polygonscan.com' },
+  { id: 0,        name: 'custom',           test: false, sym: 'ETH',  rpc: '',                                         exp: '' },
+];
+
+/* ---------------- i18n ---------------- */
+const I18N = {
+  es: {
+    title: 'Token soberano · crear y desplegar un ERC-20 sin dueño',
+    back: '← Herramientas',
+    h1: 'Crear y desplegar un token soberano',
+    intro: 'Un token es un contrato: un programa público que lleva la cuenta de quién tiene cuánto. Acá armás uno <strong>sin dueño</strong> —nadie puede imprimir más, congelar cuentas ni cambiar las reglas—, lo desplegás desde tu navegador y después comprobás en la cadena que es exactamente el código que leíste. Sin servidor de por medio.',
+    tag1: 'PASO 1 · DISEÑO',
+    h2_1: 'Las cuatro decisiones, y son para siempre',
+    why1: 'Nombre, símbolo, cuánto existe y quién lo recibe. El contrato los graba al nacer y no tiene ninguna función para cambiarlos. Los tokens usan <code>18</code> decimales: lo que la gente ve como <code>1</code> el contrato lo guarda como <code>1 000 000 000 000 000 000</code>.',
+    lblName: 'Nombre', lblSymbol: 'Símbolo', lblSupply: 'Suministro total (para siempre)', lblTo: 'Quién recibe todo el suministro',
+    defName: 'Moneda del Barrio', defSymbol: 'BARRIO',
+    kSupplyRaw: 'LO QUE GUARDA EL CONTRATO = suministro × 10¹⁸',
+    canTitle: 'LO QUE SE PUEDE',
+    canList: '<li>Mandar tokens (<code>transfer</code>)</li><li>Autorizar a otro a moverlos (<code>approve</code> / <code>transferFrom</code>)</li><li>Quemar los propios (<code>burn</code>): el suministro sólo puede bajar</li>',
+    cantTitle: 'LO QUE NADIE PUEDE, NI QUIEN LO CREÓ',
+    cantList: '<li>Imprimir más (no hay <code>mint</code>)</li><li>Congelar, pausar o confiscar</li><li>Cambiar el código (no hay proxy ni <code>owner</code>)</li>',
+    errName: 'Falta el nombre.', errSymbol: 'El símbolo: de 1 a 12 letras o números, sin espacios.',
+    errSupply: 'El suministro tiene que ser un número mayor que cero (podés usar decimales con punto).',
+    errTo: 'La dirección que recibe no es válida.',
+    tag2: 'PASO 2 · EL CONTRATO',
+    h2_2: 'Código que se lee, bytecode que se ejecuta',
+    why2: 'El código fuente se compila a <strong>bytecode</strong>: los bytes que corre la máquina virtual de Ethereum. Para desplegar se manda una transacción <em>sin destinatario</em> cuyos datos son ese bytecode seguido de los argumentos del constructor, codificados en palabras de 32 bytes (ABI).',
+    srcSummary: 'Ver el código fuente completo ({n} líneas)',
+    kCompiler: 'COMPILADOR', kSizes: 'TAMAÑOS',
+    sizes: 'despliegue {a} bytes · código que queda en la cadena {b} bytes · argumentos {c} bytes',
+    lblArgs: 'Argumentos del constructor, palabra por palabra (32 bytes cada una)',
+    legOff: 'posición de un texto', legSupply: '_supply', legTo: '_to', legName: '_name (largo + bytes)', legSymbol: '_symbol (largo + bytes)',
+    note2: 'Los números y direcciones caben en una palabra y van en su lugar. Los textos tienen largo variable: en su lugar va un <em>puntero</em> (cuántos bytes más adelante empiezan) y al final va su largo y sus bytes. Si el destinatario está vacío se usa la dirección de quien despliega.',
+    tag3: 'PASO 3 · RED Y FIRMANTE',
+    h2_3: 'Quién paga el gas y dónde va a vivir',
+    why3: 'Desplegar cuesta gas, que paga quien firma. Practicá en una <strong>testnet</strong>: el gas es gratis (se pide a una "faucet"). La dirección del contrato se sabe <em>antes</em> de mandarlo: <code>keccak256(rlp(firmante, nonce))[12:]</code>.',
+    lblNet: 'Red', lblRpc: 'URL del RPC', netCustom: 'Otra red (pegá un RPC)', testnet: 'testnet',
+    mainnetWarn: '<strong>Red real.</strong> El gas cuesta dinero de verdad y el token que nace acá es para siempre: no se puede borrar ni corregir.',
+    mainnetOk: 'Entiendo: lo que despliegue no tiene vuelta atrás.',
+    lblSigner: 'Firmante',
+    modeLocal: 'Clave de un solo uso (en este navegador)', modeWallet: 'Mi wallet del navegador (MetaMask & cía.)',
+    noteLocal: 'Se genera una clave nueva y se guarda en este navegador. Mandale un poco de gas a su dirección, desplegá, y el suministro le llega a quien pongas en el paso 1 (por ejemplo tu dirección de ChatWallet). La clave sólo paga el gas.',
+    noteWallet: 'Firma tu wallet del navegador: la página nunca ve tu clave, sólo le pide que firme.',
+    noWallet: 'No hay ninguna wallet en este navegador. Usá la clave de un solo uso.',
+    btnNewKey: 'Clave nueva', btnShowKey: 'Mostrar / ocultar la clave', btnConnect: 'Conectar wallet', btnRefresh: 'Actualizar saldo y costo',
+    confirmNewKey: 'La clave actual tiene saldo. Si la reemplazás, perdés ese saldo salvo que la hayas copiado. ¿Seguir?',
+    kKey: 'CLAVE PRIVADA DE UN SOLO USO (copiala si le dejás saldo)',
+    kFrom: 'FIRMANTE', kBalance: 'SALDO PARA GAS', kPredicted: 'DIRECCIÓN QUE VA A TENER EL TOKEN (antes de desplegar)', kCost: 'COSTO ESTIMADO',
+    cost: '{gas} gas × {price} gwei ≈ {total} {sym}',
+    note3: 'La dirección prevista depende sólo del firmante y de su <code>nonce</code> (cuántas transacciones mandó). Si firmás otra cosa antes, cambia.',
+    connecting: 'Conectando…', reading: 'Leyendo la red…', noFunds: 'Sin saldo: mandá un poco de {sym} a la dirección del firmante.',
+    wrongChain: 'Tu wallet está en otra red; se le va a pedir que cambie a {net}.',
+    tag4: 'PASO 4 · DESPLEGAR',
+    h2_4: 'Una transacción sin destinatario',
+    why4: 'El campo <code>to</code> va vacío: así la red entiende "creá un contrato con estos datos". Se ejecuta el constructor una única vez, graba nombre, símbolo y saldos, y lo que queda en la cadena es el código de tiempo de ejecución.',
+    btnDeploy: 'Desplegar el token',
+    kTx: 'TRANSACCIÓN', kAddr: 'DIRECCIÓN DEL TOKEN', kGasUsed: 'GAS USADO',
+    sending: 'Firmando y mandando…', waiting: 'Mandada. Esperando que entre en un bloque…',
+    deployed: 'Listo: {sym} existe en {net}, en {addr}. Coincide con la dirección prevista: {match}.',
+    yes: 'sí', no: 'no',
+    errNeedSigner: 'Primero elegí un firmante en el paso 3.', errNeedOk: 'Marcá la casilla de red real en el paso 3.',
+    tag5: 'PASO 5 · VERIFICAR',
+    h2_5: 'No confíes: comprobá',
+    why5: 'Cualquiera puede decir "mi token no tiene dueño". Acá se lee el código que vive en la dirección y se compara su <strong>huella</strong> (keccak256) con la del código de esta página. Si coinciden, es este contrato, byte por byte, y nadie tiene un botón escondido. Sirve para cualquier token, no sólo el tuyo.',
+    lblVerify: 'Dirección del token (en la red del paso 3)', btnVerify: 'Leer y comprobar',
+    kCodeHash: 'HUELLA DEL CÓDIGO EN LA CADENA', kExpectedHash: 'HUELLA DEL CÓDIGO DE ESTA PÁGINA',
+    verifyOk: 'Coinciden. Es un token soberano: suministro fijo, sin dueño, sin forma de imprimir más.',
+    verifyBad: 'No coinciden: ese contrato NO es el de esta página. Puede ser un buen token, pero para saber qué puede hacer su creador hay que leer su código.',
+    noCode: 'En esa dirección no hay ningún contrato (en esta red).',
+    badAddr: 'Esa dirección no es válida.',
+    chatwalletTip: '<strong>Usarlo en ChatWallet:</strong> Configuración → elegí la red → <em>Añadir Token</em> → pegá la dirección. Desde ahí lo mandás por chat como cualquier otro.',
+    footer: 'Todo corre en tu navegador: la página no tiene servidor, sólo habla con el RPC de la red que elijas. La clave de un solo uso queda guardada en este navegador hasta que generes otra.'
+  },
+  en: {
+    title: 'Sovereign token · create and deploy an ownerless ERC-20',
+    back: '← Tools',
+    h1: 'Create and deploy a sovereign token',
+    intro: 'A token is a contract: a public program that keeps track of who holds how much. Here you build one <strong>with no owner</strong> —nobody can print more, freeze accounts or change the rules—, deploy it from your browser, and then check on-chain that it is exactly the code you read. No server in between.',
+    tag1: 'STEP 1 · DESIGN',
+    h2_1: 'Four decisions, and they are forever',
+    why1: 'Name, symbol, how much exists and who receives it. The contract records them at birth and has no function to change them. Tokens use <code>18</code> decimals: what people see as <code>1</code> the contract stores as <code>1 000 000 000 000 000 000</code>.',
+    lblName: 'Name', lblSymbol: 'Symbol', lblSupply: 'Total supply (forever)', lblTo: 'Who receives the whole supply',
+    defName: 'Neighbourhood Coin', defSymbol: 'HOOD',
+    kSupplyRaw: 'WHAT THE CONTRACT STORES = supply × 10¹⁸',
+    canTitle: 'WHAT CAN BE DONE',
+    canList: '<li>Send tokens (<code>transfer</code>)</li><li>Allow someone else to move them (<code>approve</code> / <code>transferFrom</code>)</li><li>Burn your own (<code>burn</code>): supply can only go down</li>',
+    cantTitle: 'WHAT NOBODY CAN DO, NOT EVEN ITS CREATOR',
+    cantList: '<li>Print more (there is no <code>mint</code>)</li><li>Freeze, pause or seize</li><li>Change the code (no proxy, no <code>owner</code>)</li>',
+    errName: 'The name is missing.', errSymbol: 'Symbol: 1 to 12 letters or digits, no spaces.',
+    errSupply: 'Supply must be a number greater than zero (decimals with a dot are fine).',
+    errTo: 'The receiving address is not valid.',
+    tag2: 'STEP 2 · THE CONTRACT',
+    h2_2: 'Code you read, bytecode that runs',
+    why2: 'The source code compiles to <strong>bytecode</strong>: the bytes the Ethereum virtual machine runs. To deploy, you send a transaction <em>with no recipient</em> whose data is that bytecode followed by the constructor arguments, encoded in 32-byte words (ABI).',
+    srcSummary: 'Show the full source code ({n} lines)',
+    kCompiler: 'COMPILER', kSizes: 'SIZES',
+    sizes: 'deployment {a} bytes · code left on-chain {b} bytes · arguments {c} bytes',
+    lblArgs: 'Constructor arguments, word by word (32 bytes each)',
+    legOff: 'position of a string', legSupply: '_supply', legTo: '_to', legName: '_name (length + bytes)', legSymbol: '_symbol (length + bytes)',
+    note2: 'Numbers and addresses fit in one word and sit in place. Strings have variable length: in their place goes a <em>pointer</em> (how many bytes further they start), and their length and bytes go at the end. If the recipient is empty, the deployer’s address is used.',
+    tag3: 'STEP 3 · NETWORK AND SIGNER',
+    h2_3: 'Who pays the gas and where it will live',
+    why3: 'Deploying costs gas, paid by the signer. Practise on a <strong>testnet</strong>: gas is free (you request it from a "faucet"). The contract address is known <em>before</em> sending: <code>keccak256(rlp(signer, nonce))[12:]</code>.',
+    lblNet: 'Network', lblRpc: 'RPC URL', netCustom: 'Other network (paste an RPC)', testnet: 'testnet',
+    mainnetWarn: '<strong>Real network.</strong> Gas costs real money and the token born here is forever: it cannot be deleted or fixed.',
+    mainnetOk: 'I understand: what I deploy cannot be undone.',
+    lblSigner: 'Signer',
+    modeLocal: 'One-time key (in this browser)', modeWallet: 'My browser wallet (MetaMask & co.)',
+    noteLocal: 'A new key is generated and kept in this browser. Send a little gas to its address, deploy, and the supply goes to whoever you set in step 1 (for instance your ChatWallet address). The key only pays the gas.',
+    noteWallet: 'Your browser wallet signs: the page never sees your key, it only asks it to sign.',
+    noWallet: 'There is no wallet in this browser. Use the one-time key.',
+    btnNewKey: 'New key', btnShowKey: 'Show / hide key', btnConnect: 'Connect wallet', btnRefresh: 'Refresh balance and cost',
+    confirmNewKey: 'The current key has a balance. If you replace it you lose that balance unless you copied it. Continue?',
+    kKey: 'ONE-TIME PRIVATE KEY (copy it if you leave a balance on it)',
+    kFrom: 'SIGNER', kBalance: 'BALANCE FOR GAS', kPredicted: 'ADDRESS THE TOKEN WILL HAVE (before deploying)', kCost: 'ESTIMATED COST',
+    cost: '{gas} gas × {price} gwei ≈ {total} {sym}',
+    note3: 'The predicted address depends only on the signer and its <code>nonce</code> (how many transactions it has sent). If you sign something else first, it changes.',
+    connecting: 'Connecting…', reading: 'Reading the network…', noFunds: 'No balance: send a little {sym} to the signer address.',
+    wrongChain: 'Your wallet is on another network; it will be asked to switch to {net}.',
+    tag4: 'STEP 4 · DEPLOY',
+    h2_4: 'A transaction with no recipient',
+    why4: 'The <code>to</code> field is empty: that is how the network understands "create a contract with this data". The constructor runs exactly once, records name, symbol and balances, and what stays on-chain is the runtime code.',
+    btnDeploy: 'Deploy the token',
+    kTx: 'TRANSACTION', kAddr: 'TOKEN ADDRESS', kGasUsed: 'GAS USED',
+    sending: 'Signing and sending…', waiting: 'Sent. Waiting for it to land in a block…',
+    deployed: 'Done: {sym} exists on {net}, at {addr}. Matches the predicted address: {match}.',
+    yes: 'yes', no: 'no',
+    errNeedSigner: 'First pick a signer in step 3.', errNeedOk: 'Tick the real-network box in step 3.',
+    tag5: 'STEP 5 · VERIFY',
+    h2_5: 'Don’t trust: verify',
+    why5: 'Anyone can say "my token has no owner". Here we read the code living at the address and compare its <strong>fingerprint</strong> (keccak256) with the code of this page. If they match, it is this contract, byte for byte, and nobody has a hidden button. Works for any token, not just yours.',
+    lblVerify: 'Token address (on the network from step 3)', btnVerify: 'Read and check',
+    kCodeHash: 'FINGERPRINT OF THE ON-CHAIN CODE', kExpectedHash: 'FINGERPRINT OF THIS PAGE’S CODE',
+    verifyOk: 'They match. It is a sovereign token: fixed supply, no owner, no way to print more.',
+    verifyBad: 'They don’t match: that contract is NOT the one on this page. It may be a fine token, but to know what its creator can do you have to read its code.',
+    noCode: 'There is no contract at that address (on this network).',
+    badAddr: 'That address is not valid.',
+    chatwalletTip: '<strong>Use it in ChatWallet:</strong> Settings → pick the network → <em>Add Token</em> → paste the address. From then on you send it by chat like any other.',
+    footer: 'Everything runs in your browser: the page has no server, it only talks to the RPC of the network you pick. The one-time key stays stored in this browser until you generate another.'
+  },
+  fr: {
+    title: 'Jeton souverain · créer et déployer un ERC-20 sans propriétaire',
+    back: '← Outils',
+    h1: 'Créer et déployer un jeton souverain',
+    intro: 'Un jeton est un contrat : un programme public qui tient le compte de qui possède combien. Ici vous en construisez un <strong>sans propriétaire</strong> —personne ne peut en imprimer davantage, geler des comptes ni changer les règles—, vous le déployez depuis votre navigateur, puis vous vérifiez sur la chaîne que c’est exactement le code que vous avez lu. Sans serveur au milieu.',
+    tag1: 'ÉTAPE 1 · CONCEPTION',
+    h2_1: 'Quatre décisions, et pour toujours',
+    why1: 'Nom, symbole, quantité existante et qui la reçoit. Le contrat les grave à sa naissance et n’a aucune fonction pour les modifier. Les jetons utilisent <code>18</code> décimales : ce que l’on voit comme <code>1</code>, le contrat le stocke comme <code>1 000 000 000 000 000 000</code>.',
+    lblName: 'Nom', lblSymbol: 'Symbole', lblSupply: 'Offre totale (pour toujours)', lblTo: 'Qui reçoit toute l’offre',
+    defName: 'Monnaie du Quartier', defSymbol: 'QUARTIER',
+    kSupplyRaw: 'CE QUE STOCKE LE CONTRAT = offre × 10¹⁸',
+    canTitle: 'CE QUI EST POSSIBLE',
+    canList: '<li>Envoyer des jetons (<code>transfer</code>)</li><li>Autoriser un tiers à les déplacer (<code>approve</code> / <code>transferFrom</code>)</li><li>Brûler les siens (<code>burn</code>) : l’offre ne peut que baisser</li>',
+    cantTitle: 'CE QUE PERSONNE NE PEUT FAIRE, PAS MÊME SON CRÉATEUR',
+    cantList: '<li>En imprimer davantage (pas de <code>mint</code>)</li><li>Geler, suspendre ou confisquer</li><li>Changer le code (ni proxy ni <code>owner</code>)</li>',
+    errName: 'Il manque le nom.', errSymbol: 'Symbole : 1 à 12 lettres ou chiffres, sans espaces.',
+    errSupply: 'L’offre doit être un nombre supérieur à zéro (décimales avec un point acceptées).',
+    errTo: 'L’adresse destinataire n’est pas valide.',
+    tag2: 'ÉTAPE 2 · LE CONTRAT',
+    h2_2: 'Du code qu’on lit, du bytecode qui s’exécute',
+    why2: 'Le code source se compile en <strong>bytecode</strong> : les octets qu’exécute la machine virtuelle d’Ethereum. Pour déployer, on envoie une transaction <em>sans destinataire</em> dont les données sont ce bytecode suivi des arguments du constructeur, encodés en mots de 32 octets (ABI).',
+    srcSummary: 'Voir le code source complet ({n} lignes)',
+    kCompiler: 'COMPILATEUR', kSizes: 'TAILLES',
+    sizes: 'déploiement {a} octets · code qui reste sur la chaîne {b} octets · arguments {c} octets',
+    lblArgs: 'Arguments du constructeur, mot par mot (32 octets chacun)',
+    legOff: 'position d’un texte', legSupply: '_supply', legTo: '_to', legName: '_name (longueur + octets)', legSymbol: '_symbol (longueur + octets)',
+    note2: 'Les nombres et adresses tiennent dans un mot et restent à leur place. Les textes ont une longueur variable : à leur place va un <em>pointeur</em> (à combien d’octets ils commencent), et leur longueur et leurs octets vont à la fin. Si le destinataire est vide, on utilise l’adresse de celui qui déploie.',
+    tag3: 'ÉTAPE 3 · RÉSEAU ET SIGNATAIRE',
+    h2_3: 'Qui paie le gas et où il va vivre',
+    why3: 'Déployer coûte du gas, payé par le signataire. Entraînez-vous sur un <strong>testnet</strong> : le gas est gratuit (on le demande à un « faucet »). L’adresse du contrat est connue <em>avant</em> l’envoi : <code>keccak256(rlp(signataire, nonce))[12:]</code>.',
+    lblNet: 'Réseau', lblRpc: 'URL du RPC', netCustom: 'Autre réseau (collez un RPC)', testnet: 'testnet',
+    mainnetWarn: '<strong>Réseau réel.</strong> Le gas coûte de l’argent réel et le jeton qui naît ici est pour toujours : impossible de l’effacer ou de le corriger.',
+    mainnetOk: 'Je comprends : ce que je déploie est irréversible.',
+    lblSigner: 'Signataire',
+    modeLocal: 'Clé à usage unique (dans ce navigateur)', modeWallet: 'Mon wallet du navigateur (MetaMask & co.)',
+    noteLocal: 'Une nouvelle clé est générée et gardée dans ce navigateur. Envoyez un peu de gas à son adresse, déployez, et l’offre va à la personne indiquée à l’étape 1 (par exemple votre adresse ChatWallet). La clé ne paie que le gas.',
+    noteWallet: 'C’est votre wallet du navigateur qui signe : la page ne voit jamais votre clé, elle lui demande seulement de signer.',
+    noWallet: 'Aucun wallet dans ce navigateur. Utilisez la clé à usage unique.',
+    btnNewKey: 'Nouvelle clé', btnShowKey: 'Afficher / masquer la clé', btnConnect: 'Connecter le wallet', btnRefresh: 'Actualiser solde et coût',
+    confirmNewKey: 'La clé actuelle a un solde. Si vous la remplacez, vous perdez ce solde sauf si vous l’avez copiée. Continuer ?',
+    kKey: 'CLÉ PRIVÉE À USAGE UNIQUE (copiez-la si vous y laissez un solde)',
+    kFrom: 'SIGNATAIRE', kBalance: 'SOLDE POUR LE GAS', kPredicted: 'ADRESSE QU’AURA LE JETON (avant le déploiement)', kCost: 'COÛT ESTIMÉ',
+    cost: '{gas} gas × {price} gwei ≈ {total} {sym}',
+    note3: 'L’adresse prévue ne dépend que du signataire et de son <code>nonce</code> (combien de transactions il a envoyées). Si vous signez autre chose avant, elle change.',
+    connecting: 'Connexion…', reading: 'Lecture du réseau…', noFunds: 'Pas de solde : envoyez un peu de {sym} à l’adresse du signataire.',
+    wrongChain: 'Votre wallet est sur un autre réseau ; il lui sera demandé de passer à {net}.',
+    tag4: 'ÉTAPE 4 · DÉPLOYER',
+    h2_4: 'Une transaction sans destinataire',
+    why4: 'Le champ <code>to</code> est vide : c’est ainsi que le réseau comprend « crée un contrat avec ces données ». Le constructeur s’exécute une seule fois, grave nom, symbole et soldes, et ce qui reste sur la chaîne est le code d’exécution.',
+    btnDeploy: 'Déployer le jeton',
+    kTx: 'TRANSACTION', kAddr: 'ADRESSE DU JETON', kGasUsed: 'GAS UTILISÉ',
+    sending: 'Signature et envoi…', waiting: 'Envoyée. En attente d’un bloc…',
+    deployed: 'C’est fait : {sym} existe sur {net}, à {addr}. Correspond à l’adresse prévue : {match}.',
+    yes: 'oui', no: 'non',
+    errNeedSigner: 'Choisissez d’abord un signataire à l’étape 3.', errNeedOk: 'Cochez la case du réseau réel à l’étape 3.',
+    tag5: 'ÉTAPE 5 · VÉRIFIER',
+    h2_5: 'Ne faites pas confiance : vérifiez',
+    why5: 'N’importe qui peut dire « mon jeton n’a pas de propriétaire ». Ici on lit le code qui vit à l’adresse et on compare son <strong>empreinte</strong> (keccak256) avec celle du code de cette page. Si elles coïncident, c’est ce contrat, octet par octet, et personne n’a de bouton caché. Valable pour n’importe quel jeton, pas seulement le vôtre.',
+    lblVerify: 'Adresse du jeton (sur le réseau de l’étape 3)', btnVerify: 'Lire et vérifier',
+    kCodeHash: 'EMPREINTE DU CODE SUR LA CHAÎNE', kExpectedHash: 'EMPREINTE DU CODE DE CETTE PAGE',
+    verifyOk: 'Elles coïncident. C’est un jeton souverain : offre fixe, sans propriétaire, impossible d’en imprimer davantage.',
+    verifyBad: 'Elles ne coïncident pas : ce contrat N’EST PAS celui de cette page. Ce peut être un bon jeton, mais pour savoir ce que peut faire son créateur il faut lire son code.',
+    noCode: 'Il n’y a aucun contrat à cette adresse (sur ce réseau).',
+    badAddr: 'Cette adresse n’est pas valide.',
+    chatwalletTip: '<strong>L’utiliser dans ChatWallet :</strong> Configuration → choisissez le réseau → <em>Ajouter un jeton</em> → collez l’adresse. Ensuite vous l’envoyez par chat comme n’importe quel autre.',
+    footer: 'Tout s’exécute dans votre navigateur : la page n’a pas de serveur, elle ne parle qu’au RPC du réseau choisi. La clé à usage unique reste stockée dans ce navigateur jusqu’à ce que vous en génériez une autre.'
+  }
+};
+
+let lang = 'es';
+const t = (key, vars) => {
+  let s = I18N[lang][key] ?? key;
+  if (vars) for (const [k, v] of Object.entries(vars)) s = s.split('{' + k + '}').join(v);
+  return s;
+};
+
+/* ---------------- estado ---------------- */
+const S = {
+  net: NETS[0],
+  mode: 'local',
+  provider: null,      // proveedor de lectura (RPC)
+  signer: null,
+  from: null,
+  balance: 0n,
+  nonce: null,
+  deployed: null,      // { address, net }
+};
+
+const setVal = (id, text, empty = false) => {
+  const el = $(id); el.textContent = text; el.classList.toggle('empty', empty);
+};
+const showBox = (id, text) => { const el = $(id); el.textContent = text; el.classList.toggle('show', !!text); };
+const linkVal = (id, text, href) => {
+  const el = $(id); el.textContent = ''; el.classList.remove('empty');
+  if (!href) { el.textContent = text; return; }
+  const a = document.createElement('a'); a.href = href; a.target = '_blank'; a.rel = 'noopener'; a.textContent = text;
+  el.appendChild(a);
+};
+
+/* ---------------- paso 1: diseño ---------------- */
+function readDesign() {
+  const name = $('inName').value.trim();
+  const symbol = $('inSymbol').value.trim();
+  const supplyTxt = $('inSupply').value.trim().replace(/[\s_]/g, '');
+  const toTxt = $('inTo').value.trim();
+  let err = '';
+  let supply = null;
+  try { supply = E.parseUnits(supplyTxt, 18); if (supply <= 0n) throw 0; } catch { supply = null; }
+  if (!name) err = t('errName');
+  else if (!/^[A-Za-z0-9]{1,12}$/.test(symbol)) err = t('errSymbol');
+  else if (supply === null) err = t('errSupply');
+  else if (toTxt && !E.isAddress(toTxt)) err = t('errTo');
+  const to = toTxt ? E.getAddress(toTxt) : (S.from || E.ZeroAddress);
+  return { name, symbol, supply, to, err };
+}
+
+function refreshDesign() {
+  const d = readDesign();
+  showBox('designErr', d.err);
+  if (d.supply !== null) setVal('outSupplyRaw', d.supply.toString().replace(/\B(?=(\d{3})+(?!\d))/g, ' '));
+  else setVal('outSupplyRaw', '—', true);
+  renderArgs(d);
+  return d;
+}
+
+/* ---------------- paso 2: contrato y argumentos ABI ---------------- */
+const coder = E.AbiCoder.defaultAbiCoder();
+function encodeArgs(d) {
+  return coder.encode(['string', 'string', 'uint256', 'address'],
+    [d.name || '', d.symbol || '', d.supply ?? 0n, d.to]);
+}
+function renderArgs(d) {
+  const hex = encodeArgs(d).slice(2);
+  const words = hex.match(/.{64}/g) || [];
+  // 0,1 punteros a los textos · 2 supply · 3 to · después _name (largo+bytes) y _symbol
+  const nameOff = Number(BigInt('0x' + words[0])) / 32;
+  const symOff = Number(BigInt('0x' + words[1])) / 32;
+  const box = $('argWords'); box.textContent = '';
+  words.forEach((w, i) => {
+    const line = document.createElement('span');
+    let cls = 'cx';
+    if (i === 2) cls = 'cb'; else if (i === 3) cls = 'ca';
+    else if (i >= nameOff && i < symOff) cls = 'cc';
+    else if (i >= symOff) cls = 'cd';
+    line.className = 'w ' + cls;
+    const idx = document.createElement('span'); idx.className = 'i';
+    idx.textContent = '0x' + (i * 32).toString(16).padStart(2, '0');
+    line.append(idx, w);
+    box.appendChild(line);
+  });
+  const initB = (C.bytecode.length - 2) / 2, runB = (C.deployedBytecode.length - 2) / 2;
+  setVal('outSizes', t('sizes', { a: initB + hex.length / 2, b: runB, c: hex.length / 2 }));
+}
+
+function deployData(d) {
+  return E.concat([C.bytecode, encodeArgs(d)]);
+}
+
+/* ---------------- paso 3: red y firmante ---------------- */
+function fillNets() {
+  const sel = $('selNet'); const cur = sel.value; sel.textContent = '';
+  NETS.forEach((n, i) => {
+    const o = document.createElement('option'); o.value = i;
+    o.textContent = n.id === 0 ? t('netCustom') : n.name + (n.test ? ' · ' + t('testnet') : '') + ' (' + n.id + ')';
+    sel.appendChild(o);
+  });
+  sel.value = cur || '0';
+}
+
+function currentRpc() {
+  return S.net.id === 0 ? $('inRpc').value.trim() : S.net.rpc;
+}
+
+async function onNetChange() {
+  S.net = NETS[Number($('selNet').value)];
+  $('customRpcRow').hidden = S.net.id !== 0;
+  $('mainnetWarn').classList.toggle('show', !S.net.test);
+  $('mainnetOk').checked = false;
+  S.provider = null;
+  if (S.mode === 'local') await setupLocal(); else if (S.signer) await connectWallet();
+}
+
+async function readProvider() {
+  if (S.provider) return S.provider;
+  const rpc = currentRpc();
+  if (!rpc) return null;
+  const p = new E.JsonRpcProvider(rpc, undefined, { staticNetwork: true });
+  if (S.net.id === 0) {
+    const n = await p.getNetwork();
+    S.net = { ...NETS[NETS.length - 1], id: Number(n.chainId), name: 'chain ' + n.chainId, rpc };
+  }
+  S.provider = p;
+  return p;
+}
+
+function loadLocalKey(forceNew = false) {
+  let pk = localStorage.getItem(KEY_STORE);
+  if (!pk || forceNew) { pk = E.Wallet.createRandom().privateKey; localStorage.setItem(KEY_STORE, pk); }
+  return pk;
+}
+
+async function setupLocal(forceNew = false) {
+  const pk = loadLocalKey(forceNew);
+  $('outKey').textContent = pk;
+  S.signer = null; S.from = new E.Wallet(pk).address;
+  setVal('outFrom', S.from);
+  const p = await readProvider().catch(e => { $('st3').textContent = e.shortMessage || e.message; return null; });
+  if (p) S.signer = new E.Wallet(pk, p);
+  await refreshChain();
+}
+
+async function connectWallet() {
+  if (!window.ethereum) { $('st3').textContent = t('noWallet'); return; }
+  $('st3').textContent = t('connecting');
+  try {
+    const bp = new E.BrowserProvider(window.ethereum, 'any');
+    await bp.send('eth_requestAccounts', []);
+    if (S.net.id === 0) await readProvider();
+    const chain = Number((await bp.getNetwork()).chainId);
+    if (chain !== S.net.id) {
+      $('st3').textContent = t('wrongChain', { net: S.net.name });
+      const hexId = '0x' + S.net.id.toString(16);
+      try {
+        await window.ethereum.request({ method: 'wallet_switchEthereumChain', params: [{ chainId: hexId }] });
+      } catch (e) {
+        if (e.code !== 4902 || !S.net.rpc) throw e;
+        await window.ethereum.request({ method: 'wallet_addEthereumChain', params: [{
+          chainId: hexId, chainName: S.net.name, rpcUrls: [S.net.rpc],
+          nativeCurrency: { name: S.net.sym, symbol: S.net.sym, decimals: 18 },
+          blockExplorerUrls: S.net.exp ? [S.net.exp] : [] }] });
+      }
+    }
+    const bp2 = new E.BrowserProvider(window.ethereum, 'any');
+    S.signer = await bp2.getSigner();
+    S.from = await S.signer.getAddress();
+    S.provider = bp2;
+    setVal('outFrom', S.from);
+    $('st3').textContent = '';
+    await refreshChain();
+  } catch (e) {
+    $('st3').textContent = e.shortMessage || e.message;
+  }
+}
+
+async function refreshChain() {
+  refreshDesign();
+  if (!S.from) return;
+  const p = S.mode === 'local' ? await readProvider().catch(() => null) : S.provider;
+  if (!p) return;
+  $('st3').textContent = t('reading');
+  try {
+    const [bal, nonce, fee] = await Promise.all([
+      p.getBalance(S.from), p.getTransactionCount(S.from, 'pending'), p.getFeeData()]);
+    S.balance = bal; S.nonce = nonce;
+    setVal('outBalance', E.formatEther(bal) + ' ' + S.net.sym);
+    setVal('outPredicted', E.getCreateAddress({ from: S.from, nonce }));
+    const d = readDesign();
+    const price = fee.maxFeePerGas ?? fee.gasPrice ?? 0n;
+    let gas;
+    try { gas = await p.estimateGas({ from: S.from, data: deployData(d) }); }
+    catch { gas = 1200000n; }  // sin saldo algunos RPC no estiman: cota razonable para este contrato
+    setVal('outCost', t('cost', {
+      gas: gas.toString(), price: Number(E.formatUnits(price, 'gwei')).toPrecision(3),
+      total: Number(E.formatEther(gas * price)).toPrecision(3), sym: S.net.sym }));
+    $('st3').textContent = bal === 0n ? t('noFunds', { sym: S.net.sym }) : '';
+  } catch (e) {
+    $('st3').textContent = e.shortMessage || e.message;
+  }
+}
+
+function onModeChange() {
+  S.mode = document.querySelector('input[name=signer]:checked').value;
+  $('localRow').hidden = S.mode !== 'local';
+  $('walletRow').hidden = S.mode !== 'wallet';
+  $('keyField').hidden = true;
+  $('signerNote').textContent = S.mode === 'local' ? t('noteLocal') : (window.ethereum ? t('noteWallet') : t('noWallet'));
+  S.signer = null; S.from = null; S.provider = null;
+  ['outFrom', 'outBalance', 'outPredicted', 'outCost'].forEach(id => setVal(id, '—', true));
+  if (S.mode === 'local') setupLocal();
+}
+
+/* ---------------- paso 4: desplegar ---------------- */
+async function deploy() {
+  showBox('deployOk', ''); showBox('deployErr', '');
+  const d = refreshDesign();
+  if (d.err) { showBox('deployErr', d.err); return; }
+  if (!S.signer) { showBox('deployErr', t('errNeedSigner')); return; }
+  if (!S.net.test && !$('mainnetOk').checked) { showBox('deployErr', t('errNeedOk')); return; }
+  const btn = $('btnDeploy'); btn.disabled = true;
+  try {
+    $('st4').textContent = t('sending');
+    const predicted = E.getCreateAddress({ from: S.from, nonce: await S.signer.provider.getTransactionCount(S.from, 'pending') });
+    const tx = await S.signer.sendTransaction({ data: deployData(d) });   // sin "to": crear contrato
+    linkVal('outTx', tx.hash, S.net.exp ? S.net.exp + '/tx/' + tx.hash : '');
+    $('st4').textContent = t('waiting');
+    const rc = await tx.wait();
+    if (rc.status !== 1) throw new Error('status ' + rc.status);
+    const addr = rc.contractAddress;
+    linkVal('outAddr', addr, S.net.exp ? S.net.exp + '/token/' + addr : '');
+    setVal('outGasUsed', rc.gasUsed.toString());
+    $('st4').textContent = '';
+    S.deployed = { address: addr };
+    showBox('deployOk', t('deployed', { sym: d.symbol, net: S.net.name, addr,
+      match: addr.toLowerCase() === predicted.toLowerCase() ? t('yes') : t('no') }));
+    $('inVerify').value = addr;
+    refreshChain();
+    verify();
+  } catch (e) {
+    $('st4').textContent = '';
+    showBox('deployErr', e.shortMessage || e.message);
+  } finally { btn.disabled = false; }
+}
+
+/* ---------------- paso 5: verificar ---------------- */
+async function verify() {
+  showBox('verifyOk', ''); showBox('verifyBad', ''); $('chatwalletTip').classList.remove('show');
+  ['vName', 'vSymbol', 'vDecimals', 'vSupply', 'vCodeHash'].forEach(id => setVal(id, '—', true));
+  const a = $('inVerify').value.trim();
+  if (!E.isAddress(a)) { showBox('verifyBad', t('badAddr')); return; }
+  const p = S.mode === 'wallet' && S.provider ? S.provider : await readProvider().catch(() => null);
+  if (!p) return;
+  $('st5').textContent = t('reading');
+  try {
+    const code = await p.getCode(a);
+    $('st5').textContent = '';
+    if (code === '0x') { showBox('verifyBad', t('noCode')); return; }
+    const h = E.keccak256(code);
+    setVal('vCodeHash', h);
+    const tok = new E.Contract(a, C.abi, p);
+    const [n, s, dec, sup] = await Promise.all([
+      tok.name().catch(() => '?'), tok.symbol().catch(() => '?'),
+      tok.decimals().catch(() => null), tok.totalSupply().catch(() => null)]);
+    setVal('vName', String(n)); setVal('vSymbol', String(s));
+    setVal('vDecimals', dec === null ? '?' : dec.toString());
+    setVal('vSupply', sup === null ? '?' : E.formatUnits(sup, dec ?? 18));
+    if (h === E.keccak256(C.deployedBytecode)) {
+      showBox('verifyOk', t('verifyOk'));
+      $('chatwalletTip').classList.add('show');
+    } else showBox('verifyBad', t('verifyBad'));
+  } catch (e) {
+    $('st5').textContent = e.shortMessage || e.message;
+  }
+}
+
+/* ---------------- idioma ---------------- */
+function applyLang(newLang) {
+  const prev = I18N[lang];
+  lang = newLang;
+  document.documentElement.lang = lang;
+  document.title = t('title');
+  document.querySelectorAll('[data-i18n]').forEach(el => { el.textContent = t(el.dataset.i18n); });
+  document.querySelectorAll('[data-i18n-html]').forEach(el => { el.innerHTML = t(el.dataset.i18nHtml); });
+  document.querySelectorAll('.langs button').forEach(b => b.classList.toggle('active', b.dataset.lang === lang));
+  // si el nombre/símbolo siguen siendo los de ejemplo, traducirlos también
+  const defs = Object.values(I18N);
+  if (!$('inName').value || defs.some(x => x.defName === $('inName').value)) $('inName').value = t('defName');
+  if (!$('inSymbol').value || defs.some(x => x.defSymbol === $('inSymbol').value)) $('inSymbol').value = t('defSymbol');
+  $('srcSummary').textContent = t('srcSummary', { n: C.source.split('\n').length });
+  $('signerNote').textContent = S.mode === 'local' ? t('noteLocal') : (window.ethereum ? t('noteWallet') : t('noWallet'));
+  fillNets();
+  refreshDesign();
+  void prev;
+}
+
+/* ---------------- arranque ---------------- */
+$('srcCode').textContent = C.source;
+$('outCompiler').textContent = C.compiler + ' · optimizer ' + C.settings.optimizer.runs + ' runs · evm ' + C.settings.evmVersion;
+$('vExpected').textContent = E.keccak256(C.deployedBytecode);
+
+document.querySelectorAll('.langs button').forEach(b => b.addEventListener('click', () => applyLang(b.dataset.lang)));
+['inName', 'inSymbol', 'inSupply', 'inTo'].forEach(id => $(id).addEventListener('input', refreshDesign));
+$('inTo').addEventListener('change', refreshChain);
+$('selNet').addEventListener('change', onNetChange);
+$('inRpc').addEventListener('change', onNetChange);
+document.querySelectorAll('input[name=signer]').forEach(r => r.addEventListener('change', onModeChange));
+$('btnNewKey').addEventListener('click', () => {
+  if (S.balance > 0n && !confirm(t('confirmNewKey'))) return;
+  S.balance = 0n; setupLocal(true);
+});
+$('btnShowKey').addEventListener('click', () => { $('keyField').hidden = !$('keyField').hidden; });
+$('btnConnect').addEventListener('click', connectWallet);
+$('btnRefresh').addEventListener('click', refreshChain);
+$('btnDeploy').addEventListener('click', deploy);
+$('btnVerify').addEventListener('click', verify);
+
+// ?rpc=… abre directo en "otra red" (sirve para probar contra una cadena local)
+const qsRpc = new URLSearchParams(location.search).get('rpc');
+const startLang = (navigator.language || 'es').slice(0, 2);
+applyLang(I18N[startLang] ? startLang : 'es');
+if (qsRpc) { $('selNet').value = String(NETS.length - 1); $('inRpc').value = qsRpc; }
+onNetChange();
+$('signerNote').textContent = t('noteLocal');
+</script>
+</body>
+</html>

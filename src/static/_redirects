@@ -21,6 +21,7 @@
 /tools/         /tools/index.html   200
 /tools/sign     /tools/sign.html    200
 /tools/bip39    /tools/bip39.html   200
+/tools/token    /tools/token.html   200
 # Explorador Ğ1 propio (src/static/g1/index.html): chatwallet.org/g1/?bloque=N. Mismo 301 que
 # /tools para que la página quede siempre con la barra final.
 /g1             /g1/                301
