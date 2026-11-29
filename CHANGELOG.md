@@ -17,6 +17,8 @@ Las versiones anteriores a la 3.00 están en los
 
 ## Sin publicar
 
+## 3.126 — 2026-11-29
+
 - **Tocar el aviso de un cobro en junas abre el chat con quien te pagó**, si tiene
   ChatWallet, aunque todavía no esté en tu agenda: alcanza con que haya vinculado su cuenta
   Ğ1. Si no tiene ChatWallet, el aviso te lo dice.
