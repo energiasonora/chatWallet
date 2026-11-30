@@ -4,6 +4,8 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Token soberano · crear y desplegar un ERC-20 sin dueño</title>
+<script src="tema.js"></script>
+<link rel="stylesheet" href="tema.css">
 <script src="https://cdnjs.cloudflare.com/ajax/libs/ethers/6.13.2/ethers.umd.min.js" integrity="sha384-gpR0Q6Hx/O+uevlbpbANbS0LWjbejPV1sqD/8w422l/fW8whGY0EPmKw3uG7ACYP" crossorigin="anonymous"></script>
 <script src="token-soberano-contract.js"></script>
 <style>
@@ -31,14 +33,14 @@
     font:600 .72rem/1 var(--mono); padding:.45rem .6rem; border-radius:6px;
     border:1px solid var(--line); background:var(--panel); color:var(--muted); cursor:pointer;
   }
-  .langs button.active{border-color:var(--ink); background:var(--ink); color:#fff}
+  .langs button.active{border-color:var(--ink); background:var(--ink); color:var(--onink)}
   .step{
     background:var(--panel); border:1px solid var(--line); border-radius:10px;
     padding:1.4rem 1.5rem; margin-bottom:1.4rem;
   }
   .step h2{font-size:1.05rem; margin-bottom:.25rem}
   .step .why{color:var(--muted); font-size:.88rem; margin-bottom:1rem; max-width:66ch}
-  code{font-family:var(--mono); background:#F1F0EA; padding:.1em .35em; border-radius:4px; font-size:.92em}
+  code{font-family:var(--mono); background:var(--code); padding:.1em .35em; border-radius:4px; font-size:.92em}
   .tag{
     display:inline-block; font:600 .7rem/1 var(--mono); color:var(--accent);
     border:1px solid var(--accent); border-radius:99px; padding:.3rem .6rem;
@@ -47,14 +49,14 @@
   label.l{display:block; font-size:.8rem; font-weight:600; color:var(--muted); margin:.8rem 0 .3rem}
   input[type=text], select{
     width:100%; font:.85rem/1.5 var(--mono); padding:.6rem .7rem;
-    border:1px solid var(--line); border-radius:7px; background:#FCFCFA; color:var(--ink);
+    border:1px solid var(--line); border-radius:7px; background:var(--field); color:var(--ink);
   }
   input:focus, select:focus{outline:2px solid var(--accent); outline-offset:1px}
   .grid2{display:grid; grid-template-columns:1fr 1fr; gap:0 1rem}
   @media (max-width:560px){ .grid2{grid-template-columns:1fr} h1{padding-right:0; margin-top:2.6rem} }
   button.b{
-    font:600 .85rem/1 inherit; padding:.65rem 1.1rem; border-radius:7px;
-    border:1px solid var(--ink); background:var(--ink); color:#fff; cursor:pointer;
+    font-family:inherit; font-weight:600; font-size:.85rem; line-height:1; padding:.65rem 1.1rem; border-radius:7px;
+    border:1px solid var(--ink); background:var(--ink); color:var(--onink); cursor:pointer;
   }
   button.b.secondary{background:transparent; color:var(--ink)}
   button.b:hover{opacity:.85}
@@ -65,7 +67,7 @@
   .field .k{font:600 .72rem/1 var(--mono); color:var(--muted); letter-spacing:.05em}
   .field .val{
     font:.82rem/1.6 var(--mono); word-break:break-all; margin-top:.25rem;
-    background:#FCFCFA; border:1px solid var(--line); border-radius:7px; padding:.55rem .7rem;
+    background:var(--field); border:1px solid var(--line); border-radius:7px; padding:.55rem .7rem;
   }
   .val.empty{color:var(--muted); font-style:italic}
   .val a{color:var(--accent)}
@@ -76,11 +78,11 @@
   .cando .yes h3{color:var(--ok)} .cando .no h3{color:var(--bad)}
   .cando ul{padding-left:1.1rem; color:var(--ink)}
   .cando li{margin:.15rem 0}
-  details{margin-top:.8rem; border:1px solid var(--line); border-radius:7px; background:#FCFCFA}
+  details{margin-top:.8rem; border:1px solid var(--line); border-radius:7px; background:var(--field)}
   summary{cursor:pointer; padding:.6rem .8rem; font:600 .8rem/1.3 var(--mono); color:var(--muted)}
   pre{font:.76rem/1.55 var(--mono); padding:.2rem .9rem .9rem; overflow:auto; max-height:420px; white-space:pre}
   .words{font:.76rem/1.75 var(--mono); word-break:break-all; margin-top:.4rem;
-    background:#FCFCFA; border:1px solid var(--line); border-radius:7px; padding:.6rem .8rem}
+    background:var(--field); border:1px solid var(--line); border-radius:7px; padding:.6rem .8rem}
   .words .w{display:block}
   .words .i{color:var(--muted); user-select:none; display:inline-block; width:2.4rem}
   .w.ca{color:var(--a)} .w.cb{color:var(--b)} .w.cc{color:var(--c)} .w.cd{color:var(--d)} .w.cx{color:var(--muted)}
@@ -91,10 +93,10 @@
   .modes label{display:flex; align-items:center; gap:.4rem; cursor:pointer}
   .box{margin-top:1rem; padding:.7rem .9rem; border-radius:7px; font-size:.86rem; display:none}
   .box.show{display:block}
-  .box.ok{background:#F0FDF4; border:1px solid var(--ok); color:var(--ok); font-weight:600}
-  .box.bad{background:#FEF2F2; border:1px solid var(--bad); color:var(--bad); font-weight:600}
-  .box.warn{background:#FFFBEB; border:1px solid var(--warn); color:#78350F}
-  .box.info{background:#F5F5FF; border:1px solid #C7C8F0; color:var(--ink)}
+  .box.ok{background:var(--okbg); border:1px solid var(--ok); color:var(--ok); font-weight:600}
+  .box.bad{background:var(--badbg); border:1px solid var(--bad); color:var(--bad); font-weight:600}
+  .box.warn{background:var(--warnbg); border:1px solid var(--warn); color:var(--warnink)}
+  .box.info{background:var(--infobg); border:1px solid var(--infoline); color:var(--ink)}
   .box label{display:flex; gap:.5rem; align-items:flex-start; margin-top:.5rem; font-weight:600; cursor:pointer}
   .note{font-size:.8rem; color:var(--muted); margin-top:.8rem; max-width:68ch}
   .arrow{text-align:center; color:var(--muted); font-size:1.3rem; margin:-.4rem 0 1rem}
@@ -103,7 +105,7 @@
   [hidden]{display:none !important}
   .qr{max-width:280px; margin-top:.9rem; background:#fff; border:1px solid var(--line); border-radius:8px; overflow:hidden}
   .qr svg{display:block; width:100%; height:auto}
-  a.b{font:600 .85rem/1 inherit; padding:.65rem 1.1rem; border-radius:7px; border:1px solid var(--ink); color:var(--ink); text-decoration:none}
+  a.b{font-family:inherit; font-weight:600; font-size:.85rem; line-height:1; padding:.65rem 1.1rem; border-radius:7px; border:1px solid var(--ink); color:var(--ink); text-decoration:none}
 </style>
 </head>
 <body>
@@ -920,7 +922,7 @@ function applyLang(newLang) {
   document.title = t('title');
   document.querySelectorAll('[data-i18n]').forEach(el => { el.textContent = t(el.dataset.i18n); });
   document.querySelectorAll('[data-i18n-html]').forEach(el => { el.innerHTML = t(el.dataset.i18nHtml); });
-  document.querySelectorAll('.langs button').forEach(b => b.classList.toggle('active', b.dataset.lang === lang));
+  document.querySelectorAll('.langs button[data-lang]').forEach(b => b.classList.toggle('active', b.dataset.lang === lang));
   // si el nombre/símbolo siguen siendo los de ejemplo, traducirlos también
   const defs = Object.values(I18N);
   if (!$('inName').value || defs.some(x => x.defName === $('inName').value)) $('inName').value = t('defName');
@@ -939,7 +941,7 @@ $('srcCode').textContent = C.source;
 $('outCompiler').textContent = C.compiler + ' · optimizer ' + C.settings.optimizer.runs + ' runs · evm ' + C.settings.evmVersion;
 $('vExpected').textContent = E.keccak256(C.deployedBytecode);
 
-document.querySelectorAll('.langs button').forEach(b => b.addEventListener('click', () => applyLang(b.dataset.lang)));
+document.querySelectorAll('.langs button[data-lang]').forEach(b => b.addEventListener('click', () => applyLang(b.dataset.lang)));
 ['inName', 'inSymbol', 'inSupply', 'inTo'].forEach(id => $(id).addEventListener('input', refreshDesign));
 $('inTo').addEventListener('change', refreshChain);
 $('selNet').addEventListener('change', onNetChange);

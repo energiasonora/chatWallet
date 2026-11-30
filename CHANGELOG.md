@@ -20,6 +20,8 @@ Las versiones anteriores a la 3.00 están en los
 - **Crear tu propio token firmando con ChatWallet.** En `chatwallet.org/tools/token` elegís
   ChatWallet, escaneás el QR y aprobás. Cuando una página pide crear un contrato, la app ahora
   lo dice; y si es el Token soberano, muestra su nombre, el suministro y quién lo recibe.
+- **Tema oscuro en las herramientas** (`chatwallet.org/tools`): siguen el tema de tu sistema y
+  un botón lo cambia.
 
 ## 3.126 — 2026-11-29
 

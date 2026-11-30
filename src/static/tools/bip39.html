@@ -4,12 +4,14 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>BIP39 · de la mnemónica a la dirección</title>
+<script src="tema.js"></script>
+<link rel="stylesheet" href="tema.css">
 <script src="https://cdnjs.cloudflare.com/ajax/libs/ethers/6.13.2/ethers.umd.min.js"></script>
 <style>
   :root{
     --bg:#FAFAF7; --panel:#FFFFFF; --ink:#1A1B22; --muted:#6B6E7B;
     --line:#E4E2DA;
-    --eth:#4338CA; --btc:#C2700A; --ok:#15803D; --bad:#DC2626;
+    --eth:#4338CA; --btc:#A65C05; --ok:#15803D; --bad:#DC2626;
     --accent:#4338CA;
     --mono:ui-monospace,'SF Mono','Cascadia Mono',Menlo,Consolas,monospace;
   }
@@ -28,14 +30,14 @@
     font:600 .72rem/1 var(--mono); padding:.45rem .6rem; border-radius:6px;
     border:1px solid var(--line); background:var(--panel); color:var(--muted); cursor:pointer;
   }
-  .langs button.active{border-color:var(--ink); background:var(--ink); color:#fff}
+  .langs button.active{border-color:var(--ink); background:var(--ink); color:var(--onink)}
   .step{
     background:var(--panel); border:1px solid var(--line); border-radius:10px;
     padding:1.4rem 1.5rem; margin-bottom:1.4rem;
   }
   .step h2{font-size:1.05rem; margin-bottom:.25rem}
   .step .why{color:var(--muted); font-size:.88rem; margin-bottom:1rem; max-width:70ch}
-  .why code, .note code{font-family:var(--mono); background:#F1F0EA; padding:.1em .35em; border-radius:4px}
+  .why code, .note code{font-family:var(--mono); background:var(--code); padding:.1em .35em; border-radius:4px}
   .tag{
     display:inline-block; font:600 .7rem/1 var(--mono); color:var(--accent);
     border:1px solid var(--accent); border-radius:99px; padding:.3rem .6rem;
@@ -44,12 +46,12 @@
   label{display:block; font-size:.8rem; font-weight:600; color:var(--muted); margin:.8rem 0 .3rem}
   input[type=text], input[type=number], textarea{
     width:100%; font:.85rem/1.5 var(--mono); padding:.6rem .7rem;
-    border:1px solid var(--line); border-radius:7px; background:#FCFCFA; color:var(--ink);
+    border:1px solid var(--line); border-radius:7px; background:var(--field); color:var(--ink);
   }
   input:focus, textarea:focus{outline:2px solid var(--accent); outline-offset:1px}
   button{
     font:600 .85rem/1 inherit; padding:.65rem 1.1rem; border-radius:7px;
-    border:1px solid var(--ink); background:var(--ink); color:#fff; cursor:pointer;
+    border:1px solid var(--ink); background:var(--ink); color:var(--onink); cursor:pointer;
   }
   button.secondary{background:transparent; color:var(--ink)}
   button:hover{opacity:.85}
@@ -59,12 +61,12 @@
   .field .k{font:600 .72rem/1.4 var(--mono); color:var(--muted); letter-spacing:.05em}
   .field .val{
     font:.82rem/1.6 var(--mono); word-break:break-all; margin-top:.25rem;
-    background:#FCFCFA; border:1px solid var(--line); border-radius:7px; padding:.55rem .7rem;
+    background:var(--field); border:1px solid var(--line); border-radius:7px; padding:.55rem .7rem;
   }
   .val.empty{color:var(--muted); font-style:italic}
   .words{display:flex; flex-wrap:wrap; gap:.4rem; margin-top:.6rem}
   .words span{
-    font:.78rem/1 var(--mono); background:#F1F0EA; border:1px solid var(--line);
+    font:.78rem/1 var(--mono); background:var(--code); border:1px solid var(--line);
     border-radius:6px; padding:.4rem .55rem;
   }
   .words span i{font-style:normal; color:var(--muted); font-size:.68rem; margin-right:.35rem}
@@ -72,14 +74,14 @@
   .valid.ok{display:block; color:var(--ok)}
   .valid.bad{display:block; color:var(--bad)}
   .grid2{display:grid; grid-template-columns:1fr 1fr; gap:1.1rem; margin-top:1rem}
-  .chain{border:1px solid var(--line); border-radius:9px; padding:1rem 1.1rem; background:#FDFDFB}
+  .chain{border:1px solid var(--line); border-radius:9px; padding:1rem 1.1rem; background:var(--chain)}
   .chain h3{font-size:.95rem; margin-bottom:.2rem; display:flex; align-items:center; gap:.45rem}
   .chain.eth h3{color:var(--eth)} .chain.btc h3{color:var(--btc)}
   .chain .sub{font:.75rem var(--mono); color:var(--muted)}
   .pathviz{font:.82rem/1.9 var(--mono); word-break:break-all; margin-top:.5rem}
   .pathviz b{font-weight:700}
-  .pathviz .seg-p{color:#6D28D9} .pathviz .seg-c{color:var(--btc)}
-  .pathviz .seg-a{color:#0E7490} .pathviz .seg-i{color:var(--bad); text-decoration:underline}
+  .pathviz .seg-p{color:var(--segp)} .pathviz .seg-c{color:var(--btc)}
+  .pathviz .seg-a{color:var(--sega)} .pathviz .seg-i{color:var(--bad); text-decoration:underline}
   table{width:100%; border-collapse:collapse; margin-top:.9rem; font:.78rem/1.5 var(--mono)}
   th{font:600 .7rem var(--mono); color:var(--muted); text-align:left; letter-spacing:.05em;
      border-bottom:1px solid var(--line); padding:.45rem .5rem}
@@ -91,7 +93,7 @@
   @media (max-width:680px){ .grid2{grid-template-columns:1fr} h1{padding-right:0; margin-top:2.6rem} }
   @media (prefers-reduced-motion:no-preference){
     .step{transition:border-color .2s}
-    .step:hover{border-color:#CFCCC2}
+    .step:hover{border-color:var(--linehi)}
   }
 </style>
 </head>
@@ -342,10 +344,10 @@ function applyLang(newLang){
   document.title = t('title');
   document.querySelectorAll('[data-i18n]').forEach(el => { el.textContent = t(el.dataset.i18n); });
   document.querySelectorAll('[data-i18n-html]').forEach(el => { el.innerHTML = t(el.dataset.i18nHtml); });
-  document.querySelectorAll('.langs button').forEach(b => b.classList.toggle('active', b.dataset.lang === lang));
+  document.querySelectorAll('.langs button[data-lang]').forEach(b => b.classList.toggle('active', b.dataset.lang === lang));
   recompute(); // re-render mensajes de validez en el idioma nuevo
 }
-document.querySelectorAll('.langs button').forEach(b =>
+document.querySelectorAll('.langs button[data-lang]').forEach(b =>
   b.addEventListener('click', () => applyLang(b.dataset.lang))
 );
 
@@ -494,7 +496,7 @@ function recompute(){
     const tdI = document.createElement('td'); tdI.className = 'idx'; tdI.textContent = i;
     const tdE = document.createElement('td'); tdE.textContent = e.address;
     const tdB = document.createElement('td'); tdB.textContent = bech32Address('bc', 0, hash160(b.publicKey));
-    if (i === idx){ tr.style.background = '#F5F4EE'; tdI.textContent = i + ' ◀'; }
+    if (i === idx){ tr.style.background = 'var(--fila)'; tdI.textContent = i + ' ◀'; }
     tr.append(tdI, tdE, tdB);
     body.appendChild(tr);
   }

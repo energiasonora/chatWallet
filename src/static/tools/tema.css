@@ -1,0 +1,24 @@
+/* Tema claro/oscuro de /tools. Los colores base los define cada página en su :root
+   (claro); acá van los que eran fijos y toda la paleta oscura. Lo enciende tema.js. */
+:root{
+  color-scheme:light;
+  --onink:#fff; --field:#FCFCFA; --code:#F4F3EE; --chain:#FDFDFB; --fila:#F5F4EE; --linehi:#CFCCC2;
+  --okbg:#F0FDF4; --badbg:#FEF2F2; --warnbg:#FFFBEB; --warnink:#78350F; --infobg:#F5F5FF; --infoline:#C7C8F0;
+  --segp:#6D28D9; --sega:#0E7490;
+}
+:root[data-theme=dark]{
+  color-scheme:dark;
+  --bg:#111218; --panel:#191A22; --ink:#ECECF1; --muted:#9C9FAF; --line:#30323F; --accent:#A9A5FF;
+  --onink:#111218; --field:#13141B; --code:#262833; --chain:#15161D; --fila:#24263A; --linehi:#4A4D60;
+  --okbg:#10241A; --badbg:#2B1618; --warnbg:#2A2012; --warnink:#F5CF94; --infobg:#1D1E33; --infoline:#3C3E70;
+  --ok:#4ADE80; --bad:#F88080; --warn:#E5A84B;
+  --a:#7FAAFF; --b:#EDB25C; --c:#C0A2FF; --d:#4FD1C0;
+  --r:#7FAAFF; --s:#EDB25C; --v:#F88080;
+  --eth:#A9A5FF; --btc:#F0A452; --segp:#C0A2FF; --sega:#56C8E0;
+}
+.langs button.tema{display:inline-flex; align-items:center; padding:.2rem .5rem}
+.tema svg{width:.85rem; height:.85rem; fill:none; stroke:currentColor; stroke-width:2; stroke-linecap:round; stroke-linejoin:round}
+.tema .luna, [data-theme=dark] .tema .sol{display:block}
+.tema .sol, [data-theme=dark] .tema .luna{display:none}
+/* Sin esto el margen del h1 (celular) se escapa del header y los botones lo pisan. */
+header{display:flow-root}
