@@ -149,7 +149,11 @@ Métodos:
 | método | params | resultado |
 |---|---|---|
 | `personal_sign` | `[mensaje, address]` — mensaje en texto o `0x…` hex | firma `0x…` de 65 bytes (EIP-191) |
-| `eth_sendTransaction` | `[{ to, data?, value?, chainId? }]` — `value` en hex | hash `0x…` de la transacción enviada |
+| `eth_sendTransaction` | `[{ to?, data?, value?, chainId? }]` — `value` en hex | hash `0x…` de la transacción enviada |
+
+Sin `to`, la transacción **crea un contrato** y `data` (el código de creación) es obligatorio: una
+billetera DEBE rechazar un pedido sin `to` y sin `data`, y DEBE decir que se trata de crear un
+contrato en vez de mostrar un destino vacío.
 
 Si `chainId` no coincide con la red elegida en la billetera, la billetera contesta con error
 `4901` sin molestar a la persona.

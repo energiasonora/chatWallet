@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="es">
+<head><meta charset="utf-8"><meta name="robots" content="noindex"><title>Puente CW Connect para /tools</title></head>
+<body>
+<!-- Las páginas de /tools son estáticas (Parcel no las toca) y no pueden importar XMTP. Esta va
+     aparte, en public/tools/cw/ (scripts/build-puente.sh), y la herramienta la abre en un iframe
+     oculto del mismo origen sólo cuando alguien elige firmar con ChatWallet: trae 11 MB de wasm. -->
+<script type="module">
+    import { Client } from '@xmtp/browser-sdk';
+    import { Wallet, getAddress } from 'ethers';
+    import QRCode from 'qrcode';
+    import { conectarConChatWallet } from '../cw-connect/cw-connect.mjs';
+
+    window.cwPuente = {
+        qrSvg: (texto) => QRCode.toString(texto, { type: 'svg', margin: 2, errorCorrectionLevel: 'M' }),
+        // dbPath null: base en memoria. La identidad es descartable y /tools comparte origen con
+        // la dapp: no tiene que dejar bases en el disco del navegador ni tocar las de la billetera.
+        conectar: (opts) => conectarConChatWallet({
+            Client, ethers: { Wallet, getAddress }, appVersion: 'ChatWallet-Tools/1',
+            app: location.hostname, kind: 'once', dbPath: null, ...opts,
+        }),
+    };
+</script>
+</body>
+</html>

@@ -90,13 +90,15 @@ echo "✦ Build con Node $(node -v)…"
 rm -rf .parcel-cache-build
 yarn parcel build src/index.html src/book.html src/dapp.html src/manifiesto.html src/book-admin.html \
   --dist-dir public --public-url ./ --cache-dir .parcel-cache-build
+# Firmar con ChatWallet desde /tools/token (CW Connect): build aparte, no va en el APK.
+./scripts/build-puente.sh public
 
 # ── 4. Deploy a Cloudflare ──
 # _redirects es lo que hace existir /dapp, /book y /tools: sin él esas rutas dan 404 en
 # el acto. Lo copia Parcel desde src/static, pero si alguien mueve ese directorio el
 # build sigue saliendo verde y el sitio se rompe en silencio. Se chequea acá, ANTES de
 # publicar, que es el mismo tipo de caída boba que ya se comió book-admin.html.
-for F in _redirects _headers .well-known/assetlinks.json; do
+for F in _redirects _headers .well-known/assetlinks.json tools/cw/cw-puente.html; do
   [ -f "public/$F" ] || { echo "✗ Falta public/$F — ¿se movió src/static?"; exit 1; }
 done
 echo "✦ Deploy a Cloudflare con Node $(node -v)…"
@@ -156,7 +158,7 @@ FALLOS=0
 # Se verifican TAMBIÉN las rutas cortas (/dapp, /book, /tools): desde la mudanza no las
 # resuelve el hosting sino public/_redirects, así que pueden caerse solas mientras el
 # .html correspondiente sigue impecable.
-for RUTA in / /book.html /dapp.html /manifiesto.html /book-admin.html /tools/index.html /dapp /book /tools/; do
+for RUTA in / /book.html /dapp.html /manifiesto.html /book-admin.html /tools/index.html /dapp /book /tools/ /tools/token /tools/cw/cw-puente.html; do
   CODIGO=$(curl -s -o /dev/null -w '%{http_code}' "https://chatwallet.org${RUTA}" || echo "000")
   if [ "$CODIGO" = "200" ]; then
     echo "   ✓ ${RUTA} (${CODIGO})"

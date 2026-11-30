@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Token soberano · crear y desplegar un ERC-20 sin dueño</title>
-<script src="https://cdnjs.cloudflare.com/ajax/libs/ethers/6.13.2/ethers.umd.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/ethers/6.13.2/ethers.umd.min.js" integrity="sha384-gpR0Q6Hx/O+uevlbpbANbS0LWjbejPV1sqD/8w422l/fW8whGY0EPmKw3uG7ACYP" crossorigin="anonymous"></script>
 <script src="token-soberano-contract.js"></script>
 <style>
   :root{
@@ -101,7 +101,9 @@
   .status{font:.8rem/1.5 var(--mono); color:var(--muted); margin-top:.6rem; min-height:1.2em}
   footer{margin-top:2rem; font-size:.8rem; color:var(--muted)}
   [hidden]{display:none !important}
-  [hidden]{display:none !important}
+  .qr{max-width:280px; margin-top:.9rem; background:#fff; border:1px solid var(--line); border-radius:8px; overflow:hidden}
+  .qr svg{display:block; width:100%; height:auto}
+  a.b{font:600 .85rem/1 inherit; padding:.65rem 1.1rem; border-radius:7px; border:1px solid var(--ink); color:var(--ink); text-decoration:none}
 </style>
 </head>
 <body>
@@ -182,11 +184,23 @@
   </div>
   <label class="l" data-i18n="lblSigner"></label>
   <div class="modes" role="radiogroup" aria-label="Signer">
-    <label><input type="radio" name="signer" value="local" checked> <span data-i18n="modeLocal"></span></label>
+    <label><input type="radio" name="signer" value="chatwallet" checked> <span>ChatWallet</span></label>
+    <label><input type="radio" name="signer" value="local"> <span data-i18n="modeLocal"></span></label>
     <label><input type="radio" name="signer" value="wallet"> <span data-i18n="modeWallet"></span></label>
   </div>
   <p class="note" id="signerNote"></p>
-  <div class="row" id="localRow">
+  <div id="cwRow">
+    <div class="row"><button class="b" id="btnCw" data-i18n="btnCw"></button></div>
+    <div id="cwPair" hidden>
+      <div class="qr" id="cwQr"></div>
+      <div class="row">
+        <a class="b" id="cwLink" target="_blank" rel="noopener" data-i18n="cwOpen"></a>
+        <button class="b secondary" id="btnCwCopy" data-i18n="cwCopy"></button>
+      </div>
+    </div>
+    <p class="note" id="cwNetNote"></p>
+  </div>
+  <div class="row" id="localRow" hidden>
     <button class="b secondary" id="btnNewKey" data-i18n="btnNewKey"></button>
     <button class="b secondary" id="btnShowKey" data-i18n="btnShowKey"></button>
   </div>
@@ -262,13 +276,31 @@ const NETS = [
   { id: 42161,    name: 'Arbitrum One',     test: false, sym: 'ETH',  rpc: 'https://arb1.arbitrum.io/rpc',             exp: 'https://arbiscan.io' },
   { id: 10,       name: 'Optimism',         test: false, sym: 'ETH',  rpc: 'https://mainnet.optimism.io',              exp: 'https://optimistic.etherscan.io' },
   { id: 100,      name: 'Gnosis',           test: false, sym: 'xDAI', rpc: 'https://rpc.gnosischain.com',              exp: 'https://gnosisscan.io' },
-  { id: 137,      name: 'Polygon',          test: false, sym: 'POL',  rpc: 'https://polygon-rpc.com',                  exp: 'https://polygonscan.com' },
+  { id: 137,      name: 'Polygon',          test: false, sym: 'POL',  rpc: 'https://polygon.publicnode.com',                  exp: 'https://polygonscan.com' },
   { id: 0,        name: 'custom',           test: false, sym: 'ETH',  rpc: '',                                         exp: '' },
 ];
 
 /* ---------------- i18n ---------------- */
 const I18N = {
   es: {
+    btnCw: "Conectar ChatWallet",
+    cwAgain: "Conectar otra vez",
+    cwOpen: "Abrir en ChatWallet",
+    cwCopy: "Copiar link",
+    cwCopied: "Link copiado: abrilo en el dispositivo donde tenés ChatWallet.",
+    cwName: "Token soberano",
+    noteCw: "Firmás desde tu ChatWallet, en el teléfono o en otra pestaña: escaneás el QR, aprobás el vínculo y después la transacción. La clave nunca sale de ChatWallet, que paga el gas y, si dejás vacío el destinatario, recibe el suministro. La conversación va cifrada por XMTP, sin servidor nuestro.",
+    cwLoading: "Cargando el chat cifrado (unos 11 MB la primera vez)…",
+    cwOpening: "Abriendo una identidad descartable…",
+    cwScan: "Escaneá el QR con ChatWallet, o abrí el link si la tenés en este mismo dispositivo.",
+    cwClosed: "ChatWallet cerró la sesión.",
+    cwNoBridge: "No se pudo cargar el módulo de ChatWallet.",
+    cwNet: "Antes de aprobar, elegí la red «{net}» en ChatWallet.",
+    cwNetAdd: "ChatWallet no trae {net} de fábrica: agregala primero en Administrar redes → Añadir Nueva Red, con el Chain ID {id}, y elegila.",
+    cwApprove: "Pedido mandado: aprobalo en ChatWallet…",
+    cwWrongNet: "ChatWallet está en otra red. Elegí {net} y volvé a desplegar.",
+    cwRejected: "Rechazaste la transacción en la wallet: no se mandó nada.",
+    cwSlow: "No hubo respuesta a tiempo. La transacción PUEDE haberse mandado: mirá el historial de tu wallet antes de volver a desplegar.",
     title: 'Token soberano · crear y desplegar un ERC-20 sin dueño',
     back: '← Herramientas',
     h1: 'Crear y desplegar un token soberano',
@@ -325,17 +357,35 @@ const I18N = {
     errNeedSigner: 'Primero elegí un firmante en el paso 3.', errNeedOk: 'Marcá la casilla de red real en el paso 3.',
     tag5: 'PASO 5 · VERIFICAR',
     h2_5: 'No confíes: comprobá',
-    why5: 'Cualquiera puede decir "mi token no tiene dueño". Acá se lee el código que vive en la dirección y se compara su <strong>huella</strong> (keccak256) con la del código de esta página. Si coinciden, es este contrato, byte por byte, y nadie tiene un botón escondido. Sirve para cualquier token, no sólo el tuyo.',
+    why5: 'Cualquiera puede decir "mi token no tiene dueño". Acá se lee el código que vive en la dirección y se compara su <strong>huella</strong> (keccak256) con la del código de esta página. Si coinciden, es este contrato, byte por byte, y nadie tiene un botón escondido. Podés pegar la dirección de cualquier token, no sólo el tuyo.',
     lblVerify: 'Dirección del token (en la red del paso 3)', btnVerify: 'Leer y comprobar',
     kCodeHash: 'HUELLA DEL CÓDIGO EN LA CADENA', kExpectedHash: 'HUELLA DEL CÓDIGO DE ESTA PÁGINA',
     verifyOk: 'Coinciden. Es un token soberano: suministro fijo, sin dueño, sin forma de imprimir más.',
     verifyBad: 'No coinciden: ese contrato NO es el de esta página. Puede ser un buen token, pero para saber qué puede hacer su creador hay que leer su código.',
     noCode: 'En esa dirección no hay ningún contrato (en esta red).',
     badAddr: 'Esa dirección no es válida.',
-    chatwalletTip: '<strong>Usarlo en ChatWallet:</strong> Configuración → elegí la red → <em>Añadir Token</em> → pegá la dirección. Desde ahí lo mandás por chat como cualquier otro.',
-    footer: 'Todo corre en tu navegador: la página no tiene servidor, sólo habla con el RPC de la red que elijas. La clave de un solo uso queda guardada en este navegador hasta que generes otra.'
+    chatwalletTip: "<strong>Usarlo en ChatWallet:</strong> Administrar redes → <em>Añadir Nueva Red</em> → poné el Chain ID de la red y, abajo, la dirección y el símbolo del token. Desde ahí lo mandás por chat como cualquier otro.",
+    footer: 'Todo corre en tu navegador: la página no tiene servidor, sólo habla con el RPC de la red que elijas (y con XMTP si firmás con ChatWallet). La clave de un solo uso queda guardada en este navegador hasta que generes otra.'
   },
   en: {
+    btnCw: "Connect ChatWallet",
+    cwAgain: "Connect again",
+    cwOpen: "Open in ChatWallet",
+    cwCopy: "Copy link",
+    cwCopied: "Link copied: open it on the device where you have ChatWallet.",
+    cwName: "Sovereign token",
+    noteCw: "You sign from your ChatWallet, on your phone or in another tab: scan the QR, approve the link and then the transaction. The key never leaves ChatWallet, which pays the gas and, if you leave the recipient empty, receives the supply. The conversation is encrypted over XMTP, with no server of ours.",
+    cwLoading: "Loading the encrypted chat (about 11 MB the first time)…",
+    cwOpening: "Opening a throwaway identity…",
+    cwScan: "Scan the QR with ChatWallet, or open the link if you have it on this device.",
+    cwClosed: "ChatWallet closed the session.",
+    cwNoBridge: "The ChatWallet module could not be loaded.",
+    cwNet: "Before approving, pick the “{net}” network in ChatWallet.",
+    cwNetAdd: "ChatWallet does not ship with {net}: add it first in Manage networks → Add New Network, with Chain ID {id}, and pick it.",
+    cwApprove: "Request sent: approve it in ChatWallet…",
+    cwWrongNet: "ChatWallet is on another network. Pick {net} and deploy again.",
+    cwRejected: "You rejected the transaction in the wallet: nothing was sent.",
+    cwSlow: "No answer in time. The transaction MAY have been sent: check your wallet history before deploying again.",
     title: 'Sovereign token · create and deploy an ownerless ERC-20',
     back: '← Tools',
     h1: 'Create and deploy a sovereign token',
@@ -392,17 +442,35 @@ const I18N = {
     errNeedSigner: 'First pick a signer in step 3.', errNeedOk: 'Tick the real-network box in step 3.',
     tag5: 'STEP 5 · VERIFY',
     h2_5: 'Don’t trust: verify',
-    why5: 'Anyone can say "my token has no owner". Here we read the code living at the address and compare its <strong>fingerprint</strong> (keccak256) with the code of this page. If they match, it is this contract, byte for byte, and nobody has a hidden button. Works for any token, not just yours.',
+    why5: 'Anyone can say "my token has no owner". Here we read the code living at the address and compare its <strong>fingerprint</strong> (keccak256) with the code of this page. If they match, it is this contract, byte for byte, and nobody has a hidden button. You can paste any token’s address, not just yours.',
     lblVerify: 'Token address (on the network from step 3)', btnVerify: 'Read and check',
     kCodeHash: 'FINGERPRINT OF THE ON-CHAIN CODE', kExpectedHash: 'FINGERPRINT OF THIS PAGE’S CODE',
     verifyOk: 'They match. It is a sovereign token: fixed supply, no owner, no way to print more.',
     verifyBad: 'They don’t match: that contract is NOT the one on this page. It may be a fine token, but to know what its creator can do you have to read its code.',
     noCode: 'There is no contract at that address (on this network).',
     badAddr: 'That address is not valid.',
-    chatwalletTip: '<strong>Use it in ChatWallet:</strong> Settings → pick the network → <em>Add Token</em> → paste the address. From then on you send it by chat like any other.',
-    footer: 'Everything runs in your browser: the page has no server, it only talks to the RPC of the network you pick. The one-time key stays stored in this browser until you generate another.'
+    chatwalletTip: "<strong>Use it in ChatWallet:</strong> Manage networks → <em>Add New Network</em> → enter the network’s Chain ID and, below, the token’s address and symbol. From then on you send it by chat like any other.",
+    footer: 'Everything runs in your browser: the page has no server, it only talks to the RPC of the network you pick (and to XMTP if you sign with ChatWallet). The one-time key stays stored in this browser until you generate another.'
   },
   fr: {
+    btnCw: "Connecter ChatWallet",
+    cwAgain: "Reconnecter",
+    cwOpen: "Ouvrir dans ChatWallet",
+    cwCopy: "Copier le lien",
+    cwCopied: "Lien copié : ouvrez-le sur l’appareil où vous avez ChatWallet.",
+    cwName: "Jeton souverain",
+    noteCw: "Vous signez depuis votre ChatWallet, sur le téléphone ou dans un autre onglet : scannez le QR, approuvez le lien puis la transaction. La clé ne quitte jamais ChatWallet, qui paie le gas et, si le destinataire est vide, reçoit l’offre. La conversation est chiffrée via XMTP, sans serveur à nous.",
+    cwLoading: "Chargement du chat chiffré (environ 11 Mo la première fois)…",
+    cwOpening: "Ouverture d’une identité jetable…",
+    cwScan: "Scannez le QR avec ChatWallet, ou ouvrez le lien si vous l’avez sur cet appareil.",
+    cwClosed: "ChatWallet a fermé la session.",
+    cwNoBridge: "Impossible de charger le module ChatWallet.",
+    cwNet: "Avant d’approuver, choisissez le réseau « {net} » dans ChatWallet.",
+    cwNetAdd: "ChatWallet n’inclut pas {net} : ajoutez-le d’abord dans Gérer les réseaux → Ajouter un réseau, avec le Chain ID {id}, puis choisissez-le.",
+    cwApprove: "Demande envoyée : approuvez-la dans ChatWallet…",
+    cwWrongNet: "ChatWallet est sur un autre réseau. Choisissez {net} et redéployez.",
+    cwRejected: "Vous avez refusé la transaction dans le wallet : rien n’a été envoyé.",
+    cwSlow: "Pas de réponse à temps. La transaction a PEUT-ÊTRE été envoyée : vérifiez l’historique de votre wallet avant de redéployer.",
     title: 'Jeton souverain · créer et déployer un ERC-20 sans propriétaire',
     back: '← Outils',
     h1: 'Créer et déployer un jeton souverain',
@@ -459,15 +527,15 @@ const I18N = {
     errNeedSigner: 'Choisissez d’abord un signataire à l’étape 3.', errNeedOk: 'Cochez la case du réseau réel à l’étape 3.',
     tag5: 'ÉTAPE 5 · VÉRIFIER',
     h2_5: 'Ne faites pas confiance : vérifiez',
-    why5: 'N’importe qui peut dire « mon jeton n’a pas de propriétaire ». Ici on lit le code qui vit à l’adresse et on compare son <strong>empreinte</strong> (keccak256) avec celle du code de cette page. Si elles coïncident, c’est ce contrat, octet par octet, et personne n’a de bouton caché. Valable pour n’importe quel jeton, pas seulement le vôtre.',
+    why5: 'N’importe qui peut dire « mon jeton n’a pas de propriétaire ». Ici on lit le code qui vit à l’adresse et on compare son <strong>empreinte</strong> (keccak256) avec celle du code de cette page. Si elles coïncident, c’est ce contrat, octet par octet, et personne n’a de bouton caché. Vous pouvez coller l’adresse de n’importe quel jeton, pas seulement le vôtre.',
     lblVerify: 'Adresse du jeton (sur le réseau de l’étape 3)', btnVerify: 'Lire et vérifier',
     kCodeHash: 'EMPREINTE DU CODE SUR LA CHAÎNE', kExpectedHash: 'EMPREINTE DU CODE DE CETTE PAGE',
     verifyOk: 'Elles coïncident. C’est un jeton souverain : offre fixe, sans propriétaire, impossible d’en imprimer davantage.',
     verifyBad: 'Elles ne coïncident pas : ce contrat N’EST PAS celui de cette page. Ce peut être un bon jeton, mais pour savoir ce que peut faire son créateur il faut lire son code.',
     noCode: 'Il n’y a aucun contrat à cette adresse (sur ce réseau).',
     badAddr: 'Cette adresse n’est pas valide.',
-    chatwalletTip: '<strong>L’utiliser dans ChatWallet :</strong> Configuration → choisissez le réseau → <em>Ajouter un jeton</em> → collez l’adresse. Ensuite vous l’envoyez par chat comme n’importe quel autre.',
-    footer: 'Tout s’exécute dans votre navigateur : la page n’a pas de serveur, elle ne parle qu’au RPC du réseau choisi. La clé à usage unique reste stockée dans ce navigateur jusqu’à ce que vous en génériez une autre.'
+    chatwalletTip: "<strong>L’utiliser dans ChatWallet :</strong> Gérer les réseaux → <em>Ajouter un réseau</em> → indiquez le Chain ID du réseau et, en dessous, l’adresse et le symbole du jeton. Ensuite vous l’envoyez par chat comme n’importe quel autre.",
+    footer: 'Tout s’exécute dans votre navigateur : la page n’a pas de serveur, elle ne parle qu’au RPC du réseau choisi (et à XMTP si vous signez avec ChatWallet). La clé à usage unique reste stockée dans ce navigateur jusqu’à ce que vous en génériez une autre.'
   }
 };
 
@@ -481,7 +549,8 @@ const t = (key, vars) => {
 /* ---------------- estado ---------------- */
 const S = {
   net: NETS[0],
-  mode: 'local',
+  mode: 'chatwallet',
+  cw: null,            // sesión de CW Connect
   provider: null,      // proveedor de lectura (RPC)
   signer: null,
   from: null,
@@ -575,13 +644,93 @@ function currentRpc() {
   return S.net.id === 0 ? $('inRpc').value.trim() : S.net.rpc;
 }
 
+/* ---------------- ChatWallet (CW Connect) ----------------
+   El puente (XMTP + QR) vive en un iframe oculto y se carga recién al tocar el botón. */
+const CW_NETS = { 11155111: 'Sepolia', 421614: 'Arbitrum Sepolia', 42161: 'Arbitrum One', 8453: 'Base' };
+let cwFrame = null;
+let cwTurno = 0;   // descarta lo que conteste un intento de conexión que ya no es el actual
+function cwPuente() {
+  if (cwFrame) return cwFrame;
+  cwFrame = new Promise((res, rej) => {
+    const f = document.createElement('iframe');
+    f.hidden = true; f.src = 'cw/cw-puente.html';
+    document.body.appendChild(f);
+    const t0 = Date.now();
+    const iv = setInterval(() => {
+      const p = f.contentWindow && f.contentWindow.cwPuente;
+      if (p) { clearInterval(iv); res(p); }
+      else if (Date.now() - t0 > 60000) { clearInterval(iv); f.remove(); cwFrame = null; rej(new Error(t('cwNoBridge'))); }
+    }, 150);
+  });
+  return cwFrame;
+}
+
+function cwNetNote() {
+  const n = CW_NETS[S.net.id];
+  $('cwNetNote').textContent = n ? t('cwNet', { net: n })
+    : S.net.id ? t('cwNetAdd', { net: S.net.name, id: S.net.id }) : '';
+}
+
+function cwSoltar() {
+  cwTurno++;
+  const s = S.cw; S.cw = null;
+  $('cwPair').hidden = true; $('btnCw').disabled = false; $('btnCw').textContent = t('btnCw');
+  if (s) s.cerrar().catch(() => {});
+}
+
+async function connectChatWallet() {
+  cwSoltar();
+  const turno = cwTurno;
+  ['outFrom', 'outBalance', 'outPredicted', 'outCost'].forEach(id => setVal(id, '—', true));
+  S.from = null;
+  $('btnCw').disabled = true;
+  $('st3').textContent = t('cwLoading');
+  try {
+    await readProvider();
+    const p = await cwPuente();
+    if (turno !== cwTurno) return;
+    $('st3').textContent = t('cwOpening');
+    const sesion = await p.conectar({
+      name: t('cwName'), chainId: S.net.id,
+      onUri: async uri => {
+        const svg = await p.qrSvg(uri);
+        if (turno !== cwTurno) return;
+        $('cwQr').innerHTML = svg;   // lo arma la librería de QR, sin texto de terceros
+        $('cwLink').href = 'https://chatwallet.org/dapp?wc=1&' + uri.split('?')[1];
+        $('cwPair').hidden = false;
+        $('st3').textContent = t('cwScan');
+      },
+    });
+    if (turno !== cwTurno) { sesion.cerrar().catch(() => {}); return; }
+    S.cw = sesion; S.from = sesion.address;
+    sesion.alCerrar(() => {
+      if (S.cw !== sesion) return;
+      S.cw = null; S.from = null; $('btnCw').textContent = t('btnCw');
+      ['outFrom', 'outBalance', 'outPredicted', 'outCost'].forEach(id => setVal(id, '—', true));
+      refreshDesign();
+      $('st3').textContent = t('cwClosed');
+    });
+    $('cwPair').hidden = true;
+    $('btnCw').textContent = t('cwAgain'); $('btnCw').disabled = false;
+    setVal('outFrom', S.from);
+    await refreshChain();
+  } catch (e) {
+    if (turno !== cwTurno) return;
+    cwSoltar();
+    $('st3').textContent = e.shortMessage || e.message;
+  }
+}
+
 async function onNetChange() {
   S.net = NETS[Number($('selNet').value)];
   $('customRpcRow').hidden = S.net.id !== 0;
   $('mainnetWarn').classList.toggle('show', !S.net.test);
   $('mainnetOk').checked = false;
   S.provider = null;
-  if (S.mode === 'local') await setupLocal(); else if (S.signer) await connectWallet();
+  cwNetNote();
+  if (S.mode === 'local') await setupLocal();
+  else if (S.mode === 'wallet') { if (S.signer) await connectWallet(); }
+  else if (S.cw) await refreshChain();   // la sesión sirve para cualquier red: cada pedido lleva su chainId
 }
 
 async function readProvider() {
@@ -649,7 +798,7 @@ async function connectWallet() {
 async function refreshChain() {
   refreshDesign();
   if (!S.from) return;
-  const p = S.mode === 'local' ? await readProvider().catch(() => null) : S.provider;
+  const p = S.mode !== 'wallet' ? await readProvider().catch(() => null) : S.provider;
   if (!p) return;
   $('st3').textContent = t('reading');
   try {
@@ -672,12 +821,17 @@ async function refreshChain() {
   }
 }
 
+const signerNote = () => S.mode === 'chatwallet' ? t('noteCw') : S.mode === 'local' ? t('noteLocal') : (window.ethereum ? t('noteWallet') : t('noWallet'));
+
 function onModeChange() {
   S.mode = document.querySelector('input[name=signer]:checked').value;
+  cwSoltar();
+  $('st3').textContent = '';
+  $('cwRow').hidden = S.mode !== 'chatwallet';
   $('localRow').hidden = S.mode !== 'local';
   $('walletRow').hidden = S.mode !== 'wallet';
   $('keyField').hidden = true;
-  $('signerNote').textContent = S.mode === 'local' ? t('noteLocal') : (window.ethereum ? t('noteWallet') : t('noWallet'));
+  $('signerNote').textContent = signerNote();
   S.signer = null; S.from = null; S.provider = null;
   ['outFrom', 'outBalance', 'outPredicted', 'outCost'].forEach(id => setVal(id, '—', true));
   if (S.mode === 'local') setupLocal();
@@ -688,30 +842,42 @@ async function deploy() {
   showBox('deployOk', ''); showBox('deployErr', '');
   const d = refreshDesign();
   if (d.err) { showBox('deployErr', d.err); return; }
-  if (!S.signer) { showBox('deployErr', t('errNeedSigner')); return; }
+  if (!(S.mode === 'chatwallet' ? S.cw : S.signer)) { showBox('deployErr', t('errNeedSigner')); return; }
   if (!S.net.test && !$('mainnetOk').checked) { showBox('deployErr', t('errNeedOk')); return; }
   const btn = $('btnDeploy'); btn.disabled = true;
   try {
-    $('st4').textContent = t('sending');
-    const predicted = E.getCreateAddress({ from: S.from, nonce: await S.signer.provider.getTransactionCount(S.from, 'pending') });
-    const tx = await S.signer.sendTransaction({ data: deployData(d) });   // sin "to": crear contrato
-    linkVal('outTx', tx.hash, S.net.exp ? S.net.exp + '/tx/' + tx.hash : '');
+    const net = S.net, from = S.from;   // lo que se ve ahora, aunque después toquen el formulario
+    const p = S.mode === 'chatwallet' ? await readProvider() : S.signer.provider;
+    const predicted = E.getCreateAddress({ from, nonce: await p.getTransactionCount(from, 'pending') });
+    let hash;
+    if (S.mode === 'chatwallet') {
+      $('st4').textContent = t('cwApprove');
+      hash = await S.cw.pedir('eth_sendTransaction', [{ data: deployData(d), value: '0x0', chainId: net.id }], 600000);
+      if (!E.isHexString(hash, 32)) throw new Error('hash?');
+    } else {
+      $('st4').textContent = t('sending');
+      hash = (await S.signer.sendTransaction({ data: deployData(d) })).hash;   // sin "to": crear contrato
+    }
+    linkVal('outTx', hash, net.exp ? net.exp + '/tx/' + hash : '');
     $('st4').textContent = t('waiting');
-    const rc = await tx.wait();
+    const rc = await p.waitForTransaction(hash, 1, 300000);
+    if (!rc) throw new Error(t('cwSlow'));
     if (rc.status !== 1) throw new Error('status ' + rc.status);
     const addr = rc.contractAddress;
-    linkVal('outAddr', addr, S.net.exp ? S.net.exp + '/token/' + addr : '');
+    linkVal('outAddr', addr, net.exp ? net.exp + '/token/' + addr : '');
     setVal('outGasUsed', rc.gasUsed.toString());
     $('st4').textContent = '';
     S.deployed = { address: addr };
-    showBox('deployOk', t('deployed', { sym: d.symbol, net: S.net.name, addr,
+    showBox('deployOk', t('deployed', { sym: d.symbol, net: net.name, addr,
       match: addr.toLowerCase() === predicted.toLowerCase() ? t('yes') : t('no') }));
     $('inVerify').value = addr;
     refreshChain();
     verify();
   } catch (e) {
     $('st4').textContent = '';
-    showBox('deployErr', e.shortMessage || e.message);
+    showBox('deployErr', e.code === 4901 ? t('cwWrongNet', { net: S.net.name })
+      : e.code === 4001 ? t('cwRejected')
+      : /sin respuesta de ChatWallet/.test(e.message) ? t('cwSlow') : (e.shortMessage || e.message));
   } finally { btn.disabled = false; }
 }
 
@@ -760,8 +926,10 @@ function applyLang(newLang) {
   if (!$('inName').value || defs.some(x => x.defName === $('inName').value)) $('inName').value = t('defName');
   if (!$('inSymbol').value || defs.some(x => x.defSymbol === $('inSymbol').value)) $('inSymbol').value = t('defSymbol');
   $('srcSummary').textContent = t('srcSummary', { n: C.source.split('\n').length });
-  $('signerNote').textContent = S.mode === 'local' ? t('noteLocal') : (window.ethereum ? t('noteWallet') : t('noWallet'));
+  $('signerNote').textContent = signerNote();
   fillNets();
+  $('btnCw').textContent = S.cw ? t('cwAgain') : t('btnCw');
+  cwNetNote();
   refreshDesign();
   void prev;
 }
@@ -783,6 +951,12 @@ $('btnNewKey').addEventListener('click', () => {
 });
 $('btnShowKey').addEventListener('click', () => { $('keyField').hidden = !$('keyField').hidden; });
 $('btnConnect').addEventListener('click', connectWallet);
+$('btnCw').addEventListener('click', connectChatWallet);
+$('btnCwCopy').addEventListener('click', async () => {
+  try { await navigator.clipboard.writeText($('cwLink').href); $('st3').textContent = t('cwCopied'); } catch { }
+});
+// Avisar a ChatWallet (bye) al cerrar la página; si no llega a salir, la archiva sola a las 24 h.
+window.addEventListener('pagehide', e => { if (!e.persisted && S.cw) S.cw.cerrar().catch(() => {}); });
 $('btnRefresh').addEventListener('click', refreshChain);
 $('btnDeploy').addEventListener('click', deploy);
 $('btnVerify').addEventListener('click', verify);
@@ -793,7 +967,7 @@ const startLang = (navigator.language || 'es').slice(0, 2);
 applyLang(I18N[startLang] ? startLang : 'es');
 if (qsRpc) { $('selNet').value = String(NETS.length - 1); $('inRpc').value = qsRpc; }
 onNetChange();
-$('signerNote').textContent = t('noteLocal');
+$('signerNote').textContent = signerNote();
 </script>
 </body>
 </html>

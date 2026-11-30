@@ -60,6 +60,8 @@ await sleep(1500);
 await ev(`localStorage.setItem('cw-tools-token-key', '${PK0}')`);
 await cdp('Page.reload'); await sleep(1500);
 await ev(`document.querySelector('[data-lang=es]').click()`);  // headless arranca en inglés
+check(await ev(`document.querySelector('input[name=signer]:checked').value`) === 'chatwallet', 'arranca en ChatWallet, sin cargar el puente: ' + await ev(`document.querySelectorAll('iframe').length`));
+await ev(`document.querySelector('input[name=signer][value=local]').click()`);
 
 check(await until(`document.getElementById('outFrom').textContent === '0xf39Fd6e51aad88F6F4ce6aB8827279cffFb92266'`), 'la clave sembrada es el firmante');
 check(await until(`/10000/.test(document.getElementById('outBalance').textContent)`), 'lee el saldo de anvil');

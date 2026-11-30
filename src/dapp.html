@@ -19500,12 +19500,49 @@
             // modal decía "0 ETH" mientras el calldata movía 500 USDC: la operación era correcta
             // y la pantalla no informaba. Acá se decodifica el calldata, y lo que no se sabe
             // leer se dice que no se sabe leer — nunca se aparenta haber entendido.
+            // Código de creación de smartContracts/TokenSoberano.sol (el de /tools/token). Se reconoce
+            // por su huella: sólo si es ESE código, byte por byte, se dice qué token nace.
+            const CW_TOKEN_SOBERANO = { bytes: 2766, huella: '0xa1477ac3173454ea77bc550b93115c922c8691e1e98722b0ea4753dfa11c300b' };
+            function cwLeerTokenSoberano(tx) {
+                try {
+                    const data = String(tx.data || '').toLowerCase();
+                    const corte = 2 + CW_TOKEN_SOBERANO.bytes * 2;
+                    if (tx.to || (tx.value && BigInt(tx.value) !== 0n) || data.length <= corte) return null;
+                    if (ethers.keccak256(data.slice(0, corte)) !== CW_TOKEN_SOBERANO.huella) return null;
+                    const abi = ethers.AbiCoder.defaultAbiCoder();
+                    const tipos = ['string', 'string', 'uint256', 'address'];
+                    const args = abi.decode(tipos, '0x' + data.slice(corte));
+                    if (abi.encode(tipos, [...args]) !== '0x' + data.slice(corte)) return null;
+                    // Los textos los elige la app: sin caracteres de control (saltos de línea,
+                    // inversión de texto) no pueden fingir otra línea del aviso.
+                    const limpio = s => String(s).replace(/[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/gu, ' ').slice(0, 64);
+                    return { name: limpio(args[0]), symbol: limpio(args[1]), supply: args[2], to: args[3] };
+                } catch (e) { return null; }
+            }
+
             async function cwDescribirTx(tx, red, prov) {
                 const nativo = (red && red.NATIVE_SYMBOL) || 'ETH';
                 const chain = tx.chainId || (red && red.TOKEN_CHAINID) || '?';
                 const data = (tx && tx.data) || '0x';
                 const valor = tx && tx.value ? ethers.formatEther(BigInt(tx.value)) : '0';
                 const corto = a => (a ? wcShortId(a) : '?');
+
+                // Sin destinatario: la transacción CREA un contrato (p. ej. chatwallet.org/tools/token).
+                if (!tx.to) {
+                    const tok = cwLeerTokenSoberano(tx);
+                    if (tok) {
+                        const monto = ethers.formatUnits(tok.supply, 18);
+                        return {
+                            resumen: '+ ' + monto + ' ' + tok.symbol,
+                            cuerpo: t('wc_tx_create_token', { name: tok.name, sym: tok.symbol, amount: monto, to: tok.to, chain })
+                        };
+                    }
+                    const bytes = Math.max(0, (data.length - 2) / 2);
+                    return {
+                        resumen: '? + contrato · ' + bytes + ' bytes',
+                        cuerpo: t('wc_tx_create', { bytes, value: valor, sym: nativo, chain })
+                    };
+                }
 
                 if (data === '0x' || data === '') {
                     return {
@@ -19738,6 +19775,8 @@
                     }
                     if (data.method === 'eth_sendTransaction') {
                         const tx = data.params?.[0] || {};
+                        // Sin destino ni código no es nada: con valor, la plata iría a un contrato vacío.
+                        if (!tx.to && (!tx.data || tx.data === '0x')) return reply({ type: 'error', error: 'missing to' });
                         if (!provider) return reply({ type: 'error', error: 'wallet provider not ready' });
                         // La tx sale por la red actualmente seleccionada en ChatWallet:
                         // si la dApp pide otra cadena, rechazar antes de molestar al usuario.
@@ -19760,7 +19799,7 @@
                         const ok = await wcApprove(t('wc_tx_title'), cuerpo, t('wc_tx_cta'), 'pago');
                         if (!ok) { wcLogActivity({ kind: 'tx', peerInboxId: pid, summary: resumen, result: 'rejected' }); return reply({ type: 'error', error: 'user rejected', code: 4001 }); }
                         const s = currentWallet.connect(provider);
-                        const resp = await s.sendTransaction({ to: tx.to, data: tx.data || '0x', value: tx.value ? BigInt(tx.value) : 0n });
+                        const resp = await s.sendTransaction({ to: tx.to || undefined, data: tx.data || '0x', value: tx.value ? BigInt(tx.value) : 0n });
                         wcLogActivity({ kind: 'tx', peerInboxId: pid, summary: resumen, result: 'approved' });
                         return reply({ type: 'result', result: resp.hash });
                     }
@@ -27537,6 +27576,8 @@
                     "wc_tx_unlimited": "SIN LÍMITE",
                     "wc_tx_token": "La dApp pide ENVIAR {amount} {sym}:\n\nA: {to}\nContrato del token: {token}\nchainId: {chain}\n\nSe firmará y transmitirá con tu wallet.",
                     "wc_tx_approve": "La dApp pide PERMISO para que otro contrato gaste tus {sym}:\n\nQuién: {spender}\nHasta: {amount} {sym}\nContrato del token: {token}\nchainId: {chain}\n\nMientras el permiso siga en pie, ese contrato puede mover ese monto cuando quiera, sin volver a preguntarte.",
+                    "wc_tx_create_token": "La dApp pide CREAR un token nuevo:\n\nNombre: {name}\nSímbolo: {sym}\nSuministro: {amount} (fijo, sin dueño)\nLo recibe todo: {to}\nchainId: {chain}\n\nEl código es el del Token soberano de chatwallet.org/tools. Vos pagás el gas.",
+                    "wc_tx_create": "La dApp pide CREAR un contrato nuevo, y ChatWallet NO sabe leer su código:\n\nCódigo: {bytes} bytes\nValor: {value} {sym}\nchainId: {chain}\n\nNo puedo mostrarte qué hace. Aprobá sólo si sabés exactamente qué estás firmando.",
                     "wc_tx_unknown": "La dApp pide ejecutar algo que ChatWallet NO sabe leer:\n\nContrato: {to}\nFunción: {selector}\nDatos: {bytes} bytes\nValor: {value} {sym}\nchainId: {chain}\n\nNo puedo mostrarte qué hace. Aprobá sólo si sabés exactamente qué estás firmando.",
                     "store_wiped_warn": "Este navegador borró los chats guardados de ChatWallet (suele pasar cuando falta espacio en disco). Se recuperó lo que había en tu respaldo, pero lo que te escribieron mientras la app estaba cerrada puede no aparecer. Pediles que te lo reenvíen.",
                     "sync_recuperados": "Se recuperaron {n} mensaje(s) que faltaban en este chat.",
@@ -28429,6 +28470,8 @@
                     "wc_tx_unlimited": "UNLIMITED",
                     "wc_tx_token": "The dApp asks to SEND {amount} {sym}:\n\nTo: {to}\nToken contract: {token}\nchainId: {chain}\n\nIt will be signed and broadcast with your wallet.",
                     "wc_tx_approve": "The dApp asks for PERMISSION for another contract to spend your {sym}:\n\nWho: {spender}\nUp to: {amount} {sym}\nToken contract: {token}\nchainId: {chain}\n\nWhile the permission stands, that contract can move that amount whenever it wants, without asking again.",
+                    "wc_tx_create_token": "The dApp asks to CREATE a new token:\n\nName: {name}\nSymbol: {sym}\nSupply: {amount} (fixed, ownerless)\nAll of it goes to: {to}\nchainId: {chain}\n\nThe code is the Sovereign Token from chatwallet.org/tools. You pay the gas.",
+                    "wc_tx_create": "The dApp asks to CREATE a new contract, and ChatWallet CANNOT read its code:\n\nCode: {bytes} bytes\nValue: {value} {sym}\nchainId: {chain}\n\nI cannot show you what it does. Approve only if you know exactly what you are signing.",
                     "wc_tx_unknown": "The dApp asks to execute something ChatWallet CANNOT read:\n\nContract: {to}\nFunction: {selector}\nData: {bytes} bytes\nValue: {value} {sym}\nchainId: {chain}\n\nI cannot show you what it does. Approve only if you know exactly what you are signing.",
                     "store_wiped_warn": "This browser deleted ChatWallet's stored chats (this usually happens when disk space runs low). What was in your backup has been restored, but messages sent while the app was closed may be missing. Ask the sender to resend them.",
                     "sync_recuperados": "Recovered {n} message(s) that were missing from this chat.",
@@ -29319,6 +29362,8 @@
                     "wc_tx_unlimited": "SANS LIMITE",
                     "wc_tx_token": "La dApp demande d'ENVOYER {amount} {sym} :\n\nÀ : {to}\nContrat du jeton : {token}\nchainId : {chain}\n\nElle sera signée et diffusée avec votre portefeuille.",
                     "wc_tx_approve": "La dApp demande la PERMISSION qu'un autre contrat dépense vos {sym} :\n\nQui : {spender}\nJusqu'à : {amount} {sym}\nContrat du jeton : {token}\nchainId : {chain}\n\nTant que la permission tient, ce contrat peut déplacer ce montant quand il veut, sans vous redemander.",
+                    "wc_tx_create_token": "La dApp demande de CRÉER un nouveau jeton :\n\nNom : {name}\nSymbole : {sym}\nOffre : {amount} (fixe, sans propriétaire)\nTout revient à : {to}\nchainId : {chain}\n\nLe code est celui du Jeton souverain de chatwallet.org/tools. Vous payez le gas.",
+                    "wc_tx_create": "La dApp demande de CRÉER un nouveau contrat, et ChatWallet NE SAIT PAS lire son code :\n\nCode : {bytes} octets\nValeur : {value} {sym}\nchainId : {chain}\n\nJe ne peux pas vous montrer ce qu'il fait. N'approuvez que si vous savez exactement ce que vous signez.",
                     "wc_tx_unknown": "La dApp demande d'exécuter quelque chose que ChatWallet NE SAIT PAS lire :\n\nContrat : {to}\nFonction : {selector}\nDonnées : {bytes} octets\nValeur : {value} {sym}\nchainId : {chain}\n\nJe ne peux pas vous montrer ce qu'elle fait. N'approuvez que si vous savez exactement ce que vous signez.",
                     "store_wiped_warn": "Ce navigateur a supprimé les discussions enregistrées de ChatWallet (cela arrive quand l'espace disque manque). Ce qui était dans votre sauvegarde a été restauré, mais les messages reçus pendant que l'app était fermée peuvent manquer. Demandez qu'on vous les renvoie.",
                     "sync_recuperados": "{n} message(s) manquant(s) ont été récupérés dans cette discussion.",

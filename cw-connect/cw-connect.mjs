@@ -185,6 +185,7 @@ const uuid = () => (globalThis.crypto && crypto.randomUUID) ? crypto.randomUUID(
  *   onEstado(texto)          — pasos legibles
  *   esperaMs                 — cuánto esperar a que escaneen (300 s)
  *   appVersion               — lo que se le informa a XMTP
+ *   dbPath                   — dónde guarda XMTP su base; null = en memoria (para kind 'once')
  *
  * → { address, chainId, version, pedir(method, params, ttl?), firmar(msg), mandarTx(tx), cerrar(), alCerrar(fn) }
  */
@@ -202,6 +203,7 @@ export async function conectarConChatWallet(opts) {
     const cliente = await Client.create(firmanteXmtp(wallet, kindEth), {
         env: opts.env || 'production', dbEncryptionKey: dbKey,
         appVersion: opts.appVersion || 'CW-Connect/2', codecs: [new CwCodec()],
+        ...(opts.dbPath !== undefined ? { dbPath: opts.dbPath } : {}),
     });
     const login = limpiarLogin(opts.login || '');
     const uri = armarUriVinculacion({ inbox: wallet.address, chainId: opts.chainId || 0, ...meta, login });

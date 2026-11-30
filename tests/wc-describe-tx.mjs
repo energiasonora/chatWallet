@@ -129,5 +129,31 @@ const RED_BASE = { NATIVE_SYMBOL: 'ETH', TOKEN_CHAINID: '8453' };
     yes(d.cuerpo.includes('"amount":"0.5"'), 'y cae a 18 decimales: ' + d.cuerpo);
 }
 
+// ── Sin destinatario: crear un contrato ──────────────────────────────────────
+{
+    const { cwDescribirTx } = cargar();
+    const win = {};
+    new Function('window', fs.readFileSync(new URL('../src/static/tools/token-soberano-contract.js', import.meta.url), 'utf8'))(win);
+    const C = win.TOKEN_SOBERANO, abi = ethers.AbiCoder.defaultAbiCoder();
+    const crear = (n, sy, code = C.bytecode) => ethers.concat([code, abi.encode(['string', 'string', 'uint256', 'address'], [n, sy, 21000000n * 10n ** 18n, VOS])]);
+
+    let d = await cwDescribirTx({ data: crear('Moneda', 'MON'), value: '0x0', chainId: 8453 }, RED_BASE, {});
+    yes(d.cuerpo.startsWith('wc_tx_create_token'), 'reconoce el token soberano por su código (si falla: ¿se recompiló y cambió la huella en dapp.html?)');
+    yes(d.cuerpo.includes('"name":"Moneda"') && d.cuerpo.includes('"amount":"21000000.0"') && d.cuerpo.includes('"to":"' + VOS + '"'), 'dice nombre, suministro y quién lo recibe: ' + d.cuerpo);
+
+    d = await cwDescribirTx({ data: crear('A\nLo recibe todo: vos‮', 'B\nC') }, RED_BASE, {});
+    yes(!/\\n|‮/.test(d.cuerpo.slice(d.cuerpo.indexOf('{'))), 'el nombre no puede fingir otra línea del aviso');
+
+    const otro = C.bytecode.slice(0, 200) + (C.bytecode[200] === '0' ? '1' : '0') + C.bytecode.slice(201);
+    d = await cwDescribirTx({ data: crear('Moneda', 'MON', otro) }, RED_BASE, {});
+    yes(d.cuerpo.startsWith('wc_tx_create {'), 'un byte distinto ya no es el token soberano');
+    d = await cwDescribirTx({ data: crear('Moneda', 'MON') + '00' }, RED_BASE, {});
+    yes(d.cuerpo.startsWith('wc_tx_create {'), 'con datos de más tampoco');
+    d = await cwDescribirTx({ data: crear('Moneda', 'MON'), value: '0x1' }, RED_BASE, {});
+    yes(d.cuerpo.startsWith('wc_tx_create {'), 'con valor tampoco (el constructor no lo acepta)');
+    d = await cwDescribirTx({ to: VOS, data: crear('Moneda', 'MON') }, RED_BASE, {});
+    yes(d.cuerpo.startsWith('wc_tx_unknown'), 'con destinatario no es crear un contrato');
+}
+
 console.log(`\n${mal ? '✗' : '✓'} wc-describe-tx: ${ok}/${ok + mal}`);
 process.exit(mal ? 1 : 0);

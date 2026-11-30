@@ -17,6 +17,10 @@ Las versiones anteriores a la 3.00 están en los
 
 ## Sin publicar
 
+- **Crear tu propio token firmando con ChatWallet.** En `chatwallet.org/tools/token` elegís
+  ChatWallet, escaneás el QR y aprobás. Cuando una página pide crear un contrato, la app ahora
+  lo dice; y si es el Token soberano, muestra su nombre, el suministro y quién lo recibe.
+
 ## 3.126 — 2026-11-29
 
 - **Tocar el aviso de un cobro en junas abre el chat con quien te pagó**, si tiene
