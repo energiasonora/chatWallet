@@ -59,6 +59,16 @@ for (const p of ['index', 'sign', 'bip39', 'token']) for (const t of ['dark', 'l
   await foto(`${p}-${t}`);
   const mal = await ev(CONTRASTE);
   check(Array.isArray(mal) && !mal.length, `${p} ${t}: contraste ≥ 4,5` + (mal.length ? '\n    ' + [].concat(mal).slice(0, 12).join('\n    ') : ''));
+  if (p === 'token' && t === 'dark') {
+    await ir(p); await ancho(1300); await sleep(300);
+    if (OUT) { const r = await cdp('Page.captureScreenshot', { format: 'png' }); fs.writeFileSync(path.join(OUT, 'token-guia-ancha.png'), Buffer.from(r.result.data, 'base64')); }
+    const a = await ev(`(() => { scrollTo(0, 2500); const g = document.getElementById('guia').getBoundingClientRect(), w = document.querySelector('.wrap').getBoundingClientRect(); return g.top >= 0 && g.bottom <= innerHeight && g.right <= w.left; })()`);
+    check(a === true, 'guía ancha: queda a la vista al bajar y no pisa la página');
+    await ancho(360); await sleep(200);
+    const b = await ev(`(() => { const g = document.getElementById('guia'); scrollTo(0, 1e6); const f = document.querySelector('footer').getBoundingClientRect(); const c = g.getBoundingClientRect(); const tapa = f.bottom > c.top; document.getElementById('gTirador').click(); const d = g.getBoundingClientRect(); return JSON.stringify({ cerrada: Math.round(c.height), abierta: Math.round(d.height), tapa, sale: d.top < 0 }); })()`);
+    check(/"tapa":false,"sale":false/.test(b), 'guía en 360px: barra abajo, no tapa el pie, se despliega ' + b);
+    await (async () => { if (!OUT) return; const r = await cdp('Page.captureScreenshot', { format: 'png' }); fs.writeFileSync(path.join(OUT, 'token-guia-360.png'), Buffer.from(r.result.data, 'base64')); })();
+  }
   for (const w of [360, 900]) { await ancho(w); await ev(`document.querySelectorAll('.langs button').forEach(b => b)`);
     const pisa = await ev(`(() => { const l = document.querySelector('.langs').getBoundingClientRect();
       return [...document.querySelectorAll('header h1, header .back')].filter(e => { const r = document.createRange(); r.selectNodeContents(e); return [...r.getClientRects()].some(b => b.right > l.left && b.left < l.right && b.bottom > l.top && b.top < l.bottom); }).length + (document.documentElement.scrollWidth > innerWidth ? ' +desborde' : ''); })()`);

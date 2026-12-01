@@ -105,10 +105,69 @@
   [hidden]{display:none !important}
   .qr{max-width:280px; margin-top:.9rem; background:#fff; border:1px solid var(--line); border-radius:8px; overflow:hidden}
   .qr svg{display:block; width:100%; height:auto}
+  /* Guía: columna fija a la izquierda en pantallas anchas, barra abajo en las demás */
+  .step{scroll-margin-top:1.2rem}
+  .step.actual{border-color:var(--accent)}
+  .destello{outline:3px solid var(--accent) !important; outline-offset:3px}
+  .guia{background:var(--panel); border:1px solid var(--line); border-radius:10px; font-size:.86rem}
+  .guia button{font:inherit; color:inherit; background:none; border:0; cursor:pointer; text-align:left}
+  .guia .tirador{display:none}
+  .guia .titulo{font:600 .72rem/1 var(--mono); letter-spacing:.06em; color:var(--muted); margin-bottom:.9rem}
+  .guia .cuerpo{padding:1.2rem}
+  .guia ol{list-style:none; padding:0}
+  .guia .paso{display:grid; grid-template-columns:1.7rem 1fr; gap:0 .6rem; width:100%; padding:.35rem 0; align-items:start}
+  .guia .num{width:1.7rem; height:1.7rem; border-radius:50%; border:1px solid var(--line); display:grid; place-items:center;
+    font:600 .74rem/1 var(--mono); color:var(--muted)}
+  .guia .nom{font-weight:600; color:var(--muted); line-height:1.7rem}
+  .guia .res{grid-column:2; color:var(--muted); font-size:.78rem; line-height:1.35; overflow-wrap:anywhere}
+  .guia li.hecho .num{border-color:var(--ok); color:var(--ok)}
+  .guia li.ahora .num{border-color:var(--accent); background:var(--accent); color:var(--panel)}
+  .guia li.ahora .nom, .guia li.hecho .nom{color:var(--ink)}
+  .guia .tareas{list-style:none; padding:0; margin:.1rem 0 .5rem 2.3rem}
+  .guia .tareas li{position:relative; padding:.12rem 0 .12rem 1.2rem; line-height:1.4; color:var(--muted); overflow-wrap:anywhere}
+  .guia .tareas li::before{content:'○'; position:absolute; left:0}
+  .guia .tareas li.ok::before{content:'✓'; color:var(--ok)}
+  .guia .tareas li.toca{color:var(--ink); font-weight:600}
+  .guia .tareas li.toca::before{content:'→'; color:var(--accent)}
+  .guia .pie{margin-top:.8rem; display:flex; flex-direction:column; gap:.5rem}
+  .guia .pie button, .guia .pie a{font-weight:600; font-size:.84rem; line-height:1.2; padding:.65rem .9rem; border-radius:7px; text-align:center;
+    border:1px solid var(--ink); color:var(--ink); text-decoration:none}
+  .guia .pie .prin{background:var(--ink); color:var(--onink)}
+  .guia .fin{color:var(--ok); font-weight:600; margin-bottom:.2rem}
+  .guia button:focus-visible{outline:2px solid var(--accent); outline-offset:2px}
+  @media (min-width:1080px){
+    .layout{display:grid; grid-template-columns:270px minmax(0,880px); gap:2rem; justify-content:center; align-items:start}
+    .layout .wrap{margin:0}
+    .guia{position:sticky; top:1.2rem; max-height:calc(100vh - 2.4rem); overflow:auto}
+  }
+  @media (max-width:1079px){
+    body{padding-bottom:9rem}
+    .guia{position:fixed; z-index:5; left:0; right:0; bottom:0; border-radius:12px 12px 0 0; border-width:1px 0 0;
+      box-shadow:0 -6px 24px rgba(0,0,0,.14); padding-bottom:env(safe-area-inset-bottom)}
+    .guia .tirador{display:flex; width:100%; gap:.7rem; align-items:center; padding:.75rem 1rem}
+    .guia .tirador .cuenta{font:600 .74rem/1 var(--mono); color:var(--accent); white-space:nowrap}
+    .guia .tirador .que{flex:1; min-width:0; line-height:1.3; display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; overflow:hidden}
+    .guia .tirador .fl{color:var(--muted)}
+    .guia .cuerpo{display:none; padding:.2rem 1rem 1rem; max-height:65vh; overflow:auto; max-width:560px; margin:0 auto}
+    .guia.abierta .cuerpo{display:block}
+    .guia.abierta .tirador .fl{transform:rotate(180deg)}
+    .guia .titulo{display:none}
+  }
   a.b{font-family:inherit; font-weight:600; font-size:.85rem; line-height:1; padding:.65rem 1.1rem; border-radius:7px; border:1px solid var(--ink); color:var(--ink); text-decoration:none}
 </style>
 </head>
 <body>
+<div class="layout">
+<aside class="guia" id="guia">
+  <button type="button" class="tirador" id="gTirador" aria-expanded="false" aria-controls="gCuerpo">
+    <span class="cuenta" id="gCuenta"></span><span class="que" id="gQue"></span><span class="fl" aria-hidden="true">▴</span>
+  </button>
+  <div class="cuerpo" id="gCuerpo">
+    <div class="titulo" data-i18n="gTitle"></div>
+    <ol id="gPasos"></ol>
+    <div class="pie" id="gPie"></div>
+  </div>
+</aside>
 <div class="wrap">
 
 <header>
@@ -123,7 +182,7 @@
 </header>
 
 <!-- PASO 1 · DISEÑO -->
-<section class="step">
+<section class="step" id="paso1">
   <span class="tag" data-i18n="tag1"></span>
   <h2 data-i18n="h2_1"></h2>
   <p class="why" data-i18n-html="why1"></p>
@@ -148,7 +207,7 @@
 <div class="arrow">↓</div>
 
 <!-- PASO 2 · CONTRATO -->
-<section class="step">
+<section class="step" id="paso2">
   <span class="tag" data-i18n="tag2"></span>
   <h2 data-i18n="h2_2"></h2>
   <p class="why" data-i18n-html="why2"></p>
@@ -170,7 +229,7 @@
 <div class="arrow">↓</div>
 
 <!-- PASO 3 · RED Y FIRMANTE -->
-<section class="step">
+<section class="step" id="paso3">
   <span class="tag" data-i18n="tag3"></span>
   <h2 data-i18n="h2_3"></h2>
   <p class="why" data-i18n-html="why3"></p>
@@ -222,7 +281,7 @@
 <div class="arrow">↓</div>
 
 <!-- PASO 4 · DESPLEGAR -->
-<section class="step">
+<section class="step" id="paso4">
   <span class="tag" data-i18n="tag4"></span>
   <h2 data-i18n="h2_4"></h2>
   <p class="why" data-i18n-html="why4"></p>
@@ -238,7 +297,7 @@
 <div class="arrow">↓</div>
 
 <!-- PASO 5 · VERIFICAR -->
-<section class="step">
+<section class="step" id="paso5">
   <span class="tag" data-i18n="tag5"></span>
   <h2 data-i18n="h2_5"></h2>
   <p class="why" data-i18n-html="why5"></p>
@@ -260,6 +319,7 @@
 </section>
 
 <footer data-i18n="footer"></footer>
+</div>
 </div>
 
 <script>
@@ -285,6 +345,22 @@ const NETS = [
 /* ---------------- i18n ---------------- */
 const I18N = {
   es: {
+    gTitle: 'GUÍA', gStep: 'Paso {n} de 5', gDone: '¡Listo!',
+    g1: 'Diseño', g2: 'El contrato', g3: 'Red y firmante', g4: 'Desplegar', g5: 'Verificar',
+    gName: 'Poné el nombre y el símbolo', gNameOk: '{name} · {symbol}',
+    gSupply: 'Elegí cuántos van a existir', gSupplyOk: 'Existirán {n}',
+    gToBad: 'Corregí la dirección que recibe', gToOk: 'Recibe {to}', gToSelf: 'Recibe quien despliega',
+    gRead: 'Mirá el código y los argumentos: es lo que va a quedar en la cadena',
+    gNet: 'Red: {net}', gNetBad: 'Pegá la URL de un RPC', gNetOk: 'Red real: marcá la casilla para confirmar', gNetReal: 'Red: {net} (real)',
+    gSignCw: 'Conectá ChatWallet', gSignCwWait: 'Conectando con ChatWallet…', gSignCwQr: 'Escaneá el QR con ChatWallet y aprobá el vínculo',
+    gSignWallet: 'Conectá la wallet del navegador', gSignOk: 'Firma {from}',
+    gGasWait: 'Saldo para el gas', gGasNo: 'Mandá {sym} al firmante y actualizá el saldo', gGasLow: 'El saldo puede no alcanzar: sumá {sym} y actualizá', gGasOk: 'Alcanza para el gas',
+    gDep: 'Tocá «{btn}»', gDepCw: 'En ChatWallet elegí la red {net}; después tocá «{btn}»',
+    gDepSign: 'Aprobá la transacción en tu wallet', gDepSignLocal: 'Firmando y mandando…', gDepWait: 'Esperando que entre en un bloque…',
+    gDepErr: 'No se completó: leé el aviso del paso 4 antes de reintentar', gDepOk: 'Desplegado en {net}',
+    gVer: 'Tocá «{btn}»', gVerBad: 'La huella no coincide: leé el aviso', gVerOk: 'La huella coincide',
+    gNext: 'Listo, seguir →', gGo: 'Llevame ahí →', gCopyFrom: 'Copiar dirección del firmante', gCopyAddr: 'Copiar dirección del token', gCopied: 'Copiada ✓',
+    gExp: 'Ver en el explorador', gAdd: 'Cómo sumarlo a ChatWallet', gFin: '{symbol} existe y es soberano.',
     btnCw: "Conectar ChatWallet",
     cwAgain: "Conectar otra vez",
     cwOpen: "Abrir en ChatWallet",
@@ -370,6 +446,22 @@ const I18N = {
     footer: 'Todo corre en tu navegador: la página no tiene servidor, sólo habla con el RPC de la red que elijas (y con XMTP si firmás con ChatWallet). La clave de un solo uso queda guardada en este navegador hasta que generes otra.'
   },
   en: {
+    gTitle: 'GUIDE', gStep: 'Step {n} of 5', gDone: 'Done!',
+    g1: 'Design', g2: 'The contract', g3: 'Network and signer', g4: 'Deploy', g5: 'Verify',
+    gName: 'Set the name and symbol', gNameOk: '{name} · {symbol}',
+    gSupply: 'Choose how many will exist', gSupplyOk: '{n} will exist',
+    gToBad: 'Fix the receiving address', gToOk: 'Goes to {to}', gToSelf: 'Goes to whoever deploys',
+    gRead: 'Look at the code and the arguments: that is what will live on-chain',
+    gNet: 'Network: {net}', gNetBad: 'Paste an RPC URL', gNetOk: 'Real network: tick the box to confirm', gNetReal: 'Network: {net} (real)',
+    gSignCw: 'Connect ChatWallet', gSignCwWait: 'Connecting to ChatWallet…', gSignCwQr: 'Scan the QR with ChatWallet and approve the link',
+    gSignWallet: 'Connect your browser wallet', gSignOk: 'Signed by {from}',
+    gGasWait: 'Balance for gas', gGasNo: 'Send {sym} to the signer and refresh the balance', gGasLow: 'The balance may fall short: add {sym} and refresh', gGasOk: 'Enough for gas',
+    gDep: 'Tap “{btn}”', gDepCw: 'In ChatWallet pick the {net} network; then tap “{btn}”',
+    gDepSign: 'Approve the transaction in your wallet', gDepSignLocal: 'Signing and sending…', gDepWait: 'Waiting for it to enter a block…',
+    gDepErr: 'Not completed: read the notice in step 4 before retrying', gDepOk: 'Deployed on {net}',
+    gVer: 'Tap “{btn}”', gVerBad: 'The fingerprint does not match: read the notice', gVerOk: 'The fingerprint matches',
+    gNext: 'Done, next →', gGo: 'Take me there →', gCopyFrom: 'Copy signer address', gCopyAddr: 'Copy token address', gCopied: 'Copied ✓',
+    gExp: 'View in the explorer', gAdd: 'How to add it to ChatWallet', gFin: '{symbol} exists and is sovereign.',
     btnCw: "Connect ChatWallet",
     cwAgain: "Connect again",
     cwOpen: "Open in ChatWallet",
@@ -455,6 +547,22 @@ const I18N = {
     footer: 'Everything runs in your browser: the page has no server, it only talks to the RPC of the network you pick (and to XMTP if you sign with ChatWallet). The one-time key stays stored in this browser until you generate another.'
   },
   fr: {
+    gTitle: 'GUIDE', gStep: 'Étape {n} sur 5', gDone: 'Terminé !',
+    g1: 'Conception', g2: 'Le contrat', g3: 'Réseau et signataire', g4: 'Déployer', g5: 'Vérifier',
+    gName: 'Indiquez le nom et le symbole', gNameOk: '{name} · {symbol}',
+    gSupply: 'Choisissez combien il en existera', gSupplyOk: 'Il en existera {n}',
+    gToBad: 'Corrigez l’adresse destinataire', gToOk: 'Reçu par {to}', gToSelf: 'Reçu par qui déploie',
+    gRead: 'Regardez le code et les arguments : c’est ce qui restera sur la chaîne',
+    gNet: 'Réseau : {net}', gNetBad: 'Collez l’URL d’un RPC', gNetOk: 'Réseau réel : cochez la case pour confirmer', gNetReal: 'Réseau : {net} (réel)',
+    gSignCw: 'Connectez ChatWallet', gSignCwWait: 'Connexion à ChatWallet…', gSignCwQr: 'Scannez le QR avec ChatWallet et approuvez le lien',
+    gSignWallet: 'Connectez le wallet du navigateur', gSignOk: 'Signe {from}',
+    gGasWait: 'Solde pour le gas', gGasNo: 'Envoyez du {sym} au signataire et actualisez le solde', gGasLow: 'Le solde peut ne pas suffire : ajoutez du {sym} et actualisez', gGasOk: 'Suffisant pour le gas',
+    gDep: 'Touchez « {btn} »', gDepCw: 'Dans ChatWallet, choisissez le réseau {net} ; puis touchez « {btn} »',
+    gDepSign: 'Approuvez la transaction dans votre wallet', gDepSignLocal: 'Signature et envoi…', gDepWait: 'En attente d’un bloc…',
+    gDepErr: 'Pas terminé : lisez l’avis de l’étape 4 avant de réessayer', gDepOk: 'Déployé sur {net}',
+    gVer: 'Touchez « {btn} »', gVerBad: 'L’empreinte ne correspond pas : lisez l’avis', gVerOk: 'L’empreinte correspond',
+    gNext: 'C’est bon, suivant →', gGo: 'M’y amener →', gCopyFrom: 'Copier l’adresse du signataire', gCopyAddr: 'Copier l’adresse du jeton', gCopied: 'Copiée ✓',
+    gExp: 'Voir dans l’explorateur', gAdd: 'Comment l’ajouter à ChatWallet', gFin: '{symbol} existe et il est souverain.',
     btnCw: "Connecter ChatWallet",
     cwAgain: "Reconnecter",
     cwOpen: "Ouvrir dans ChatWallet",
@@ -572,6 +680,108 @@ const linkVal = (id, text, href) => {
   el.appendChild(a);
 };
 
+/* ---------------- guía ----------------
+   Sólo mira el estado de la página y lleva a cada control: nunca conecta, firma ni despliega sola.
+   Los pasos 1 y 2 se dan por hechos con «Listo, seguir» o al ponerse a trabajar en el 3. */
+const G = { ok1: false, ok2: false, gas: null, fase: null, hecho: null, verif: null, dib: '' };
+const miles = x => { const [a, b] = x.split('.'); return a.replace(/\B(?=(\d{3})+(?!\d))/g, ' ') + (b && b !== '0' ? '.' + b : ''); };
+const corta = a => a.slice(0, 6) + '…' + a.slice(-4);
+
+function guiaPasos() {
+  const d = readDesign(), n = S.net, btnDep = { btn: t('btnDeploy') };
+  const nombreOk = !!d.name && /^[A-Za-z0-9]{1,12}$/.test(d.symbol);
+  const toTxt = $('inTo').value.trim(), toOk = !toTxt || E.isAddress(toTxt);
+  const p1 = [
+    { ok: nombreOk, txt: nombreOk ? t('gNameOk', d) : t('gName'), ir: d.name ? 'inSymbol' : 'inName' },
+    { ok: d.supply !== null, txt: d.supply !== null ? t('gSupplyOk', { n: miles(E.formatUnits(d.supply, 18)) }) : t('gSupply'), ir: 'inSupply' },
+    { ok: toOk, txt: !toOk ? t('gToBad') : toTxt ? t('gToOk', { to: corta(E.getAddress(toTxt)) }) : t('gToSelf'), ir: 'inTo' },
+  ];
+  const p2 = [{ ok: false, txt: t('gRead'), ir: 'paso2' }];
+
+  const conRpc = !!currentRpc(), tildada = n.test || $('mainnetOk').checked;
+  const nomNet = n.id === 0 ? t('netCustom') : n.name;
+  const firma = S.mode === 'chatwallet' ? !!S.cw : !!S.signer;
+  const g = G.gas && G.gas.from === S.from && G.gas.net === n.id ? G.gas : null;
+  const gasOk = !!(g && firma && g.bal > 0n && g.bal >= g.costo);
+  const qr = !$('cwPair').hidden;
+  const p3 = [
+    { ok: conRpc && tildada, txt: !conRpc ? t('gNetBad') : !tildada ? t('gNetOk') : t(n.test ? 'gNet' : 'gNetReal', { net: nomNet }), ir: !conRpc ? 'inRpc' : 'mainnetOk' },
+    { ok: firma, txt: firma ? t('gSignOk', { from: corta(S.from || E.ZeroAddress) })
+        : S.mode === 'wallet' ? t('gSignWallet') : S.mode === 'local' ? t('connecting') : qr ? t('gSignCwQr') : $('btnCw').disabled ? t('gSignCwWait') : t('gSignCw'),
+      ir: S.mode === 'wallet' ? 'btnConnect' : S.mode === 'local' ? 'selNet' : qr ? 'cwQr' : 'btnCw' },
+    { ok: gasOk, txt: gasOk ? t('gGasOk') : !firma || !g ? t('gGasWait') : t(g.bal === 0n ? 'gGasNo' : 'gGasLow', { sym: n.sym }),
+      ir: 'btnRefresh', copiar: firma && g && !gasOk ? S.from : null },
+  ];
+  const h = G.hecho;
+  const p4 = [{ ok: !!h, ir: G.fase === 'error' ? 'deployErr' : 'btnDeploy', txt: h ? t('gDepOk', { net: h.net })
+    : G.fase === 'firma' ? t(S.mode === 'local' ? 'gDepSignLocal' : 'gDepSign') : G.fase === 'bloque' ? t('gDepWait')
+    : G.fase === 'error' ? t('gDepErr') : S.mode === 'chatwallet' ? t('gDepCw', { ...btnDep, net: CW_NETS[n.id] || nomNet }) : t('gDep', btnDep) }];
+  const v = h && G.verif && G.verif.addr === h.addr.toLowerCase() ? G.verif : null;
+  const p5 = [{ ok: !!(v && v.ok), ir: v && !v.ok ? 'verifyBad' : 'btnVerify', txt: !v ? t('gVer', { btn: t('btnVerify') }) : t(v.ok ? 'gVerOk' : 'gVerBad') }];
+
+  const todas = p => p.every(x => x.ok), curso = G.fase === 'firma' || G.fase === 'bloque';
+  const hechos = [(todas(p1) && G.ok1) || !!h || curso, G.ok2 || !!h || curso, todas(p3) || !!h || curso, !!h, todas(p5)];
+  const falta = hechos.indexOf(false);
+  return { pasos: [p1, p2, p3, p4, p5], hechos, actual: falta < 0 ? 5 : falta, listo1: todas(p1) };
+}
+
+function irA(id) {
+  const el = $(id); if (!el) return;
+  $('guia').classList.remove('abierta'); $('gTirador').setAttribute('aria-expanded', 'false');
+  const suave = !matchMedia('(prefers-reduced-motion: reduce)').matches;
+  el.scrollIntoView({ behavior: suave ? 'smooth' : 'auto', block: el.classList.contains('step') ? 'start' : 'center' });
+  if (el.matches('input,button,select')) el.focus({ preventScroll: true });
+  el.classList.add('destello'); setTimeout(() => el.classList.remove('destello'), 1800);
+}
+
+function guia() {
+  const e = guiaPasos(), n = e.actual;
+  const tareas = n < 5 ? e.pasos[n] : [], toca = tareas.find(x => !x.ok);
+  const h = G.hecho;
+  // Se redibuja sólo si cambió algo: así no se pierde el foco ni se repite el lector de pantalla.
+  const firma = JSON.stringify([lang, e, h]);
+  if (firma === G.dib) return; G.dib = firma;
+  const mk = (tag, cls, txt) => { const x = document.createElement(tag); if (cls) x.className = cls; if (txt !== undefined) x.textContent = txt; return x; };
+  const ol = $('gPasos'), conFoco = document.activeElement && document.activeElement.dataset.paso;
+  ol.textContent = '';
+  for (let i = 0; i < 5; i++) {
+    const li = mk('li', i === n ? 'ahora' : e.hechos[i] ? 'hecho' : '');
+    const b = mk('button', 'paso'); b.type = 'button'; b.dataset.paso = i + 1;
+    if (i === n) b.setAttribute('aria-current', 'step');
+    b.append(mk('span', 'num', e.hechos[i] && i !== n ? '✓' : i + 1), mk('span', 'nom', t('g' + (i + 1))));
+    if (e.hechos[i] && i !== 1) b.append(mk('span', 'res', i === 2 ? e.pasos[2].slice(0, 2).map(x => x.txt).join(' · ') : e.pasos[i][0].txt));
+    b.addEventListener('click', () => irA('paso' + (i + 1)));
+    li.append(b);
+    if (i === n) {
+      const ul = mk('ul', 'tareas');
+      tareas.forEach(x => ul.append(mk('li', x.ok ? 'ok' : x === toca ? 'toca' : '', x.txt)));
+      li.append(ul);
+    }
+    ol.append(li);
+    $('paso' + (i + 1)).classList.toggle('actual', i === n);
+  }
+  if (conFoco) { const f = ol.querySelector(`[data-paso="${conFoco}"]`); if (f) f.focus({ preventScroll: true }); }
+
+  const pie = $('gPie'), pieFoco = pie.contains(document.activeElement); pie.textContent = '';
+  const boton = (txt, fn, cls) => { const b = mk('button', cls, txt); b.type = 'button'; b.addEventListener('click', fn); pie.append(b); return b; };
+  const copiar = (txt, valor, cls) => { const b = boton(txt, async () => { try { await navigator.clipboard.writeText(valor); b.textContent = t('gCopied'); } catch { } }, cls); };
+  if (n === 5) {
+    pie.append(mk('div', 'fin', t('gFin', { symbol: h.symbol })));
+    copiar(t('gCopyAddr'), h.addr, 'prin');
+    if (h.exp) { const a = mk('a', '', t('gExp')); a.href = h.exp; a.target = '_blank'; a.rel = 'noopener'; pie.append(a); }
+    boton(t('gAdd'), () => irA('chatwalletTip'));
+  } else if ((n === 0 && e.listo1) || n === 1) {
+    boton(t('gNext'), () => { G[n === 0 ? 'ok1' : 'ok2'] = true; guia(); irA('paso' + (n + 2)); }, 'prin');
+  } else if (toca) {
+    if (toca.copiar) copiar(t('gCopyFrom'), toca.copiar, '');
+    boton(t('gGo'), () => irA(toca.ir), 'prin');
+  }
+  if (pieFoco) { const f = pie.querySelector('.prin'); if (f) f.focus({ preventScroll: true }); }
+  $('gCuenta').textContent = n === 5 ? '✓' : (n + 1) + '/5';
+  const que = $('gQue').textContent = n === 5 ? t('gFin', { symbol: h.symbol }) : n === 0 && e.listo1 ? t('g1') : toca ? toca.txt : t('g' + (n + 1));
+  $('gTirador').setAttribute('aria-label', (n === 5 ? t('gDone') : t('gStep', { n: n + 1 })) + ' · ' + que);
+}
+
 /* ---------------- paso 1: diseño ---------------- */
 function readDesign() {
   const name = $('inName').value.trim();
@@ -595,6 +805,7 @@ function refreshDesign() {
   if (d.supply !== null) setVal('outSupplyRaw', d.supply.toString().replace(/\B(?=(\d{3})+(?!\d))/g, ' '));
   else setVal('outSupplyRaw', '—', true);
   renderArgs(d);
+  guia();
   return d;
 }
 
@@ -677,6 +888,7 @@ function cwSoltar() {
   cwTurno++;
   const s = S.cw; S.cw = null;
   $('cwPair').hidden = true; $('btnCw').disabled = false; $('btnCw').textContent = t('btnCw');
+  guia();
   if (s) s.cerrar().catch(() => {});
 }
 
@@ -686,6 +898,7 @@ async function connectChatWallet() {
   ['outFrom', 'outBalance', 'outPredicted', 'outCost'].forEach(id => setVal(id, '—', true));
   S.from = null;
   $('btnCw').disabled = true;
+  guia();
   $('st3').textContent = t('cwLoading');
   try {
     await readProvider();
@@ -701,6 +914,7 @@ async function connectChatWallet() {
         $('cwLink').href = 'https://chatwallet.org/dapp?wc=1&' + uri.split('?')[1];
         $('cwPair').hidden = false;
         $('st3').textContent = t('cwScan');
+        guia();
       },
     });
     if (turno !== cwTurno) { sesion.cerrar().catch(() => {}); return; }
@@ -719,6 +933,7 @@ async function connectChatWallet() {
   } catch (e) {
     if (turno !== cwTurno) return;
     cwSoltar();
+    S.from = null; guia();
     $('st3').textContent = e.shortMessage || e.message;
   }
 }
@@ -730,6 +945,7 @@ async function onNetChange() {
   $('mainnetOk').checked = false;
   S.provider = null;
   cwNetNote();
+  guia();
   if (S.mode === 'local') await setupLocal();
   else if (S.mode === 'wallet') { if (S.signer) await connectWallet(); }
   else if (S.cw) await refreshChain();   // la sesión sirve para cualquier red: cada pedido lleva su chainId
@@ -802,22 +1018,27 @@ async function refreshChain() {
   if (!S.from) return;
   const p = S.mode !== 'wallet' ? await readProvider().catch(() => null) : S.provider;
   if (!p) return;
+  const from = S.from, net = S.net.id;
   $('st3').textContent = t('reading');
   try {
     const [bal, nonce, fee] = await Promise.all([
-      p.getBalance(S.from), p.getTransactionCount(S.from, 'pending'), p.getFeeData()]);
+      p.getBalance(from), p.getTransactionCount(from, 'pending'), p.getFeeData()]);
+    if (from !== S.from || net !== S.net.id) return;   // cambió la red o el firmante mientras se leía
     S.balance = bal; S.nonce = nonce;
     setVal('outBalance', E.formatEther(bal) + ' ' + S.net.sym);
-    setVal('outPredicted', E.getCreateAddress({ from: S.from, nonce }));
+    setVal('outPredicted', E.getCreateAddress({ from, nonce }));
     const d = readDesign();
     const price = fee.maxFeePerGas ?? fee.gasPrice ?? 0n;
     let gas;
-    try { gas = await p.estimateGas({ from: S.from, data: deployData(d) }); }
+    try { gas = await p.estimateGas({ from, data: deployData(d) }); }
     catch { gas = 1200000n; }  // sin saldo algunos RPC no estiman: cota razonable para este contrato
     setVal('outCost', t('cost', {
       gas: gas.toString(), price: Number(E.formatUnits(price, 'gwei')).toPrecision(3),
       total: Number(E.formatEther(gas * price)).toPrecision(3), sym: S.net.sym }));
+    if (from !== S.from || net !== S.net.id) return;
+    G.gas = { from, net, bal, costo: gas * price };
     $('st3').textContent = bal === 0n ? t('noFunds', { sym: S.net.sym }) : '';
+    guia();
   } catch (e) {
     $('st3').textContent = e.shortMessage || e.message;
   }
@@ -836,6 +1057,7 @@ function onModeChange() {
   $('signerNote').textContent = signerNote();
   S.signer = null; S.from = null; S.provider = null;
   ['outFrom', 'outBalance', 'outPredicted', 'outCost'].forEach(id => setVal(id, '—', true));
+  guia();
   if (S.mode === 'local') setupLocal();
 }
 
@@ -847,6 +1069,7 @@ async function deploy() {
   if (!(S.mode === 'chatwallet' ? S.cw : S.signer)) { showBox('deployErr', t('errNeedSigner')); return; }
   if (!S.net.test && !$('mainnetOk').checked) { showBox('deployErr', t('errNeedOk')); return; }
   const btn = $('btnDeploy'); btn.disabled = true;
+  G.hecho = null; G.verif = null; G.fase = 'firma'; guia();
   try {
     const net = S.net, from = S.from;   // lo que se ve ahora, aunque después toquen el formulario
     const p = S.mode === 'chatwallet' ? await readProvider() : S.signer.provider;
@@ -862,6 +1085,7 @@ async function deploy() {
     }
     linkVal('outTx', hash, net.exp ? net.exp + '/tx/' + hash : '');
     $('st4').textContent = t('waiting');
+    G.fase = 'bloque'; guia();
     const rc = await p.waitForTransaction(hash, 1, 300000);
     if (!rc) throw new Error(t('cwSlow'));
     if (rc.status !== 1) throw new Error('status ' + rc.status);
@@ -870,6 +1094,8 @@ async function deploy() {
     setVal('outGasUsed', rc.gasUsed.toString());
     $('st4').textContent = '';
     S.deployed = { address: addr };
+    G.fase = null; G.hecho = { addr, symbol: d.symbol, net: net.name, exp: net.exp ? net.exp + '/token/' + addr : '' };
+    guia();
     showBox('deployOk', t('deployed', { sym: d.symbol, net: net.name, addr,
       match: addr.toLowerCase() === predicted.toLowerCase() ? t('yes') : t('no') }));
     $('inVerify').value = addr;
@@ -877,6 +1103,7 @@ async function deploy() {
     verify();
   } catch (e) {
     $('st4').textContent = '';
+    G.fase = G.hecho ? null : 'error'; guia();
     showBox('deployErr', e.code === 4901 ? t('cwWrongNet', { net: S.net.name })
       : e.code === 4001 ? t('cwRejected')
       : /sin respuesta de ChatWallet/.test(e.message) ? t('cwSlow') : (e.shortMessage || e.message));
@@ -905,7 +1132,11 @@ async function verify() {
     setVal('vName', String(n)); setVal('vSymbol', String(s));
     setVal('vDecimals', dec === null ? '?' : dec.toString());
     setVal('vSupply', sup === null ? '?' : E.formatUnits(sup, dec ?? 18));
-    if (h === E.keccak256(C.deployedBytecode)) {
+    const ok = h === E.keccak256(C.deployedBytecode);
+    // Comprobar otro contrato no cuenta para la guía: sólo el que se acaba de desplegar.
+    if (G.hecho && a.toLowerCase() === G.hecho.addr.toLowerCase()) G.verif = { addr: a.toLowerCase(), ok };
+    guia();
+    if (ok) {
       showBox('verifyOk', t('verifyOk'));
       $('chatwalletTip').classList.add('show');
     } else showBox('verifyBad', t('verifyBad'));
@@ -934,6 +1165,7 @@ function applyLang(newLang) {
   cwNetNote();
   refreshDesign();
   void prev;
+  $('guia').setAttribute('aria-label', t('gTitle'));
 }
 
 /* ---------------- arranque ---------------- */
@@ -942,7 +1174,19 @@ $('outCompiler').textContent = C.compiler + ' · optimizer ' + C.settings.optimi
 $('vExpected').textContent = E.keccak256(C.deployedBytecode);
 
 document.querySelectorAll('.langs button[data-lang]').forEach(b => b.addEventListener('click', () => applyLang(b.dataset.lang)));
-['inName', 'inSymbol', 'inSupply', 'inTo'].forEach(id => $(id).addEventListener('input', refreshDesign));
+['inName', 'inSymbol', 'inSupply', 'inTo'].forEach(id => $(id).addEventListener('input', () => {
+  if (G.hecho) { G.hecho = G.verif = null; G.ok1 = G.ok2 = false; }   // está armando otro: la guía vuelve a empezar
+  if (G.fase === 'error') G.fase = null;
+  refreshDesign();
+}));
+$('mainnetOk').addEventListener('change', guia);
+['change', 'click'].forEach(ev => $('paso3').addEventListener(ev, e => {
+  if (!e.target.closest('input,select,button')) return;
+  if (!(G.ok1 && G.ok2)) { G.ok1 = G.ok2 = true; guia(); }
+}, true));
+$('gTirador').addEventListener('click', () => {
+  $('gTirador').setAttribute('aria-expanded', String($('guia').classList.toggle('abierta')));
+});
 $('inTo').addEventListener('change', refreshChain);
 $('selNet').addEventListener('change', onNetChange);
 $('inRpc').addEventListener('change', onNetChange);

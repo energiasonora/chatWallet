@@ -61,6 +61,24 @@ await ev(`localStorage.setItem('cw-tools-token-key', '${PK0}')`);
 await cdp('Page.reload'); await sleep(1500);
 await ev(`document.querySelector('[data-lang=es]').click()`);  // headless arranca en inglés
 check(await ev(`document.querySelector('input[name=signer]:checked').value`) === 'chatwallet', 'arranca en ChatWallet, sin cargar el puente: ' + await ev(`document.querySelectorAll('iframe').length`));
+// guía
+const gPaso = () => ev(`document.querySelector('#gPasos [aria-current]')?.dataset.paso || 'fin'`);
+const gToca = () => ev(`document.querySelector('#gPasos .toca')?.textContent || ''`);
+const gSigue = () => ev(`document.querySelector('#gPie .prin').click()`);
+check(await gPaso() === '1', 'guía: arranca en el paso 1');
+await ev(`(() => { const e = document.getElementById('inSupply'); e.value = '0'; e.dispatchEvent(new Event('input')); })()`);
+check(/cuántos/.test(await gToca()) && /Llevame/.test(await ev(`document.getElementById('gPie').textContent`)), 'guía: con suministro 0 pide corregirlo: ' + await gToca());
+await gSigue();
+check(await ev(`document.activeElement.id`) === 'inSupply', 'guía: «Llevame ahí» enfoca el campo');
+await ev(`(() => { const e = document.getElementById('inSupply'); e.value = '1000000'; e.dispatchEvent(new Event('input')); })()`);
+check(/1 000 000/.test(await ev(`document.querySelector('#gPasos .tareas').textContent`)), 'guía: muestra el suministro');
+await gSigue(); check(await gPaso() === '2', 'guía: seguir → paso 2');
+await gSigue(); check(await gPaso() === '3', 'guía: seguir → paso 3');
+check(/casilla/.test(await gToca()), 'guía: en red real pide la casilla');
+await ev(`document.getElementById('mainnetOk').click()`);
+check(await gToca() === 'Conectá ChatWallet', 'guía: después, conectar ChatWallet');
+check(await ev(`document.querySelectorAll('iframe').length`) === 0, 'guía: no conecta sola');
+await ev(`document.getElementById('mainnetOk').click()`);
 await ev(`document.querySelector('input[name=signer][value=local]').click()`);
 
 check(await until(`document.getElementById('outFrom').textContent === '0xf39Fd6e51aad88F6F4ce6aB8827279cffFb92266'`), 'la clave sembrada es el firmante');
@@ -80,7 +98,8 @@ await ev(`(() => { const set = (i, v) => { const e = document.getElementById(i);
 await ev(`document.getElementById('btnDeploy').click()`); await sleep(500);
 check(/casilla/.test(await ev(`document.getElementById('deployErr').textContent`)), 'exige la casilla de red real');
 
-await ev(`document.getElementById('mainnetOk').checked = true`);
+await ev(`document.getElementById('mainnetOk').click()`);
+check(await until(`document.querySelector('#gPasos [aria-current]')?.dataset.paso === '4'`), 'guía: con firmante, gas y casilla → paso 4');
 await ev(`document.getElementById('btnDeploy').click()`);
 check(await until(`document.getElementById('deployOk').classList.contains('show')`), 'despliega');
 const addr = await ev(`document.getElementById('outAddr').textContent`);
@@ -89,6 +108,9 @@ check(/: sí\.$/.test(await ev(`document.getElementById('deployOk').textContent`
 check(await until(`document.getElementById('verifyOk').classList.contains('show')`), 'verificación automática: huella coincide');
 check(await ev(`document.getElementById('vName').textContent`) === 'Moneda <b>del</b> Barrio', 'name() como texto (sin HTML)');
 check(await ev(`document.getElementById('vSupply').textContent`) === '21000000.5', 'totalSupply() = 21000000.5');
+
+check(await until(`!document.querySelector('#gPasos [aria-current]')`) && /BARRIO existe/.test(await ev(`document.getElementById('gPie').textContent`)), 'guía: termina y lo dice');
+check(await ev(`document.querySelectorAll('#gPasos li.hecho').length`) === 5, 'guía: los cinco pasos hechos');
 
 // saldo del destinatario directo de la cadena
 const data = '0x70a08231' + DEST.slice(2).toLowerCase().padStart(64, '0');
@@ -105,6 +127,10 @@ await ev(`document.getElementById('inVerify').value = window.__other; document.g
 check(await until(`document.getElementById('verifyBad').classList.contains('show')`), 'contrato ajeno: no coinciden');
 await ev(`document.getElementById('inVerify').value = '0x000000000000000000000000000000000000dEaD'; document.getElementById('btnVerify').click()`);
 check(await until(`/ningún contrato/.test(document.getElementById('verifyBad').textContent)`), 'dirección sin código avisa');
+
+check(await gPaso() === 'fin', 'guía: verificar un contrato ajeno no la confunde');
+await ev(`(() => { const e = document.getElementById('inName'); e.value = 'Otro'; e.dispatchEvent(new Event('input')); })()`);
+check(await gPaso() === '1', 'guía: al armar otro token vuelve al paso 1');
 
 // idiomas
 await ev(`document.querySelector('[data-lang=fr]').click()`);
