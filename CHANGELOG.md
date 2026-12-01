@@ -6,10 +6,7 @@ versión y la fecha, y la incrusta en la app para que **Novedades** funcione sin
 
 Cómo se escribe:
 
-- Todo lo que todavía no salió va bajo `## Sin publicar
-
-- **Guía paso a paso para crear tu token** en `chatwallet.org/tools/token`: un panel al costado
-  (abajo en el teléfono) marca lo hecho, dice qué falta y te lleva ahí.`, como viñetas.
+- Todo lo que todavía no salió va bajo `## Sin publicar`, como viñetas.
 - `./deploy.sh` renombra esa sección a `## X.YY — AAAA-MM-DD` y abre una nueva vacía.
 - Una viñeta se escribe en castellano llano y en pasado, contando qué cambia para el
   usuario, no qué archivo se tocó. Se admite `**negrita**` y `` `código` ``.
@@ -19,6 +16,9 @@ Las versiones anteriores a la 3.00 están en los
 [releases de GitHub](https://github.com/energiasonora/chatWallet/releases).
 
 ## Sin publicar
+
+- **Guía paso a paso para crear tu token** en `chatwallet.org/tools/token`: un panel al costado
+  (abajo en el teléfono) marca lo hecho, dice qué falta y te lleva ahí.
 
 ## 3.127 — 2026-11-30
 
