@@ -62,7 +62,7 @@ for (const p of ['index', 'sign', 'bip39', 'token']) for (const t of ['dark', 'l
   if (p === 'token' && t === 'dark') {
     await ir(p); await ancho(1300); await sleep(300);
     if (OUT) { const r = await cdp('Page.captureScreenshot', { format: 'png' }); fs.writeFileSync(path.join(OUT, 'token-guia-ancha.png'), Buffer.from(r.result.data, 'base64')); }
-    const a = await ev(`(() => { scrollTo(0, 2500); const g = document.getElementById('guia').getBoundingClientRect(), w = document.querySelector('.wrap').getBoundingClientRect(); return g.top >= 0 && g.bottom <= innerHeight && g.right <= w.left; })()`);
+    const a = await ev(`(() => { scrollTo(0, 2500); const g = document.getElementById('guia').getBoundingClientRect(), w = document.querySelector('.wrap').getBoundingClientRect(); return g.top >= 0 && g.bottom <= innerHeight && g.left >= w.right && g.right <= innerWidth; })()`);
     check(a === true, 'guía ancha: queda a la vista al bajar y no pisa la página');
     await ancho(360); await sleep(200);
     const b = await ev(`(() => { const g = document.getElementById('guia'); scrollTo(0, 1e6); const f = document.querySelector('footer').getBoundingClientRect(); const c = g.getBoundingClientRect(); const tapa = f.bottom > c.top; document.getElementById('gTirador').click(); const d = g.getBoundingClientRect(); return JSON.stringify({ cerrada: Math.round(c.height), abierta: Math.round(d.height), tapa, sale: d.top < 0 }); })()`);
