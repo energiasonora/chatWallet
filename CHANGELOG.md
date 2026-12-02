@@ -17,6 +17,10 @@ Las versiones anteriores a la 3.00 están en los
 
 ## Sin publicar
 
+- **Entrar a una app con un código, con el teléfono sin red.** En una página que lo ofrezca
+  (la primera es Soberano Mail) vinculás ChatWallet una vez, con red. Después la compu te muestra
+  un QR; lo escaneás con ChatWallet en Modo frío o en modo avión y te da un código de 8 letras y
+  números para tipear ahí. La clave no sale del teléfono, y el código sirve una sola vez.
 ## 3.128 — 2026-12-02
 
 - **Guía paso a paso para crear tu token** en `chatwallet.org/tools/token`: un panel al costado
