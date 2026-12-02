@@ -19463,6 +19463,9 @@
             // link se puede borrar; false si falló y conviene dejarlo para reintentar.
             async function startWalletConnectSession(uri) {
                 if (!currentWallet) { alert(t('wc_need_unlock')); return false; }
+                // En frío o sin red, vincular no puede andar nunca (va por XMTP): decir qué hacer en
+                // vez de «esperá unos segundos». Para entrar a una app sin red está el código (CWI1).
+                if (!chatwalletxmtp && (isOffline || navigator.onLine === false)) { alert(t('wc_sin_red_usar_codigo')); return true; }
                 if (!chatwalletxmtp) { alert(t('wc_xmtp_not_ready')); return false; }
                 const req = parseWcRequestFromString(uri);
                 if (!req) { alert(t('wc_bad_qr')); return true; }
@@ -27075,6 +27078,7 @@
                     "cold_splash_f3_t": "Transferí por QR:",
                     "cold_splash_f3_d": "mové lo firmado a un dispositivo online escaneando.",
                     "cold_splash_ok": "Entendido",
+                    "wc_sin_red_usar_codigo": "Este QR es para conectar ChatWallet con red, y ahora estás en Modo frío o sin conexión.\n\nPara entrar sin red, en la página elegí «Entrar con código» y escaneá ese QR: te doy un código de 8 letras para tipear ahí. (El sitio tiene que estar vinculado antes, una vez, con red.)",
                     "ingreso_vinculo_title": "Vincular ingreso sin red con {sitio}",
                     "ingreso_vinculo_body": "Con esto vas a poder entrar a {sitio} con un código de 8 letras, aunque este teléfono esté en Modo frío o en modo avión: la página te muestra un QR, lo escaneás acá y tipeás el código.\n\nFirmar esto le da a {sitio} la llave de tus códigos de ingreso. Sólo sirve para entrar a ese sitio: no mueve fondos ni firma nada más. Tu clave privada no sale de ChatWallet.",
                     "ingreso_vinculo_cta": "Vincular",
@@ -27984,6 +27988,7 @@
                     "cold_splash_f3_t": "Transfer over QR:",
                     "cold_splash_f3_d": "move what you signed to an online device by scanning.",
                     "cold_splash_ok": "Got it",
+                    "wc_sin_red_usar_codigo": "This QR is for connecting ChatWallet online, and you are in cold mode or offline.\n\nTo sign in without network, choose «Sign in with a code» on the page and scan that QR: I will give you an 8-character code to type there. (The site has to be linked once before, while online.)",
                     "ingreso_vinculo_title": "Link offline sign-in with {sitio}",
                     "ingreso_vinculo_body": "This lets you sign in to {sitio} with an 8-character code, even while this phone is in cold mode or airplane mode: the page shows a QR, you scan it here and type the code.\n\nSigning this gives {sitio} the key to your sign-in codes. It only works to sign in to that site: it moves no funds and signs nothing else. Your private key never leaves ChatWallet.",
                     "ingreso_vinculo_cta": "Link",
@@ -28893,6 +28898,7 @@
                     "cold_splash_f3_t": "Transfert par QR :",
                     "cold_splash_f3_d": "déplacez ce qui est signé vers un appareil en ligne en scannant.",
                     "cold_splash_ok": "Compris",
+                    "wc_sin_red_usar_codigo": "Ce QR sert à connecter ChatWallet en ligne, et vous êtes en mode hors ligne ou sans connexion.\n\nPour entrer sans réseau, choisissez « Entrer avec un code » sur la page et scannez ce QR : je vous donne un code de 8 caractères à taper. (Le site doit avoir été lié une fois avant, en ligne.)",
                     "ingreso_vinculo_title": "Lier la connexion hors ligne avec {sitio}",
                     "ingreso_vinculo_body": "Vous pourrez vous connecter à {sitio} avec un code de 8 caractères, même si ce téléphone est en mode hors ligne ou en mode avion : la page affiche un QR, vous le scannez ici et tapez le code.\n\nSigner ceci donne à {sitio} la clé de vos codes de connexion. Elle ne sert qu’à entrer sur ce site : elle ne déplace aucun fonds et ne signe rien d’autre. Votre clé privée ne quitte jamais ChatWallet.",
                     "ingreso_vinculo_cta": "Lier",

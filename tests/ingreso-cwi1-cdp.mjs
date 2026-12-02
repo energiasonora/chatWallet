@@ -65,6 +65,12 @@ ok(await ev(`navigator.onLine === false && document.body.classList.contains('col
 m = await escanear('CWI1|<img src=x onerror=alert(1)>.org|4Y8N2KQZ7MBT1XWC');
 ok(m === null, 'un QR con un sitio inválido no abre el modal');
 
+// El QR de CW Connect (vincular con red) escaneado en frío: dice que use «Entrar con código».
+await ev(`window.__alerta = ''; document.getElementById('cwIngresoModal')?.remove(); true`);
+await ev(`handleScannedData('chatwallet://wc?v=2&inbox=0x8ba1f109551bd432803012645ac136ddd64dba72&chain=1&app=mail.energiasonora.org&name=Soberano%20Mail&kind=once')`);
+const alerta = await ev(`window.__alerta || ''`);
+ok(/Entrar con código/.test(alerta) && !/todavía no está listo/.test(alerta), 'el QR de CW Connect en frío manda a «Entrar con código»', alerta.slice(0, 70));
+
 // i18n
 await ev(`setLanguage('en'); true`);
 m = await escanear(x0.qr);

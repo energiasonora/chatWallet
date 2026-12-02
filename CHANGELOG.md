@@ -17,6 +17,9 @@ Las versiones anteriores a la 3.00 están en los
 
 ## Sin publicar
 
+- **Si escaneás el QR de «Entrar con ChatWallet» estando en Modo frío,** ahora te dice que
+  uses «Entrar con código». Antes decía que el chat «todavía no estaba listo», como si fuera a
+  arreglarse solo esperando.
 ## 3.130 — 2026-12-02
 
 - **En la app de Android, el modo avión ahora sí ofrece el Modo frío.** La app no se enteraba
