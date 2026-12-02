@@ -134,6 +134,9 @@ que la billetera entendió del URI: le confirman a la app qué mostró y le avis
 dispositivos de la misma persona que ese DM es de una app (ven el mensaje enviado y así no lo
 convierten en contacto).
 
+Una billetera que sabe dar códigos de ingreso sin red lo anuncia con `"ingreso": 1`
+([INGRESO.md](INGRESO.md)); la referencia lo devuelve como `sesion.ingreso`.
+
 La app responde abriendo un DM a `address` (o reusando la conversación por la que llegó el
 `connect`) y desde ahí manda pedidos.
 

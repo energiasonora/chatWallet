@@ -1,0 +1,51 @@
+{
+  "spec": "CW Ingreso v1",
+  "casos": [
+    {
+      "clave": "0x59c6995e998f97a5a0044966f0945389dc9e86dae88c7a8412f4603b6b78690d",
+      "vinculo": {
+        "sitio": "mail.energiasonora.org",
+        "cuenta": "0x70997970c51812dc3a010c7d01b50e0d17dc79c8",
+        "sal": "7QK3M9XA2BZD0F4H"
+      },
+      "texto": "ChatWallet · ingreso sin red (CWI1)\nSitio: mail.energiasonora.org\nCuenta: 0x70997970c51812dc3a010c7d01b50e0d17dc79c8\nSal: 7QK3M9XA2BZD0F4H\nFirmá esto sólo en mail.energiasonora.org: le da a ese sitio la llave de tus códigos de ingreso.",
+      "firma": "0x66b853a63ebe00beecd9902f37956e5525186fbe91b2397efdd1dc55a840df681e5d90c049c0d8176e38b38e20ba9166b0f6d6a0445c9eadb095cd3b258982561c",
+      "llave": "23096a7a9a55d1e6831ba8000929c73e4b96db81cfc80034c99adcc1e74c2ce6",
+      "ingresos": [
+        {
+          "desafio": "4Y8N2KQZ7MBT1XWC",
+          "qr": "CWI1|mail.energiasonora.org|4Y8N2KQZ7MBT1XWC",
+          "codigo": "BHNFZMCH"
+        },
+        {
+          "desafio": "AAAAAAAAAAAAAAAA",
+          "qr": "CWI1|mail.energiasonora.org|AAAAAAAAAAAAAAAA",
+          "codigo": "RPHXBVPX"
+        }
+      ]
+    },
+    {
+      "clave": "0x5de4111afa1a4b94908f83103eb1f1706367c2e68ca870fc3fb9a804cdab365a",
+      "vinculo": {
+        "sitio": "panel.chatwallet.org",
+        "cuenta": "0x3c44cdddb6a900fa2b585dd299e03d12fa4293bc",
+        "sal": "0000000000000000ZZZZ"
+      },
+      "texto": "ChatWallet · ingreso sin red (CWI1)\nSitio: panel.chatwallet.org\nCuenta: 0x3c44cdddb6a900fa2b585dd299e03d12fa4293bc\nSal: 0000000000000000ZZZZ\nFirmá esto sólo en panel.chatwallet.org: le da a ese sitio la llave de tus códigos de ingreso.",
+      "firma": "0xbcd09fea754a4f54bb344ba046e93362051358e8189a9e68af3f1f0ad014ce0d7d76eea749a60162e95cb2770b5ec196efac8441989a8ff8909219fc9519c23e1c",
+      "llave": "36c34b1abf0c99bba6e84a7b73909d04d632864026140025b084571a3ec2a8f0",
+      "ingresos": [
+        {
+          "desafio": "4Y8N2KQZ7MBT1XWC",
+          "qr": "CWI1|panel.chatwallet.org|4Y8N2KQZ7MBT1XWC",
+          "codigo": "Q3GMJ4TK"
+        },
+        {
+          "desafio": "AAAAAAAAAAAAAAAA",
+          "qr": "CWI1|panel.chatwallet.org|AAAAAAAAAAAAAAAA",
+          "codigo": "FQM97XPE"
+        }
+      ]
+    }
+  ]
+}

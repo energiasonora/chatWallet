@@ -5252,6 +5252,9 @@
             // que la billetera no tenga una segunda versión del protocolo. Ver cw-connect/SPEC.md.
             import * as CwConnect from '../cw-connect/cw-connect.mjs';
             window.CwConnect = CwConnect;
+            // CW Ingreso: códigos para entrar a una app desde el Modo frío (cw-connect/INGRESO.md).
+            import * as CwIngreso from '../cw-connect/cw-ingreso.mjs';
+            window.CwIngreso = CwIngreso;
 
             import EthCrypto from 'eth-crypto';
             window.EthCrypto = EthCrypto;
@@ -19471,7 +19474,19 @@
                 // El cartel va siempre: el dominio lo declara la app y una página falsa puede
                 // mostrar el QR de la verdadera (SPEC §7.6).
                 const aviso = req.app ? t('wc_domain_warning', { app: req.app }) : t('wc_domain_warning_none');
-                const ok = req.login
+                // Vínculo de ingreso sin red (INGRESO.md §8.1): esa firma ES una llave, así que tiene
+                // su propia pantalla y sólo vale para el sitio declarado y la cuenta de esta billetera.
+                let vinculo = null;
+                if (req.login && window.CwIngreso?.pareceVinculo(req.login)) {
+                    vinculo = window.CwIngreso.leerTextoVinculo(req.login);
+                    if (!vinculo || !req.app || vinculo.sitio !== req.app || vinculo.cuenta !== currentWallet.address.toLowerCase()) {
+                        alert(t('ingreso_vinculo_invalido'));
+                        return true;
+                    }
+                }
+                const ok = vinculo
+                    ? await wcApprove(t('ingreso_vinculo_title', { sitio: vinculo.sitio }), t('ingreso_vinculo_body', { sitio: vinculo.sitio }), t('ingreso_vinculo_cta'), 'vincular', aviso)
+                    : req.login
                     ? await wcApprove(t('wc_login_title', { app: req.app || req.name || 'dApp' }), wcTextoLogin(req), t('wc_login_cta'), 'vincular', aviso)
                     : await wcApprove(t('wc_connect_title'), wcTextoVincular(req), t('wc_connect_cta'), 'vincular', aviso);
                 if (!ok) return true;
@@ -19480,6 +19495,7 @@
                 if (req.login) {
                     try { firmaLogin = await currentWallet.signMessage(req.login); }
                     catch (e) { alert(t('wc_connect_err', { e: (e.message || e) })); return false; }
+                    if (vinculo) cwIngresoGuardar(vinculo);
                 }
 
                 try {
@@ -19497,7 +19513,7 @@
                     // `app`/`name`/`kind` van de vuelta: los otros dispositivos de esta misma cuenta ven
                     // el mensaje enviado y así saben que este DM es de una app (SPEC §5.1).
                     const hola = v >= 2
-                        ? { cw: 1, type: 'connect', v, address: currentWallet.address, chainId, app: req.app, name: req.name, kind }
+                        ? { cw: 1, type: 'connect', v, address: currentWallet.address, chainId, app: req.app, name: req.name, kind, ingreso: 1 }
                         : { cw: 1, type: 'connect', address: currentWallet.address, chainId };
                     if (firmaLogin) {
                         hola.login = firmaLogin;
@@ -19786,6 +19802,12 @@
                 try {
                     if (data.method === 'personal_sign') {
                         const msg = data.params?.[0] ?? '';
+                        // Un vínculo de ingreso es una llave, no una firma de un solo uso: sólo se
+                        // firma al vincular, con su propia pantalla (INGRESO.md §8.1).
+                        if (window.CwIngreso?.pareceVinculo(String(msg))) {
+                            wcToast(t('ingreso_vinculo_por_rpc'));
+                            return reply({ type: 'error', error: 'CWI1 link must come in the connect login', code: 4001 });
+                        }
                         const resumen = String(msg).replace(/\s+/g, ' ').slice(0, 60);
                         const ok = await wcApprove(t('wc_sign_title'),
                             t('wc_sign_body', { msg: String(msg).slice(0, 180) }), t('wc_sign_cta'), 'firma');
@@ -22523,7 +22545,72 @@
             document.getElementById('closePayQr')?.addEventListener('click', closePayQrModal);
             document.getElementById('payQrOk')?.addEventListener('click', closePayQrModal);
 
+            // ── CW Ingreso (cw-connect/INGRESO.md) ─────────────────────────────────────
+            // Lo guardado es {sitio, cuenta, sal}: no es secreto (sin la clave no sirve). La llave
+            // no se guarda: se vuelve a sacar firmando el mismo texto (firma determinista).
+            const CW_INGRESO_KEY = 'cw:ingreso-vinculos';
+            function cwIngresoVinculos() {
+                try { const v = JSON.parse(localStorage.getItem(CW_INGRESO_KEY) || '[]'); return Array.isArray(v) ? v : []; }
+                catch (e) { return []; }
+            }
+            function cwIngresoGuardar({ sitio, cuenta, sal }) {
+                // Un vínculo nuevo de la misma cuenta en el mismo sitio reemplaza al anterior (§4).
+                const resto = cwIngresoVinculos().filter(v => !(v.sitio === sitio && v.cuenta === cuenta));
+                resto.push({ sitio, cuenta, sal, at: Date.now() });
+                try { localStorage.setItem(CW_INGRESO_KEY, JSON.stringify(resto)); } catch (e) { }
+            }
+            window.cwIngresoVinculos = cwIngresoVinculos;
+
+            async function cwIngresoMostrarCodigo({ sitio, desafio }) {
+                if (!currentWallet) { alert(t('wc_need_unlock')); return; }
+                const cuenta = currentWallet.address.toLowerCase();
+                const v = cwIngresoVinculos().find(x => x.sitio === sitio && x.cuenta === cuenta);
+                if (!v) { cwIngresoModal({ sitio, codigo: null }); return; }
+                try {
+                    const firma = await currentWallet.signMessage(window.CwIngreso.textoVinculo(v));
+                    const llave = await window.CwIngreso.llaveDesdeFirma(firma);
+                    const codigo = await window.CwIngreso.codigo({ llave, sitio, desafio });
+                    cwIngresoModal({ sitio, codigo });
+                } catch (e) {
+                    alert(t('ingreso_error', { e: e.message || e }));
+                }
+            }
+
+            // El sitio en grande junto al código: es lo único que frena a una página falsa (§9).
+            function cwIngresoModal({ sitio, codigo }) {
+                document.getElementById('cwIngresoModal')?.remove();
+                const ov = document.createElement('div');
+                ov.id = 'cwIngresoModal';
+                ov.style.cssText = 'position:fixed;inset:0;z-index:99999;background:rgba(0,0,0,0.78);display:flex;align-items:center;justify-content:center;padding:20px;';
+                ov.innerHTML = `<div style="background:#111827;color:#fff;border:1px solid #0891b2;border-radius:16px;max-width:360px;width:100%;padding:22px;font-family:system-ui,sans-serif;text-align:center;box-shadow:0 20px 50px rgba(0,0,0,0.6);">
+                    <div data-x="titulo" style="font-size:0.8rem;color:#67e8f9;font-weight:700;letter-spacing:0.04em;text-transform:uppercase;margin-bottom:6px;"></div>
+                    <div data-x="sitio" style="font-size:1.25rem;font-weight:800;word-break:break-all;margin-bottom:16px;"></div>
+                    <div data-x="codigo" style="font-family:ui-monospace,Menlo,monospace;font-size:2.4rem;font-weight:800;letter-spacing:0.12em;background:#0b1220;border:1px solid #1f2937;border-radius:12px;padding:14px 6px;margin-bottom:14px;"></div>
+                    <div data-x="texto" style="font-size:0.85rem;color:#cbd5e1;line-height:1.5;white-space:pre-wrap;margin-bottom:18px;"></div>
+                    <button data-x="ok" style="width:100%;padding:11px;border-radius:10px;border:none;background:#0891b2;color:#fff;font-weight:800;cursor:pointer;"></button>
+                </div>`;
+                const x = k => ov.querySelector(`[data-x="${k}"]`);
+                x('titulo').textContent = t('ingreso_titulo');
+                x('sitio').textContent = sitio;   // viene del QR: nunca por innerHTML
+                if (codigo) {
+                    x('codigo').textContent = window.CwIngreso.mostrarCodigo(codigo);
+                    x('texto').textContent = t('ingreso_tipealo', { sitio });
+                } else {
+                    x('codigo').style.display = 'none';
+                    x('texto').textContent = t('ingreso_sin_vinculo', { sitio });
+                }
+                x('ok').textContent = t('cold_splash_ok');
+                x('ok').onclick = () => ov.remove();
+                document.body.appendChild(ov);
+            }
+
             async function handleScannedData(data, opts = {}) {
+                // ¿Es el QR de ingreso de una app (CWI1|sitio|desafío)? → código, sin red.
+                const ingreso = window.CwIngreso?.leerQrIngreso(data);
+                if (ingreso) {
+                    await cwIngresoMostrarCodigo(ingreso);
+                    return;
+                }
                 // ¿Es una solicitud de conexión de dApp (StealthPay, Ius) vía XMTP?
                 // Vale el QR viejo, el link https y el código corto CWW1 (ver parseWcRequestFromString).
                 if (parseWcRequestFromString(data)) {
@@ -26988,6 +27075,15 @@
                     "cold_splash_f3_t": "Transferí por QR:",
                     "cold_splash_f3_d": "mové lo firmado a un dispositivo online escaneando.",
                     "cold_splash_ok": "Entendido",
+                    "ingreso_vinculo_title": "Vincular ingreso sin red con {sitio}",
+                    "ingreso_vinculo_body": "Con esto vas a poder entrar a {sitio} con un código de 8 letras, aunque este teléfono esté en Modo frío o en modo avión: la página te muestra un QR, lo escaneás acá y tipeás el código.\n\nFirmar esto le da a {sitio} la llave de tus códigos de ingreso. Sólo sirve para entrar a ese sitio: no mueve fondos ni firma nada más. Tu clave privada no sale de ChatWallet.",
+                    "ingreso_vinculo_cta": "Vincular",
+                    "ingreso_vinculo_invalido": "Este pedido de vínculo no es válido: el sitio o la cuenta no coinciden con lo que dice la app. No se firmó nada.",
+                    "ingreso_vinculo_por_rpc": "Una app pidió firmar un vínculo de ingreso por fuera del QR de vincular. Se rechazó.",
+                    "ingreso_titulo": "Código para entrar a",
+                    "ingreso_tipealo": "Tipealo sólo en {sitio}. Sirve una vez y por pocos minutos.",
+                    "ingreso_sin_vinculo": "Este sitio no está vinculado en este teléfono con esta cuenta.\n\nVinculalo una vez con red, desde la configuración de {sitio}, y después vas a poder entrar con códigos aunque estés sin conexión.",
+                    "ingreso_error": "No se pudo calcular el código: {e}",
                     "cold_splash_radio_t": "Chat por radio:",
                     "cold_splash_radio_d": "con un dongle FlyLog, mensajes cifrados de teléfono a teléfono, sin internet (📡 en Contactos).",
                     "offline_banner_text": "Sin conexión. ¿Pasar a Modo frío?",
@@ -27888,6 +27984,15 @@
                     "cold_splash_f3_t": "Transfer over QR:",
                     "cold_splash_f3_d": "move what you signed to an online device by scanning.",
                     "cold_splash_ok": "Got it",
+                    "ingreso_vinculo_title": "Link offline sign-in with {sitio}",
+                    "ingreso_vinculo_body": "This lets you sign in to {sitio} with an 8-character code, even while this phone is in cold mode or airplane mode: the page shows a QR, you scan it here and type the code.\n\nSigning this gives {sitio} the key to your sign-in codes. It only works to sign in to that site: it moves no funds and signs nothing else. Your private key never leaves ChatWallet.",
+                    "ingreso_vinculo_cta": "Link",
+                    "ingreso_vinculo_invalido": "This link request is not valid: the site or the account do not match what the app says. Nothing was signed.",
+                    "ingreso_vinculo_por_rpc": "An app asked to sign a sign-in link outside the link QR. It was rejected.",
+                    "ingreso_titulo": "Code to sign in to",
+                    "ingreso_tipealo": "Type it only on {sitio}. It works once, for a few minutes.",
+                    "ingreso_sin_vinculo": "This site is not linked on this phone with this account.\n\nLink it once while online, from the settings of {sitio}, and then you can sign in with codes even when offline.",
+                    "ingreso_error": "Could not compute the code: {e}",
                     "cold_splash_radio_t": "Radio chat:",
                     "cold_splash_radio_d": "with a FlyLog dongle, encrypted messages phone to phone, no internet (📡 in Contacts).",
                     "offline_banner_text": "You are offline. Switch to cold mode?",
@@ -28788,6 +28893,15 @@
                     "cold_splash_f3_t": "Transfert par QR :",
                     "cold_splash_f3_d": "déplacez ce qui est signé vers un appareil en ligne en scannant.",
                     "cold_splash_ok": "Compris",
+                    "ingreso_vinculo_title": "Lier la connexion hors ligne avec {sitio}",
+                    "ingreso_vinculo_body": "Vous pourrez vous connecter à {sitio} avec un code de 8 caractères, même si ce téléphone est en mode hors ligne ou en mode avion : la page affiche un QR, vous le scannez ici et tapez le code.\n\nSigner ceci donne à {sitio} la clé de vos codes de connexion. Elle ne sert qu’à entrer sur ce site : elle ne déplace aucun fonds et ne signe rien d’autre. Votre clé privée ne quitte jamais ChatWallet.",
+                    "ingreso_vinculo_cta": "Lier",
+                    "ingreso_vinculo_invalido": "Cette demande de liaison n’est pas valide : le site ou le compte ne correspondent pas à ce que dit l’app. Rien n’a été signé.",
+                    "ingreso_vinculo_por_rpc": "Une app a demandé de signer une liaison de connexion hors du QR de liaison. Refusé.",
+                    "ingreso_titulo": "Code pour entrer sur",
+                    "ingreso_tipealo": "Tapez-le uniquement sur {sitio}. Il sert une fois, pendant quelques minutes.",
+                    "ingreso_sin_vinculo": "Ce site n’est pas lié sur ce téléphone avec ce compte.\n\nLiez-le une fois en ligne, depuis les réglages de {sitio}, puis vous pourrez entrer avec des codes même hors connexion.",
+                    "ingreso_error": "Impossible de calculer le code : {e}",
                     "cold_splash_radio_t": "Chat par radio :",
                     "cold_splash_radio_d": "avec un dongle FlyLog, des messages chiffrés de téléphone à téléphone, sans internet (📡 dans Contacts).",
                     "offline_banner_text": "Hors connexion. Passer en mode hors ligne ?",

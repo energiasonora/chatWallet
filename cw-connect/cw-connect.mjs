@@ -214,7 +214,7 @@ export async function conectarConChatWallet(opts) {
     const stream = await cliente.conversations.streamAllMessages();
     const pendientes = new Map();
     const alCerrarFns = [];
-    let dm = null, version = 1, direccion = null, chainId = 0, cerrada = false, firmaLogin = null;
+    let dm = null, version = 1, direccion = null, chainId = 0, cerrada = false, firmaLogin = null, ingreso = 0;
     let conectada, fallo;
     const conexion = new Promise((res, rej) => { conectada = res; fallo = rej; });
 
@@ -241,6 +241,8 @@ export async function conectarConChatWallet(opts) {
                 chainId = Number(m.chainId) || 0;
                 // §5.1: la firma del login viene en el connect si la billetera lo soporta.
                 if (login && typeof m.login === 'string' && /^0x[0-9a-fA-F]{130}$/.test(m.login)) firmaLogin = m.login;
+                // INGRESO.md §10: la billetera anuncia si sabe dar códigos de ingreso sin red.
+                ingreso = Number.isInteger(m.ingreso) && m.ingreso > 0 ? m.ingreso : 0;
                 // Contestar por la misma conversación: es el DM con la identidad que firma.
                 dm = await cliente.conversations.getConversationById(message.conversationId);
                 if (!dm) {
@@ -277,7 +279,7 @@ export async function conectarConChatWallet(opts) {
     });
 
     return {
-        address: direccion, chainId, version, identidad, firmaLogin,
+        address: direccion, chainId, version, identidad, firmaLogin, ingreso,
         pedir,
         firmar: (msg) => pedir('personal_sign', [msg, direccion.toLowerCase()]),
         mandarTx: (tx) => pedir('eth_sendTransaction', [tx]),
