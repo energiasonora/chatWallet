@@ -17,6 +17,8 @@ Las versiones anteriores a la 3.00 están en los
 
 ## Sin publicar
 
+## 3.128 — 2026-12-02
+
 - **Guía paso a paso para crear tu token** en `chatwallet.org/tools/token`: un panel al costado
   (abajo en el teléfono) marca lo hecho, dice qué falta y te lleva ahí.
 - **Sin conexión, la app te ofrece el Modo frío.** Si te quedás sin red más de unos segundos
