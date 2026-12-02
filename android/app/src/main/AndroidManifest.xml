@@ -80,6 +80,9 @@
     <!-- Permissions -->
 
     <uses-permission android:name="android.permission.INTERNET" />
+    <!-- Sin este permiso el WebView no se entera de los cambios de red: navigator.onLine queda
+         siempre en true y el evento 'offline' nunca llega (modo avión no ofrecía el Modo frío, 3.129). -->
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
     <!-- Auto-updater: instalar el APK descargado desde la propia app -->
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
     <uses-permission android:name="android.permission.CAMERA" />
