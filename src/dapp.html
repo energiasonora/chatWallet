@@ -2400,8 +2400,14 @@
             </div>
             <div class="mt-3 flex items-start gap-3 text-gray-200 text-sm text-left">
                 <span class="text-lg leading-none mt-0.5">📡</span>
-                <span><strong class="text-white">Chat por radio:</strong>
-                    <span>con un dongle FlyLog, mensajes cifrados de teléfono a teléfono, sin internet (📡 en Contactos).</span></span>
+                <span><strong class="text-white" data-i18n-key="cold_splash_radio_t">Chat por radio:</strong>
+                    <span data-i18n-key="cold_splash_radio_d">con un dongle FlyLog, mensajes cifrados de teléfono a teléfono, sin internet (📡 en Contactos).</span></span>
+            </div>
+            <!-- Sólo si el teléfono sigue con red: el frío deja de usarla, el modo avión la corta. -->
+            <div id="coldSplashAvion" class="mt-3 flex items-start gap-3 text-gray-200 text-sm text-left">
+                <span class="text-lg leading-none mt-0.5">✈️</span>
+                <span data-i18n-key="cold_splash_avion">Consejo: poné el teléfono en modo avión. Así la clave no
+                    toca la red ni por error.</span>
             </div>
             <button id="coldModeSplashOk"
                 class="mt-8 w-full p-3 bg-cyan-600 hover:bg-cyan-500 rounded-lg text-white font-semibold transition-all"
@@ -2676,6 +2682,20 @@
              tapan ni se superponen). El de la PWA vivía flotando cerca del footer, tapando
              la nav; ahora los dos hablan el mismo idioma visual y los dos se pueden cerrar. -->
         <div id="noticeStack" class="shrink-0">
+            <!-- Sin red (modo avión, sin señal): se ofrece el Modo frío, no se prende solo.
+                 Salir del frío recarga la app, y un corte de señal no es una decisión de
+                 seguridad. Ver «SIN RED → OFRECER MODO FRÍO» en el script. -->
+            <div id="offlineColdBanner"
+                class="hidden items-center gap-3 cw-franja px-4 py-2 shrink-0">
+                <span class="text-sm flex-grow min-w-0">❄️ <span data-i18n-key="offline_banner_text">Sin conexión.
+                        ¿Pasar a Modo frío?</span></span>
+                <button type="button" id="offlineColdCta"
+                    class="cw-franja-cta px-3 py-1 rounded-full text-sm font-semibold shrink-0"
+                    data-i18n-key="offline_banner_cta">Activar</button>
+                <button type="button" id="offlineColdDismiss" title="Ahora no"
+                    class="cw-franja-x text-xl leading-none shrink-0 px-1">&times;</button>
+            </div>
+
             <!-- Backup pendiente. Persistente en todas las vistas hasta confirmar "He guardado
                  mis claves"; la ✕ lo silencia solo por esta sesión (ver dismissBackupNag). -->
             <div id="backupNagBanner"
@@ -6627,6 +6647,7 @@
 
                 // --- Stage 1: Core Wallet UI (Always runs) ---
                 currentWallet = wallet;
+                window.cwActualizarOfertaFrio?.();   // abrió la app ya sin red: ofrecer el frío
                 // Un pase de USDC entre redes que quedó a mitad de camino sigue solo (ver cwCctpSeguir).
                 setTimeout(() => window.cwCctpRetomar?.(), 4000);
 
@@ -26967,6 +26988,12 @@
                     "cold_splash_f3_t": "Transferí por QR:",
                     "cold_splash_f3_d": "mové lo firmado a un dispositivo online escaneando.",
                     "cold_splash_ok": "Entendido",
+                    "cold_splash_radio_t": "Chat por radio:",
+                    "cold_splash_radio_d": "con un dongle FlyLog, mensajes cifrados de teléfono a teléfono, sin internet (📡 en Contactos).",
+                    "offline_banner_text": "Sin conexión. ¿Pasar a Modo frío?",
+                    "offline_banner_cta": "Activar",
+                    "cold_splash_avion": "Consejo: poné el teléfono en modo avión. Así la clave no toca la red ni por error.",
+                    "cold_toast_avion": "Modo frío activado. Poné el teléfono en modo avión.",
                     "mig_title": "ChatWallet se muda",
                     "mig_lead1": "Hoy la app pasa a su red definitiva y a su firma propia, la de EnergíaSonora.",
                     "mig_lead2": "Esta versión que tenés instalada deja de recibir mensajes.",
@@ -27861,6 +27888,12 @@
                     "cold_splash_f3_t": "Transfer over QR:",
                     "cold_splash_f3_d": "move what you signed to an online device by scanning.",
                     "cold_splash_ok": "Got it",
+                    "cold_splash_radio_t": "Radio chat:",
+                    "cold_splash_radio_d": "with a FlyLog dongle, encrypted messages phone to phone, no internet (📡 in Contacts).",
+                    "offline_banner_text": "You are offline. Switch to cold mode?",
+                    "offline_banner_cta": "Turn on",
+                    "cold_splash_avion": "Tip: put your phone in airplane mode, so the key never touches the network, not even by mistake.",
+                    "cold_toast_avion": "Cold mode is on. Put your phone in airplane mode.",
                     "mig_title": "ChatWallet is moving",
                     "mig_lead1": "Today the app moves to its final network and to its own signature, EnergíaSonora’s.",
                     "mig_lead2": "The version you have installed stops receiving messages.",
@@ -28755,6 +28788,12 @@
                     "cold_splash_f3_t": "Transfert par QR :",
                     "cold_splash_f3_d": "déplacez ce qui est signé vers un appareil en ligne en scannant.",
                     "cold_splash_ok": "Compris",
+                    "cold_splash_radio_t": "Chat par radio :",
+                    "cold_splash_radio_d": "avec un dongle FlyLog, des messages chiffrés de téléphone à téléphone, sans internet (📡 dans Contacts).",
+                    "offline_banner_text": "Hors connexion. Passer en mode hors ligne ?",
+                    "offline_banner_cta": "Activer",
+                    "cold_splash_avion": "Conseil : mettez le téléphone en mode avion, pour que la clé ne touche jamais le réseau, même par erreur.",
+                    "cold_toast_avion": "Mode hors ligne activé. Mettez le téléphone en mode avion.",
                     "mig_title": "ChatWallet déménage",
                     "mig_lead1": "Aujourd’hui l’app passe à son réseau définitif et à sa propre signature, celle d’EnergíaSonora.",
                     "mig_lead2": "La version que vous avez installée cesse de recevoir des messages.",
@@ -29779,9 +29818,53 @@
                     try { localStorage.setItem(FRIO_VISTO_KEY, '1'); } catch (e) {}
                     showColdSplash();
                 } else {
-                    showToast(t('cold_splash_title') || 'Modo frío activado', 'info', 2500);
+                    showToast(navigator.onLine === false
+                        ? (t('cold_splash_title') || 'Modo frío activado')
+                        : (t('cold_toast_avion') || 'Modo frío activado. Poné el teléfono en modo avión.'),
+                        'info', 3500);
                 }
+                actualizarOfertaFrio();
             }
+
+            // --- SIN RED → OFRECER MODO FRÍO ---
+            // Al quedarse sin red (modo avión, sin señal) no se prende el frío solo: salir de él
+            // recarga la app, y un corte de señal en el subte no es una decisión de seguridad. Se
+            // ofrece en una franja si la falta de red dura más que un microcorte, y se va sola
+            // cuando vuelve la red. La ✕ la calla hasta el próximo corte.
+            const OFERTA_FRIO_ESPERA_MS = 5000;
+            let ofertaFrioTimer = null;
+            let ofertaFrioCallada = false;
+            function mostrarOfertaFrio(mostrar) {
+                const el = document.getElementById('offlineColdBanner');
+                if (!el) return;
+                el.classList.toggle('hidden', !mostrar);
+                el.classList.toggle('flex', mostrar);
+            }
+            function actualizarOfertaFrio() {
+                clearTimeout(ofertaFrioTimer);
+                const sinRed = navigator.onLine === false;
+                if (!sinRed) ofertaFrioCallada = false;   // el próximo corte vuelve a ofrecer
+                if (!sinRed || isOffline || ofertaFrioCallada || !currentWallet) { mostrarOfertaFrio(false); return; }
+                ofertaFrioTimer = setTimeout(() => {
+                    if (navigator.onLine === false && !isOffline && !ofertaFrioCallada && currentWallet) mostrarOfertaFrio(true);
+                }, OFERTA_FRIO_ESPERA_MS);
+            }
+            window.addEventListener('offline', actualizarOfertaFrio);
+            window.addEventListener('online', actualizarOfertaFrio);
+            document.getElementById('offlineColdCta')?.addEventListener('click', () => {
+                mostrarOfertaFrio(false);
+                if (frioYaVisto()) { activarFrio(false); return; }
+                offlineModeModal.classList.remove('hidden');
+                offlineModeModal.classList.add('flex');
+            });
+            document.getElementById('offlineColdDismiss')?.addEventListener('click', () => {
+                ofertaFrioCallada = true;
+                mostrarOfertaFrio(false);
+            });
+            // Arrancar ya sin red (abrir la app en modo avión) también ofrece; currentWallet
+            // puede llegar después, así que se mira de nuevo cuando la wallet aparece.
+            actualizarOfertaFrio();
+            window.cwActualizarOfertaFrio = actualizarOfertaFrio;
 
             // --- Splash de Modo Frío ---
             const coldModeSplash = document.getElementById('coldModeSplash');
@@ -29791,6 +29874,7 @@
                 if (!coldModeSplash) return;
                 coldModeSplash.classList.remove('hidden');
                 coldModeSplash.classList.add('flex');
+                document.getElementById('coldSplashAvion')?.classList.toggle('hidden', navigator.onLine === false);
                 // Reiniciar la animación de entrada por si se reactiva
                 const card = document.getElementById('coldModeSplashCard');
                 if (card) { card.style.animation = 'none'; void card.offsetWidth; card.style.animation = ''; }

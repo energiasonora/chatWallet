@@ -19,6 +19,10 @@ Las versiones anteriores a la 3.00 están en los
 
 - **Guía paso a paso para crear tu token** en `chatwallet.org/tools/token`: un panel al costado
   (abajo en el teléfono) marca lo hecho, dice qué falta y te lleva ahí.
+- **Sin conexión, la app te ofrece el Modo frío.** Si te quedás sin red más de unos segundos
+  (modo avión, sin señal), aparece una franja arriba con «Activar». No se prende sola: cuando
+  vuelve la red, la franja se va. Y al prender el Modo frío con el teléfono todavía conectado,
+  te aconseja ponerlo en modo avión.
 
 ## 3.127 — 2026-11-30
 
