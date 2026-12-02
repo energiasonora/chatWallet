@@ -606,8 +606,33 @@ def check_sistema(s):
             stats = dict(l.split()[:2] for l in r.stdout.splitlines() if len(l.split()) >= 2)
             size, cap = int(stats.get("RepoSize:", 0)), int(stats.get("StorageMax:", 0))
             _repo = {"repo_pct": round(size * 100 / cap, 1), "repo": f"{round(size / 1e6)} MB de {round(cap / 1e9, 1)} GB"} if cap else {}
+            if _repo:
+                _repo.update({"mb": round(size / 1e6), "tope_mb": round(cap / 1e6)})
         except Exception:
             _repo = {}
+        # Resumen del nodo para el panel (tocar «IPFS (nodo)»). Cada dato por su lado: si uno
+        # falla, los demás siguen; ninguno decide el estado ni manda avisos.
+        if _repo:
+            try:
+                r = ipfs("pin", "ls", "--type=recursive", "-q", timeout=20)
+                if r.returncode == 0:
+                    _repo["pines"] = len([l for l in r.stdout.splitlines() if l.strip()])
+            except Exception: pass
+            try:
+                r = ipfs("swarm", "peers", timeout=15)
+                if r.returncode == 0:
+                    _repo["pares"] = len([l for l in r.stdout.splitlines() if l.strip()])
+            except Exception: pass
+            try:
+                r = ipfs("stats", "bw", timeout=15)
+                bw = dict(l.split(":", 1) for l in r.stdout.splitlines() if ":" in l)
+                _repo["trafico"] = {k: bw[k].strip() for k in ("TotalIn", "TotalOut", "RateIn", "RateOut") if k in bw}
+            except Exception: pass
+            try:
+                r = ipfs("version", "-n", timeout=10)
+                if r.returncode == 0 and r.stdout.strip():
+                    _repo["version"] = r.stdout.strip()
+            except Exception: pass
     st = "unknown" if not _repo else ("degraded" if _repo.get("repo_pct", 0) >= REPO_WARN_PCT else "ok")
     res.append({"id": "ipfs_repo", "name": "Repo IPFS", "status": st, "info": dict(_repo), "grupo": "maquina"})
     evaluar("ipfs_repo", "El repo de IPFS", st, f"{_repo.get('repo', '?')} ({_repo.get('repo_pct', '?')}%)", umbral=1,
@@ -838,6 +863,8 @@ def check_all():
             "ok": len(results) - len(malos), "total": len(results),
             # Nodo Ğ1 (se mide cada 10 min; entre medición y medición se repite el último valor)
             "g1_mb": _g1[1].get("mb"), "g1_bloque": _g1[1].get("bloque"), "g1_meta": _g1[1].get("meta"),
+            # Nodo IPFS (también cada 10 min)
+            "ipfs_mb": _repo.get("mb"), "ipfs_pares": _repo.get("pares"), "ipfs_pines": _repo.get("pines"),
         }, MUESTRAS_MAX)
 
     resumen_diario(report, s)

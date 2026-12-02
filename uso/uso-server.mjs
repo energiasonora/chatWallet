@@ -219,11 +219,14 @@ export function caja(ahora) {
         // Nodo Ğ1: el último valor de la hora (crece; un promedio no dice nada).
         if (m.g1_mb != null) a.g1_mb = m.g1_mb;
         if (m.g1_bloque != null) a.g1_bloque = m.g1_bloque;
+        if (m.ipfs_mb != null) a.ipfs_mb = m.ipfs_mb;
+        if (m.ipfs_pares != null) a.ipfs_pares = m.ipfs_pares;
         a.peor = Math.min(a.peor, m.ok); a.sinCorriente ||= m.corriente === false;
         porHora.set(h, a);
     }
     const semana = [...porHora.values()].map(a => ({ t: a.t, temp: +(a.temp / a.n).toFixed(1), carga: +(a.carga / a.n).toFixed(2),
-        ram: Math.round(a.ram / a.n), ok: a.peor, total: a.total, sinCorriente: a.sinCorriente, g1_mb: a.g1_mb, g1_bloque: a.g1_bloque }));
+        ram: Math.round(a.ram / a.n), ok: a.peor, total: a.total, sinCorriente: a.sinCorriente, g1_mb: a.g1_mb, g1_bloque: a.g1_bloque,
+        ipfs_mb: a.ipfs_mb ?? null, ipfs_pares: a.ipfs_pares ?? null }));
     const incidentes = leerJsonl(MONITOR + '/incidentes.jsonl').slice(-40).reverse();
     return { ...estado, edadSeg, muestras24h: ultimas24, semana, incidentes };
 }

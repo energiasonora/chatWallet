@@ -107,6 +107,12 @@
     .columna.hecho .tarjeta .item { text-decoration:line-through; text-decoration-color:var(--tenue); }
     dialog { border:1px solid var(--borde); border-radius:16px; background:var(--tarjeta); color:var(--texto); padding:18px; width:min(520px, calc(100vw - 32px)); }
     dialog::backdrop { background:rgba(0,0,0,.5); }
+    dialog.ancho { width:min(760px, calc(100vw - 32px)); max-height:calc(100vh - 32px); overflow:auto; }
+    .cab-dlg { display:flex; justify-content:space-between; align-items:center; gap:8px; margin-bottom:12px; }
+    .servicio.abre { cursor:pointer; }
+    .servicio.abre:hover { border-color:var(--acento); }
+    .servicio.abre:focus-visible { outline:2px solid var(--acento); outline-offset:2px; }
+    .servicio .ver { color:var(--acento); font-size:12px; }
     dialog label { display:block; font-size:12px; color:var(--tenue); margin:10px 0 4px; }
     dialog input, dialog textarea, dialog select { width:100%; background:var(--fondo); border:1px solid var(--borde); border-radius:10px; padding:9px 10px; }
     dialog textarea { min-height:80px; resize:vertical; }
@@ -171,6 +177,11 @@
             <button type="submit" id="fGuardar">Guardar</button>
         </div>
     </form>
+</dialog>
+
+<dialog id="dlgIpfs" class="ancho" aria-labelledby="ipfsTitulo">
+    <div class="cab-dlg"><h3 id="ipfsTitulo" style="margin:0">Nodo IPFS</h3><button type="button" class="suave" id="ipfsCerrar">Cerrar</button></div>
+    <div id="ipfsCuerpo"></div>
 </dialog>
 
 <script type="module">
@@ -343,8 +354,68 @@ function seccionNodoG1(c, serie) {
     return h;
 }
 
+// ── Nodo IPFS: todo junto al tocar cualquiera de sus tarjetas ──────────────
+// El proceso, el repo, la sonda de pines, el gateway (túnel y afuera), los respaldos
+// (upload-server y backup.chatwallet.org) y la copia a la Samsung son la misma cosa vista de lejos.
+const IPFS_IDS = ['ipfs', 'ipfs_repo', 'pin_probe', 'tunel_gateway', 'web_gateway', 'upload_server', 'web_backup', 'copia'];
+function resumenIpfs(c) {
+    const svcs = c.services || [];
+    const s = (id) => svcs.find(x => x.id === id);
+    const ipfs = s('ipfs'), repo = s('ipfs_repo'), r = repo?.info || {};
+    const partes = IPFS_IDS.map(s).filter(Boolean);
+    const malos = partes.filter(x => ['mal', 'aviso'].includes(claseDe(x.status)));
+    const cls = !ipfs ? '' : malos.some(x => claseDe(x.status) === 'mal') ? 'mal' : malos.length ? 'aviso' : 'ok';
+    const frase = !ipfs ? 'El monitor no informa el nodo' : malos.length ? 'Con problemas: ' + malos.map(x => x.name).join(' · ') : 'Todo en orden';
+    let h = `<div class="caja nodo-g1"><div class="fila"><span class="pildora ${cls}"><i class="punto"></i>${esc(frase)}</span>
+        <span class="tenue">${r.version ? 'Kubo ' + esc(r.version) + ' · ' : ''}${ipfs?.info?.pid ? 'PID ' + esc(ipfs.info.pid) + ' · ' : ''}medido cada 10 min</span></div>`;
+    // Repo contra su tope.
+    if (r.repo_pct != null) {
+        const rcls = repo.status === 'degraded' ? 'aviso' : claseDe(repo.status) === 'mal' ? 'mal' : '';
+        h += `<div><div class="fila"><span class="tenue">Repo</span><b>${esc(String(r.repo_pct).replace('.', ','))} %</b></div>
+            <div class="progreso ${rcls}"><i style="width:${Math.min(100, r.repo_pct)}%"></i></div>
+            <div class="fila tenue"><span>${esc(r.repo)}</span><span>${(() => {
+                const m = (c.muestras24h || []).filter(x => x.ipfs_mb != null);
+                if (m.length < 2 || m.at(-1).t - m[0].t < 6 * 3600) return 'ritmo: hacen falta 6 h de muestras';
+                const dia = Math.round((m.at(-1).ipfs_mb - m[0].ipfs_mb) / (m.at(-1).t - m[0].t) * 86400);
+                return dia > 0 ? 'crece ' + esc(num(dia)) + ' MB/día' : 'no crece';
+            })()}</span></div></div>`;
+    }
+    h += '</div>';
+    // Números.
+    const t = r.trafico || {};
+    h += '<div class="rejilla" style="margin-top:10px">';
+    h += dato(r.pines != null ? r.pines : '—', 'respaldos fijados (pines)');
+    h += dato(r.pares != null ? r.pares : '—', 'pares conectados', r.pares === 0 ? 'aviso' : '');
+    h += dato(t.TotalIn || '—', 'bajado desde que arrancó' + (t.RateIn ? ' · ahora ' + t.RateIn : ''));
+    h += dato(t.TotalOut || '—', 'subido desde que arrancó' + (t.RateOut ? ' · ahora ' + t.RateOut : ''));
+    const copia = s('copia')?.info || {};
+    if (copia.cids != null) h += dato(copia.cids, `copiados a la Samsung · ${num(copia.mb)} MB`);
+    h += '</div>';
+    // Cada parte con su estado.
+    h += '<h2>Las partes</h2><div class="servicios">' + partes.map(x =>
+        `<div class="servicio"><i class="punto ${claseDe(x.status)}"></i><div><b>${esc(x.name)}${x.status === 'restarted' ? ' · reiniciado' : ''}</b><small>${esc(detalleServicio(x) || (claseDe(x.status) === 'ok' ? 'en orden' : ''))}</small></div></div>`).join('') + '</div>';
+    // Gráficos (mismo rango que los de la máquina).
+    const serie = rangoCaja === '24h' ? (c.muestras24h || []) : (c.semana || []);
+    const graf = (titulo, campo, opciones, actual) => `<div class="grafico"><div class="cab"><span class="tenue">${esc(titulo)}</span><b>${esc(actual)}</b></div>
+        ${linea(serie.map(m => [m.t, m[campo]]), opciones)}</div>`;
+    h += `<h2>En el tiempo (${rangoCaja === '24h' ? '24 h' : '7 días'})</h2><div class="graficos">`;
+    h += graf('Tamaño del repo', 'ipfs_mb', { color: 'var(--aviso)', umbral: r.tope_mb, sufijo: ' MB' }, r.mb != null ? num(r.mb) + ' MB' : '—');
+    h += graf('Pares conectados', 'ipfs_pares', { color: 'var(--acento)' }, r.pares != null ? String(r.pares) : '—');
+    h += '</div>';
+    h += '<p class="tenue">La sonda de pines sube un dato minúsculo cada 15 min, confirma que el pin quedó y lo borra: en agosto el repo se trabó y aceptaba respaldos sin guardarlos.</p>';
+    return h;
+}
+const abrirIpfs = () => {
+    if (!ultimaCaja) return;
+    $('ipfsCuerpo').innerHTML = resumenIpfs(ultimaCaja);
+    if (!$('dlgIpfs').open) $('dlgIpfs').showModal();
+};
+$('ipfsCerrar').onclick = () => $('dlgIpfs').close();
+$('dlgIpfs').addEventListener('click', (ev) => { if (ev.target === $('dlgIpfs')) $('dlgIpfs').close(); });
+
 function pintarCaja(c) {
     ultimaCaja = c;
+    if ($('dlgIpfs').open && c && !c.error) $('ipfsCuerpo').innerHTML = resumenIpfs(c);
     const el = $('vCaja');
     const pil = $('pilCaja');
     if (!c || c.error) {
@@ -398,8 +469,10 @@ function pintarCaja(c) {
     for (const [g, titulo] of Object.entries(GRUPOS)) {
         const lista = svcs.filter(x => (x.grupo || 'servicios') === g);
         if (!lista.length) continue;
-        h += `<h2>${esc(titulo)}</h2><div class="servicios">` + lista.map(x =>
-            `<div class="servicio"><i class="punto ${claseDe(x.status)}"></i><div><b>${esc(x.name)}${x.status === 'restarted' ? ' · reiniciado' : ''}</b><small>${esc(detalleServicio(x))}</small></div></div>`).join('') + '</div>';
+        h += `<h2>${esc(titulo)}</h2><div class="servicios">` + lista.map(x => {
+            const abre = IPFS_IDS.includes(x.id);
+            return `<div class="servicio${abre ? ' abre' : ''}"${abre ? ' role="button" tabindex="0" data-ipfs="1" title="Ver el resumen del nodo IPFS"' : ''}><i class="punto ${claseDe(x.status)}"></i><div><b>${esc(x.name)}${x.status === 'restarted' ? ' · reiniciado' : ''}</b><small>${esc(detalleServicio(x))}</small>${x.id === 'ipfs' ? '<small class="ver" style="display:block">Ver todo el resumen →</small>' : ''}</div></div>`;
+        }).join('') + '</div>';
     }
 
     h += '<h2>Caídas y reinicios</h2>';
@@ -415,6 +488,10 @@ function pintarCaja(c) {
     h += `<p class="tenue">El monitor mira cada 30 s (las páginas públicas cada 2 min), reinicia lo que se cae y te escribe una vez por caída y otra cuando vuelve. A las 9 manda un resumen: si un día no llega, la caja no está.</p>`;
     el.innerHTML = h;
     el.querySelectorAll('.segmentos button').forEach(b => b.onclick = () => { rangoCaja = b.dataset.r; pintarCaja(ultimaCaja); });
+    el.querySelectorAll('[data-ipfs]').forEach(d => {
+        d.onclick = abrirIpfs;
+        d.onkeydown = (ev) => { if (ev.key === 'Enter' || ev.key === ' ') { ev.preventDefault(); abrirIpfs(); } };
+    });
 }
 
 // ── Uso ─────────────────────────────────────────────────────────────────────
