@@ -17,6 +17,8 @@ Las versiones anteriores a la 3.00 están en los
 
 ## Sin publicar
 
+## 3.130 — 2026-12-02
+
 - **En la app de Android, el modo avión ahora sí ofrece el Modo frío.** La app no se enteraba
   de que se había quedado sin red, así que la franja «¿Pasar a Modo frío?» nunca aparecía.
 ## 3.129 — 2026-12-02
