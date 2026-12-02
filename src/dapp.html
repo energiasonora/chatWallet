@@ -22568,28 +22568,32 @@
                 if (!currentWallet) { alert(t('wc_need_unlock')); return; }
                 const cuenta = currentWallet.address.toLowerCase();
                 const v = cwIngresoVinculos().find(x => x.sitio === sitio && x.cuenta === cuenta);
-                if (!v) { cwIngresoModal({ sitio, codigo: null }); return; }
-                try {
-                    const firma = await currentWallet.signMessage(window.CwIngreso.textoVinculo(v));
-                    const llave = await window.CwIngreso.llaveDesdeFirma(firma);
-                    const codigo = await window.CwIngreso.codigo({ llave, sitio, desafio });
-                    cwIngresoModal({ sitio, codigo });
-                } catch (e) {
-                    alert(t('ingreso_error', { e: e.message || e }));
+                let codigo = null;
+                if (v) {
+                    try {
+                        const firma = await currentWallet.signMessage(window.CwIngreso.textoVinculo(v));
+                        const llave = await window.CwIngreso.llaveDesdeFirma(firma);
+                        codigo = await window.CwIngreso.codigo({ llave, sitio, desafio });
+                    } catch (e) { alert(t('ingreso_error', { e: e.message || e })); return; }
                 }
+                cwIngresoModal({ sitio, desafio, codigo });
             }
 
             // El sitio en grande junto al código: es lo único que frena a una página falsa (§9).
-            function cwIngresoModal({ sitio, codigo }) {
+            // Dos salidas: el código (si hay vínculo) y la firma directa por QR (§11, sin vínculo),
+            // que se firma recién cuando la persona toca el botón.
+            function cwIngresoModal({ sitio, desafio, codigo }) {
                 document.getElementById('cwIngresoModal')?.remove();
                 const ov = document.createElement('div');
                 ov.id = 'cwIngresoModal';
-                ov.style.cssText = 'position:fixed;inset:0;z-index:99999;background:rgba(0,0,0,0.78);display:flex;align-items:center;justify-content:center;padding:20px;';
-                ov.innerHTML = `<div style="background:#111827;color:#fff;border:1px solid #0891b2;border-radius:16px;max-width:360px;width:100%;padding:22px;font-family:system-ui,sans-serif;text-align:center;box-shadow:0 20px 50px rgba(0,0,0,0.6);">
+                ov.style.cssText = 'position:fixed;inset:0;z-index:99999;background:rgba(0,0,0,0.78);display:flex;align-items:center;justify-content:center;padding:20px;overflow:auto;';
+                ov.innerHTML = `<div style="background:#111827;color:#fff;border:1px solid #0891b2;border-radius:16px;max-width:360px;width:100%;padding:22px;font-family:system-ui,sans-serif;text-align:center;box-shadow:0 20px 50px rgba(0,0,0,0.6);margin:auto;">
                     <div data-x="titulo" style="font-size:0.8rem;color:#67e8f9;font-weight:700;letter-spacing:0.04em;text-transform:uppercase;margin-bottom:6px;"></div>
                     <div data-x="sitio" style="font-size:1.25rem;font-weight:800;word-break:break-all;margin-bottom:16px;"></div>
                     <div data-x="codigo" style="font-family:ui-monospace,Menlo,monospace;font-size:2.4rem;font-weight:800;letter-spacing:0.12em;background:#0b1220;border:1px solid #1f2937;border-radius:12px;padding:14px 6px;margin-bottom:14px;"></div>
-                    <div data-x="texto" style="font-size:0.85rem;color:#cbd5e1;line-height:1.5;white-space:pre-wrap;margin-bottom:18px;"></div>
+                    <div data-x="qr" style="display:none;background:#fff;border-radius:12px;padding:10px;margin:0 auto 14px;width:fit-content;"></div>
+                    <div data-x="texto" style="font-size:0.85rem;color:#cbd5e1;line-height:1.5;white-space:pre-wrap;margin-bottom:14px;"></div>
+                    <button data-x="camara" style="width:100%;padding:11px;border-radius:10px;border:1px solid #0891b2;background:transparent;color:#67e8f9;font-weight:800;cursor:pointer;margin-bottom:10px;"></button>
                     <button data-x="ok" style="width:100%;padding:11px;border-radius:10px;border:none;background:#0891b2;color:#fff;font-weight:800;cursor:pointer;"></button>
                 </div>`;
                 const x = k => ov.querySelector(`[data-x="${k}"]`);
@@ -22600,8 +22604,24 @@
                     x('texto').textContent = t('ingreso_tipealo', { sitio });
                 } else {
                     x('codigo').style.display = 'none';
-                    x('texto').textContent = t('ingreso_sin_vinculo', { sitio });
+                    x('texto').textContent = t('ingreso_sin_vinculo_camara', { sitio });
                 }
+                x('camara').textContent = t('ingreso_camara_cta');
+                x('camara').onclick = async () => {
+                    try {
+                        const firma = await currentWallet.signMessage(window.CwIngreso.textoEntrada({ sitio, desafio }));
+                        const dato = window.CwIngreso.armarQrFirma({ cuenta: currentWallet.address, firma });
+                        x('codigo').style.display = 'none';
+                        x('camara').style.display = 'none';
+                        const caja = x('qr');
+                        caja.innerHTML = '';
+                        caja.style.display = 'block';
+                        caja.dataset.dato = dato;
+                        new QRCodeStyling({ width: 280, height: 280, data: dato, margin: 4,
+                            dotsOptions: { color: '#000000', type: 'square' }, backgroundOptions: { color: '#ffffff' } }).append(caja);
+                        x('texto').textContent = t('ingreso_camara_texto', { sitio });
+                    } catch (e) { alert(t('ingreso_error', { e: e.message || e })); }
+                };
                 x('ok').textContent = t('cold_splash_ok');
                 x('ok').onclick = () => ov.remove();
                 document.body.appendChild(ov);
@@ -27078,6 +27098,9 @@
                     "cold_splash_f3_t": "Transferí por QR:",
                     "cold_splash_f3_d": "mové lo firmado a un dispositivo online escaneando.",
                     "cold_splash_ok": "Entendido",
+                    "ingreso_sin_vinculo_camara": "Este sitio no está vinculado en este teléfono con esta cuenta, así que no hay código de 8.\n\nSi la compu tiene cámara, podés entrar igual: tocá el botón de abajo y mostrale el QR.",
+                    "ingreso_camara_cta": "📷 Entrar con la cámara de la compu",
+                    "ingreso_camara_texto": "Mostrale este QR a la cámara de la compu, en {sitio}. Es tu firma para entrar esta vez, y sirve una sola vez.",
                     "wc_sin_red_usar_codigo": "Este QR es para conectar ChatWallet con red, y ahora estás en Modo frío o sin conexión.\n\nPara entrar sin red, en la página elegí «Entrar con código» y escaneá ese QR: te doy un código de 8 letras para tipear ahí. (El sitio tiene que estar vinculado antes, una vez, con red.)",
                     "ingreso_vinculo_title": "Vincular ingreso sin red con {sitio}",
                     "ingreso_vinculo_body": "Con esto vas a poder entrar a {sitio} con un código de 8 letras, aunque este teléfono esté en Modo frío o en modo avión: la página te muestra un QR, lo escaneás acá y tipeás el código.\n\nFirmar esto le da a {sitio} la llave de tus códigos de ingreso. Sólo sirve para entrar a ese sitio: no mueve fondos ni firma nada más. Tu clave privada no sale de ChatWallet.",
@@ -27988,6 +28011,9 @@
                     "cold_splash_f3_t": "Transfer over QR:",
                     "cold_splash_f3_d": "move what you signed to an online device by scanning.",
                     "cold_splash_ok": "Got it",
+                    "ingreso_sin_vinculo_camara": "This site is not linked on this phone with this account, so there is no 8-character code.\n\nIf the computer has a camera you can still sign in: tap the button below and show it the QR.",
+                    "ingreso_camara_cta": "📷 Sign in with the computer camera",
+                    "ingreso_camara_texto": "Show this QR to the computer camera, on {sitio}. It is your signature to sign in this time, and it works only once.",
                     "wc_sin_red_usar_codigo": "This QR is for connecting ChatWallet online, and you are in cold mode or offline.\n\nTo sign in without network, choose «Sign in with a code» on the page and scan that QR: I will give you an 8-character code to type there. (The site has to be linked once before, while online.)",
                     "ingreso_vinculo_title": "Link offline sign-in with {sitio}",
                     "ingreso_vinculo_body": "This lets you sign in to {sitio} with an 8-character code, even while this phone is in cold mode or airplane mode: the page shows a QR, you scan it here and type the code.\n\nSigning this gives {sitio} the key to your sign-in codes. It only works to sign in to that site: it moves no funds and signs nothing else. Your private key never leaves ChatWallet.",
@@ -28898,6 +28924,9 @@
                     "cold_splash_f3_t": "Transfert par QR :",
                     "cold_splash_f3_d": "déplacez ce qui est signé vers un appareil en ligne en scannant.",
                     "cold_splash_ok": "Compris",
+                    "ingreso_sin_vinculo_camara": "Ce site n’est pas lié sur ce téléphone avec ce compte, donc pas de code à 8 caractères.\n\nSi l’ordinateur a une caméra, vous pouvez quand même entrer : touchez le bouton ci-dessous et montrez-lui le QR.",
+                    "ingreso_camara_cta": "📷 Entrer avec la caméra de l’ordinateur",
+                    "ingreso_camara_texto": "Montrez ce QR à la caméra de l’ordinateur, sur {sitio}. C’est votre signature pour entrer cette fois, valable une seule fois.",
                     "wc_sin_red_usar_codigo": "Ce QR sert à connecter ChatWallet en ligne, et vous êtes en mode hors ligne ou sans connexion.\n\nPour entrer sans réseau, choisissez « Entrer avec un code » sur la page et scannez ce QR : je vous donne un code de 8 caractères à taper. (Le site doit avoir été lié une fois avant, en ligne.)",
                     "ingreso_vinculo_title": "Lier la connexion hors ligne avec {sitio}",
                     "ingreso_vinculo_body": "Vous pourrez vous connecter à {sitio} avec un code de 8 caractères, même si ce téléphone est en mode hors ligne ou en mode avion : la page affiche un QR, vous le scannez ici et tapez le code.\n\nSigner ceci donne à {sitio} la clé de vos codes de connexion. Elle ne sert qu’à entrer sur ce site : elle ne déplace aucun fonds et ne signe rien d’autre. Votre clé privée ne quitte jamais ChatWallet.",

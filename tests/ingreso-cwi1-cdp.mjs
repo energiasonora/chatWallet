@@ -47,6 +47,13 @@ const x0 = V.ingresos[0];
 let m = await escanear(x0.qr);
 ok(m && m.codigo === null, 'sin vínculo: no hay código');
 ok(m && m.sitio === V.vinculo.sitio && /no está vinculado/.test(m.texto), 'y lo dice, con el sitio', m?.texto.slice(0, 60));
+ok(/cámara/.test(m?.texto || ''), 'y ofrece entrar con la cámara de la compu');
+// Firma directa (§11): recién al tocar el botón; el QR es el de los vectores (firma determinista).
+ok(!(await ev(`document.querySelector('#cwIngresoModal [data-x="qr"]').dataset.dato || ''`)), 'no firma hasta que se toca el botón');
+await ev(`document.querySelector('#cwIngresoModal [data-x="camara"]').click(); true`); await sleep(600);
+const dato = await ev(`document.querySelector('#cwIngresoModal [data-x="qr"]').dataset.dato || ''`);
+ok(dato === x0.qrFirma, 'el QR de la firma es el de los vectores', dato.slice(0, 40));
+ok(await ev(`!!document.querySelector('#cwIngresoModal [data-x="qr"] canvas, #cwIngresoModal [data-x="qr"] svg')`), 'y se dibuja');
 
 // Otra cuenta vinculada en el mismo sitio no sirve.
 await ev(`localStorage.setItem('cw:ingreso-vinculos', JSON.stringify([{ sitio: ${JSON.stringify(V.vinculo.sitio)}, cuenta: '0x0000000000000000000000000000000000000001', sal: ${JSON.stringify(V.vinculo.sal)} }])); true`);

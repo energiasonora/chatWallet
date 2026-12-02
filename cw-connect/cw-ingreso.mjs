@@ -6,6 +6,8 @@
 //      la llave; la billetera guarda {sitio, sal, cuenta} y la vuelve a calcular cuando la usa.
 //   2. Ingreso (sin red en el teléfono): la app muestra el QR `CWI1|sitio|desafío`; la billetera
 //      lo escanea y muestra codigo({llave, sitio, desafio}): 8 caracteres que se tipean en la app.
+//   3. Firma directa (§11, sin vínculo): con el mismo QR, la billetera firma textoEntrada() y muestra
+//      `CWI1F|cuenta|firma`; la cámara de la compu lo lee y el servidor verifica la firma.
 
 export const VERSION = 1;
 export const PREFIJO_QR = 'CWI1';
@@ -117,4 +119,30 @@ export function codigosIguales(a, b) {
     let d = 0;
     for (let i = 0; i < a.length; i++) d |= a.charCodeAt(i) ^ b.charCodeAt(i);
     return d === 0;
+}
+
+// §11 — Firma directa: entrar sin vínculo previo, devolviendo la firma por un QR que lee la cámara.
+export const ENCABEZADO_ENTRADA = 'ChatWallet · entrar sin red (CWI1)';
+export const PREFIJO_QR_FIRMA = 'CWI1F';
+
+export function textoEntrada({ sitio, desafio }) {
+    if (!sitioValido(sitio) || !valorValido(desafio)) throw new Error('entrada inválida');
+    return [
+        ENCABEZADO_ENTRADA,
+        `Sitio: ${sitio}`,
+        `Desafío: ${desafio}`,
+        `Firmá esto sólo para entrar a ${sitio}.`,
+    ].join('\n');
+}
+
+export function armarQrFirma({ cuenta, firma }) {
+    if (!RE_CUENTA.test(cuenta || '') || !/^0x[0-9a-fA-F]{130}$/.test(firma || '')) throw new Error('QR de firma inválido');
+    return `${PREFIJO_QR_FIRMA}|${cuenta.toLowerCase()}|${firma.slice(2).toLowerCase()}`;
+}
+export function leerQrFirma(texto) {
+    if (typeof texto !== 'string') return null;
+    const p = texto.trim().split('|');
+    if (p.length !== 3 || p[0] !== PREFIJO_QR_FIRMA) return null;
+    if (!/^0x[0-9a-f]{40}$/.test(p[1]) || !/^[0-9a-f]{130}$/.test(p[2])) return null;
+    return { cuenta: p[1], firma: '0x' + p[2] };
 }

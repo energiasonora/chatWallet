@@ -15,12 +15,16 @@
         {
           "desafio": "4Y8N2KQZ7MBT1XWC",
           "qr": "CWI1|mail.energiasonora.org|4Y8N2KQZ7MBT1XWC",
-          "codigo": "BHNFZMCH"
+          "codigo": "BHNFZMCH",
+          "entrada": "ChatWallet · entrar sin red (CWI1)\nSitio: mail.energiasonora.org\nDesafío: 4Y8N2KQZ7MBT1XWC\nFirmá esto sólo para entrar a mail.energiasonora.org.",
+          "qrFirma": "CWI1F|0x70997970c51812dc3a010c7d01b50e0d17dc79c8|3a837eec7eec154c04dca6f35332decc1906c6d0c1d05bc6c8d0222dc62a8b607d8cdf4cd9213c92c6f4d00ae558adba4bc0ef023e4baeab5a5acd514cd6b9f61c"
         },
         {
           "desafio": "AAAAAAAAAAAAAAAA",
           "qr": "CWI1|mail.energiasonora.org|AAAAAAAAAAAAAAAA",
-          "codigo": "RPHXBVPX"
+          "codigo": "RPHXBVPX",
+          "entrada": "ChatWallet · entrar sin red (CWI1)\nSitio: mail.energiasonora.org\nDesafío: AAAAAAAAAAAAAAAA\nFirmá esto sólo para entrar a mail.energiasonora.org.",
+          "qrFirma": "CWI1F|0x70997970c51812dc3a010c7d01b50e0d17dc79c8|bf722c7b1504cee0dead311b095d4f64030dcea8d9c4cd7cca3edd4cdb322bb7310411a153427e1eeec5b7d40be161574db9d8dcb5b744f7d6c68b138a2a6ea81c"
         }
       ]
     },
@@ -38,12 +42,16 @@
         {
           "desafio": "4Y8N2KQZ7MBT1XWC",
           "qr": "CWI1|panel.chatwallet.org|4Y8N2KQZ7MBT1XWC",
-          "codigo": "Q3GMJ4TK"
+          "codigo": "Q3GMJ4TK",
+          "entrada": "ChatWallet · entrar sin red (CWI1)\nSitio: panel.chatwallet.org\nDesafío: 4Y8N2KQZ7MBT1XWC\nFirmá esto sólo para entrar a panel.chatwallet.org.",
+          "qrFirma": "CWI1F|0x3c44cdddb6a900fa2b585dd299e03d12fa4293bc|49df825d8c03b00ac8043db858968940a0aaf5939b68b9a10c84181f4a20df6d0696239f33e8a20e669518772ea744ecb3e2c07c2e266c0d1e6fada28e7a72e81b"
         },
         {
           "desafio": "AAAAAAAAAAAAAAAA",
           "qr": "CWI1|panel.chatwallet.org|AAAAAAAAAAAAAAAA",
-          "codigo": "FQM97XPE"
+          "codigo": "FQM97XPE",
+          "entrada": "ChatWallet · entrar sin red (CWI1)\nSitio: panel.chatwallet.org\nDesafío: AAAAAAAAAAAAAAAA\nFirmá esto sólo para entrar a panel.chatwallet.org.",
+          "qrFirma": "CWI1F|0x3c44cdddb6a900fa2b585dd299e03d12fa4293bc|3838e4fcf90f3390d9b5973566bc9fd6f64d4ae1b71e6d8d78298c510831d1282a0473fc4e3fe3f73ad8b82dfbfbb0d3d7028dc85a2a61fa1352c6d1a29f9e9d1b"
         }
       ]
     }

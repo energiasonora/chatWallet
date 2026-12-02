@@ -17,6 +17,10 @@ Las versiones anteriores a la 3.00 están en los
 
 ## Sin publicar
 
+- **Entrar sin red y sin vincular nada antes, si la compu tiene cámara.** Al escanear el QR de
+  ingreso, ChatWallet ofrece «📷 Entrar con la cámara de la compu»: firma ahí mismo, sin red, y te
+  muestra un QR con tu firma para que lo lea la cámara de la compu. Sirve una sola vez. El código
+  de 8 sigue estando para compus sin cámara (ese sí pide vincular una vez).
 ## 3.131 — 2026-12-02
 
 - **Si escaneás el QR de «Entrar con ChatWallet» estando en Modo frío,** ahora te dice que

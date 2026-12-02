@@ -1,7 +1,7 @@
 // Regenera vectores-ingreso.json (usa ethers sólo acá, para firmar).   node cw-connect/test/regenerar-vectores-ingreso.mjs
 import fs from 'node:fs';
 import { Wallet } from 'ethers';
-import { textoVinculo, llaveDesdeFirma, armarQrIngreso, codigo } from '../cw-ingreso.mjs';
+import { textoVinculo, llaveDesdeFirma, armarQrIngreso, codigo, textoEntrada, armarQrFirma } from '../cw-ingreso.mjs';
 
 // Claves públicas de prueba de hardhat: NO usar con fondos.
 const CLAVES = [
@@ -18,7 +18,10 @@ for (const [i, pk] of CLAVES.entries()) {
     const llave = await llaveDesdeFirma(firma);
     const ingresos = [];
     for (const desafio of ['4Y8N2KQZ7MBT1XWC', 'AAAAAAAAAAAAAAAA']) {
-        ingresos.push({ desafio, qr: armarQrIngreso({ sitio: vinculo.sitio, desafio }), codigo: await codigo({ llave, sitio: vinculo.sitio, desafio }) });
+        const entrada = textoEntrada({ sitio: vinculo.sitio, desafio });
+        const firmaEntrada = await w.signMessage(entrada);
+        ingresos.push({ desafio, qr: armarQrIngreso({ sitio: vinculo.sitio, desafio }), codigo: await codigo({ llave, sitio: vinculo.sitio, desafio }),
+            entrada, qrFirma: armarQrFirma({ cuenta: w.address, firma: firmaEntrada }) });
     }
     casos.push({ clave: pk, vinculo, texto, firma, llave, ingresos });
 }

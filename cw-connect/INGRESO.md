@@ -1,6 +1,6 @@
 # CW Ingreso v1 — entrar con un código desde el Modo frío
 
-Estado: borrador para implementar (2/12/2026). Primera app: Soberano Mail (`mail.energiasonora.org`).
+Estado: v1 en producción (2/12/2026), con la firma directa del §11. Primera app: Soberano Mail (`mail.energiasonora.org`).
 Referencia: [`cw-ingreso.mjs`](cw-ingreso.mjs) · vectores: [`vectores-ingreso.json`](vectores-ingreso.json)
 (`node cw-connect/test/verificar-ingreso.mjs`).
 
@@ -126,3 +126,27 @@ igual, pero sin la pantalla propia y sin guardar el vínculo: ese teléfono no v
 códigos. La billetera que sí lo conoce lo anuncia en el `connect` con `"ingreso": 1` (SPEC §5.1).
 La app DEBE descartar el vínculo (no guardar la llave) si el `connect` no trae `ingreso >= 1`, y
 pedirle a la persona que actualice ChatWallet. La sal queda gastada y la firma no sirve para nada.
+
+## 11. Firma directa, sin vínculo (QR de vuelta)
+
+Si la computadora tiene cámara, no hace falta el vínculo: la firma vuelve por un QR.
+
+1. La app muestra el mismo QR del §5 (`CWI1|sitio|desafío`).
+2. La billetera, sin red, muestra el sitio y PIDE confirmación («Entrar a **sitio**»). Si la persona
+   acepta, firma con EIP-191 este texto (4 líneas, sin `\n` final):
+
+   ```
+   ChatWallet · entrar sin red (CWI1)
+   Sitio: mail.energiasonora.org
+   Desafío: 4Y8N2KQZ7MBT1XWC
+   Firmá esto sólo para entrar a mail.energiasonora.org.
+   ```
+
+3. La billetera muestra `CWI1F|<cuenta en minúsculas>|<firma: 130 hex sin 0x>` (179 caracteres).
+4. La app lo lee con la cámara y manda `{desafío, cuenta, firma}` al servidor, que verifica:
+   desafío vigente y sin usar (cuenta como intento, §7), firma de `cuenta` sobre ese texto con
+   **su** sitio, y que la cuenta exista. Marca el desafío como usado.
+
+Es una firma de un solo uso atada al desafío y al sitio: robarla no sirve para entrar otra vez. El
+riesgo de phishing en vivo es el mismo del §9, por eso la billetera pide confirmar mostrando el sitio.
+La billetera PUEDE ofrecer las dos salidas juntas: el código (si hay vínculo) y el QR de la firma.
