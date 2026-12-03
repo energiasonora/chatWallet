@@ -53,6 +53,13 @@ try {
     const cu = await ev(`({ nombre: document.querySelector('.bloque-num')?.textContent, ident: document.querySelectorAll('#vista .card')[1]?.textContent, movs: document.querySelectorAll('.mov').length, h: document.querySelectorAll('#vista .card h2')[2]?.textContent })`);
     ok(cu.nombre === 'Xunorus' && /Xunorus · /.test(cu.ident), 'nombre e identidad Ğ1 en llano', cu.ident);
     ok(cu.movs >= 11 && /Movimientos \(\d+\)/.test(cu.h), 'lista los movimientos', cu.h);
+    // La cuenta sigue recibiendo pagos: el de «olivos» (16/11) puede quedar detrás de «Ver más».
+    for (let i = 0; i < 10; i++) {
+        if (await ev(`[...document.querySelectorAll('.mov')].some(m => m.textContent.includes('olivos 14/11/26'))`)) break;
+        const n = await ev(`document.querySelectorAll('.mov').length`);
+        if (!await ev(`(() => { const b = document.querySelector('button.mas'); if (!b) return false; b.click(); return true; })()`)) break;
+        await esperar(`document.querySelectorAll('.mov').length > ${n}`, 30);
+    }
     const olivos = await ev(`(() => { const m = [...document.querySelectorAll('.mov')].find(m => m.textContent.includes('olivos 14/11/26')); return m && m.textContent; })()`);
     ok(/\+120,00 Ğ1/.test(olivos || '') && /Recibido de/.test(olivos || ''), 'el pago de 120 Ğ1 figura como recibido', olivos);
     await foto('4-cuenta');
