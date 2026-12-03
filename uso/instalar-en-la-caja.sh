@@ -10,7 +10,8 @@ cd "$(dirname "$0")"
 CAJA="${CAJA_HOST:-caja}"
 
 ssh -o ConnectTimeout=8 "$CAJA" 'mkdir -p ~/chatwallet-node/uso/js'
-rsync -az -e "ssh -o ConnectTimeout=8" uso-server.mjs panel.html "$CAJA:~/chatwallet-node/uso/"
+# -L: cw-ingreso.mjs es un enlace a ../cw-connect (la referencia de CW Ingreso): va el archivo.
+rsync -azL -e "ssh -o ConnectTimeout=8" uso-server.mjs panel.html cw-ingreso.mjs "$CAJA:~/chatwallet-node/uso/"
 # El roadmap se edita desde el panel: la copia local (uso/privado, fuera de git) sólo siembra la primera vez.
 if [ -f privado/roadmap.json ]; then
   rsync -az --ignore-existing -e "ssh -o ConnectTimeout=8" privado/roadmap.json "$CAJA:~/chatwallet-node/uso/roadmap.json"

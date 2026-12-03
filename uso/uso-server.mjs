@@ -21,6 +21,7 @@ import crypto from 'node:crypto';
 import fs from 'node:fs';
 import os from 'node:os';
 import { fileURLToPath } from 'node:url';
+import * as CWI from './cw-ingreso.mjs';
 
 const aqui = (p) => fileURLToPath(new URL(p, import.meta.url));
 const PORT = Number(process.env.USO_PORT || 3300);
@@ -345,6 +346,40 @@ app.post('/api/uso/entrar', (req, res) => {
     catch { return res.status(401).json({ error: 'firma ilegible' }); }
     if (firmo !== String(address).toLowerCase()) return res.status(401).json({ error: 'la firma no es de esa dirección' });
     if (!ADMINS.includes(firmo)) return res.status(403).json({ error: 'esa wallet no tiene acceso al panel' });
+    res.json({ token: emitirSesion(firmo), vence: Date.now() + SESION });
+});
+
+// ── Entrar sin red: CW Ingreso §11 (cw-connect/INGRESO.md) ─────────────────
+// El panel muestra CWI1|sitio|desafío; ChatWallet (aunque esté en Modo frío o en modo avión) lo
+// escanea, pide confirmar y firma textoEntrada(); la cámara de la compu lee CWI1F|cuenta|firma.
+// Desafíos en memoria: de un solo uso, 5 min, 5 intentos. Un reinicio sólo pide otro QR.
+const SITIO = process.env.USO_SITIO || 'uso.chatwallet.org';
+const DESAFIO_VENCE = 5 * 60000, DESAFIO_INTENTOS = 5, DESAFIOS_TOPE = 300;
+const desafios = new Map();   // desafío → { vence, intentos }
+function limpiarDesafios(ahora) {
+    for (const [d, v] of desafios) if (v.vence < ahora) desafios.delete(d);
+    // Sin sesión cualquiera puede pedir desafíos: con el tope, los más viejos se caen primero.
+    while (desafios.size >= DESAFIOS_TOPE) desafios.delete(desafios.keys().next().value);
+}
+app.post('/api/uso/ingreso/desafio', (req, res) => {
+    const ahora = Date.now();
+    limpiarDesafios(ahora);
+    const desafio = CWI.aleatorio(16);
+    desafios.set(desafio, { vence: ahora + DESAFIO_VENCE, intentos: 0 });
+    res.json({ desafio, qr: CWI.armarQrIngreso({ sitio: SITIO, desafio }), vence_en: DESAFIO_VENCE / 1000 });
+});
+app.post('/api/uso/ingreso/entrar', (req, res) => {
+    const { desafio, cuenta, firma } = req.body || {};
+    const d = desafios.get(String(desafio || ''));
+    if (!d || d.vence < Date.now()) { desafios.delete(desafio); return res.status(401).json({ error: 'el QR venció: pedí otro', vencido: true }); }
+    // Cada intento cuenta; al quinto el desafío muere (§7).
+    if (++d.intentos >= DESAFIO_INTENTOS) desafios.delete(desafio);
+    let firmo;
+    try { firmo = ethers.verifyMessage(CWI.textoEntrada({ sitio: SITIO, desafio }), String(firma || '')).toLowerCase(); }
+    catch { return res.status(401).json({ error: 'firma ilegible' }); }
+    if (firmo !== String(cuenta || '').toLowerCase()) return res.status(401).json({ error: 'la firma no es de esa cuenta (¿QR de otro sitio?)' });
+    if (!ADMINS.includes(firmo)) return res.status(403).json({ error: 'esa wallet no tiene acceso al panel' });
+    desafios.delete(desafio);
     res.json({ token: emitirSesion(firmo), vence: Date.now() + SESION });
 });
 

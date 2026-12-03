@@ -104,6 +104,10 @@
     .columna.hecho .tarjeta .item { text-decoration:line-through; text-decoration-color:var(--tenue); }
     dialog { border:1px solid var(--borde); border-radius:16px; background:var(--tarjeta); color:var(--texto); padding:18px; width:min(520px, calc(100vw - 32px)); }
     dialog::backdrop { background:rgba(0,0,0,.5); }
+    .qr-blanco { background:#fff; border-radius:12px; padding:10px; width:fit-content; margin:0 auto; line-height:0; }
+    .qr-blanco svg { width:min(260px, 70vw); height:auto; }
+    #sinRedVideo { width:100%; max-width:320px; border-radius:12px; background:#000; transform:scaleX(-1); display:block; margin:10px auto 0; }
+    #sinRedVideo[hidden] { display:none; }
     dialog.ancho { width:min(760px, calc(100vw - 32px)); max-height:calc(100vh - 32px); overflow:auto; }
     .cab-dlg { display:flex; justify-content:space-between; align-items:center; gap:8px; margin-bottom:12px; }
     .servicio.abre { cursor:pointer; }
@@ -176,6 +180,15 @@
             <div id="cwQr"></div>
             <p id="cwEstado" class="tenue"></p>
             <p><a id="cwLink" class="suave" hidden>Abrir en ChatWallet (este teléfono)</a></p>
+        </div>
+        <p><button id="sinRedBtn" class="suave">Entrar sin red (Modo frío)</button></p>
+        <div id="sinRedPaso" hidden>
+            <p class="tenue">En ChatWallet (sirve en Modo frío o en modo avión): tocá el escáner y apuntá a este QR. Confirmá «Entrar a <b id="sinRedSitio"></b>» y mostrale a la cámara de esta compu el QR con tu firma.</p>
+            <div id="sinRedQr" class="qr-blanco"></div>
+            <p id="sinRedVence" class="tenue"></p>
+            <video id="sinRedVideo" playsinline muted hidden></video>
+            <p id="sinRedEstado" class="tenue"></p>
+            <p><button id="sinRedOtro" class="suave">Otro QR</button> <button id="sinRedVolver" class="suave">Volver</button></p>
         </div>
         <p><button id="entrarBtn" class="suave" hidden>Entrar con la wallet de este navegador</button></p>
         <p class="tenue">También desde ChatWallet: tocá el logo → «Panel de uso». La app firma y abre esta página ya adentro.</p>
@@ -761,6 +774,101 @@ $('cwBtn').onclick = async () => {
         cwEnCurso = false; $('cwBtn').hidden = false; $('cwPaso').hidden = true;
     }
 };
+// Sin red (CW Ingreso §11, cw-connect/INGRESO.md): QR CWI1|sitio|desafío → ChatWallet, aunque esté en
+// Modo frío, firma y muestra CWI1F|cuenta|firma → la cámara de esta compu lo lee (BarcodeDetector:
+// Chrome en Mac, Android y ChromeOS). La firma está atada al desafío y al sitio: no sirve dos veces.
+// rechazada: la última firma que el servidor no aceptó. La cámara la sigue viendo mientras el
+// teléfono esté delante; sin esto la reenviaría cada 200 ms y gastaría los 5 intentos del QR.
+let sinRed = { desafio: '', reloj: null, cam: null, gen: 0, rechazada: '' };
+function cerrarCamara() {
+    sinRed.gen++;
+    if (sinRed.cam) { sinRed.cam.getTracks().forEach(t => t.stop()); sinRed.cam = null; }
+    $('sinRedVideo').hidden = true;
+}
+function cerrarSinRed() {
+    cerrarCamara(); clearInterval(sinRed.reloj); sinRed.desafio = '';
+    $('sinRedPaso').hidden = true; $('sinRedBtn').hidden = false; $('cwBtn').hidden = false;
+}
+async function pedirDesafio() {
+    clearInterval(sinRed.reloj);
+    $('sinRedEstado').textContent = ''; $('sinRedVence').textContent = ''; $('sinRedQr').innerHTML = '';
+    const r = await fetch('/api/uso/ingreso/desafio', { method: 'POST' });
+    const d = await r.json().catch(() => ({}));
+    if (!r.ok || !d.qr) throw new Error(d.error || 'el panel no responde');
+    sinRed.desafio = d.desafio;
+    $('sinRedSitio').textContent = d.qr.split('|')[1];
+    const { qrSvg } = await import('/js/cw-firma.js');
+    $('sinRedQr').innerHTML = await qrSvg(d.qr);
+    $('sinRedQr').dataset.qr = d.qr;
+    const hasta = Date.now() + d.vence_en * 1000;
+    const tic = () => {
+        const s = Math.max(0, Math.round((hasta - Date.now()) / 1000));
+        $('sinRedVence').textContent = s ? `Vence en ${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}` : 'Venció: tocá «Otro QR».';
+        if (!s) { clearInterval(sinRed.reloj); sinRed.desafio = ''; $('sinRedQr').innerHTML = ''; }
+    };
+    tic(); sinRed.reloj = setInterval(tic, 1000);
+}
+async function abrirCamara(aviso) {
+    if (typeof window.BarcodeDetector === 'undefined') {
+        $('sinRedEstado').textContent = 'Este navegador no lee QR con la cámara: abrí el panel en Chrome.';
+        return;
+    }
+    try {
+        sinRed.cam = await navigator.mediaDevices.getUserMedia({ video: { width: { ideal: 1280 }, height: { ideal: 720 } }, audio: false });
+    } catch (e) {
+        $('sinRedEstado').textContent = e.name === 'NotAllowedError'
+            ? 'La cámara está bloqueada para este sitio: habilitala en el candado de la barra de direcciones.'
+            : 'No pude abrir la cámara (' + e.name + ').';
+        return;
+    }
+    const video = $('sinRedVideo');
+    video.srcObject = sinRed.cam; video.hidden = false;
+    await video.play().catch(() => {});
+    $('sinRedEstado').textContent = aviso || 'Cámara lista: acercá el QR de la firma.';
+    const detector = new window.BarcodeDetector({ formats: ['qr_code'] });
+    const gen = ++sinRed.gen;
+    while (sinRed.cam && gen === sinRed.gen) {
+        try {
+            for (const c of await detector.detect(video)) {
+                if (/^CWI1F\|/.test(c.rawValue || '') && c.rawValue !== sinRed.rechazada) { await firmaLeida(c.rawValue); return; }
+            }
+        } catch { /* cuadro ilegible */ }
+        await new Promise(r => setTimeout(r, 200));
+    }
+}
+async function firmaLeida(texto) {
+    const p = String(texto || '').trim().split('|');
+    if (p.length !== 3 || p[0] !== 'CWI1F' || !/^0x[0-9a-f]{40}$/.test(p[1]) || !/^[0-9a-f]{130}$/.test(p[2])) {
+        $('sinRedEstado').textContent = 'Ese QR no es una firma de ChatWallet.'; return;
+    }
+    if (!sinRed.desafio) { $('sinRedEstado').textContent = 'El QR venció: tocá «Otro QR» y firmá de nuevo.'; return; }
+    cerrarCamara();
+    $('sinRedEstado').textContent = 'Firma leída. Verificando…';
+    const r = await fetch('/api/uso/ingreso/entrar', { method: 'POST', headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ desafio: sinRed.desafio, cuenta: p[1], firma: '0x' + p[2] }) });
+    const d = await r.json().catch(() => ({}));
+    if (!r.ok || !d.token) {
+        sinRed.rechazada = String(texto).trim();
+        $('sinRedEstado').textContent = d.error || 'No se pudo entrar.';
+        if (d.vencido) { sinRed.desafio = ''; $('sinRedQr').innerHTML = ''; clearInterval(sinRed.reloj); $('sinRedVence').textContent = ''; }
+        else abrirCamara((d.error || 'No se pudo entrar.') + ' Mostrá otra firma.');   // la de la cuenta correcta puede venir enseguida
+        return;
+    }
+    sessionStorage.setItem(LLAVE, d.token);
+    cerrarSinRed();
+    cargar();
+}
+window.cwUsoFirmaLeida = firmaLeida;   // para las pruebas (no hay cámara en Chrome sin pantalla)
+$('sinRedBtn').onclick = async () => {
+    $('sinRedBtn').hidden = true; $('cwBtn').hidden = true; $('sinRedPaso').hidden = false; $('puertaError').textContent = '';
+    try { await pedirDesafio(); abrirCamara(); }
+    catch (e) { $('sinRedEstado').textContent = 'No se pudo: ' + (e.message || e); }
+};
+$('sinRedOtro').onclick = async () => {
+    try { await pedirDesafio(); if (!sinRed.cam) abrirCamara(); }
+    catch (e) { $('sinRedEstado').textContent = 'No se pudo: ' + (e.message || e); }
+};
+$('sinRedVolver').onclick = cerrarSinRed;
 $('recargar').onclick = cargar;
 $('salir').onclick = () => { sessionStorage.removeItem(LLAVE); puerta(); };
 
