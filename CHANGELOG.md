@@ -17,6 +17,8 @@ Las versiones anteriores a la 3.00 están en los
 
 ## Sin publicar
 
+## 3.133 — 2026-12-03
+
 - **Explorador Ğ1 con cara nueva.** Los colores de ChatWallet (violeta en oscuro, claro como la app), letra de terminal, el gato ninja arriba y un botón ☀/☾ para elegir tema claro u oscuro; se acuerda de tu elección.
 
 ## 3.132 — 2026-12-02
