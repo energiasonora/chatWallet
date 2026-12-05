@@ -17,6 +17,10 @@ Las versiones anteriores a la 3.00 están en los
 
 ## Sin publicar
 
+- **Los nombres .eth nuevos ya se reconocen.** Desde fines de octubre ENS funciona con su versión 2 y
+  los nombres registrados desde entonces daban «no existe o venció». Ahora se encuentran, y un
+  nombre vencido y vuelto a registrar lleva a su dueño actual, nunca al anterior.
+
 ## 3.134 — 2026-12-05
 
 - **Ethereum ya viene en la lista de redes**, con su USDC. Si la habías agregado a mano, no

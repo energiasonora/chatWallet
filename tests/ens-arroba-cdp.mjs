@@ -4,6 +4,10 @@
 //   · vitalik.eth y jesse.base.eth (CCIP-read) resuelven; un nombre inexistente no;
 //   · xunorus.eth VENCIÓ el 17/4/2026 y el registro todavía guarda la dirección vieja:
 //     resolveName la devuelve igual, la app NO (pagarle a eso es pagarle a un nombre libre);
+//   · ENSv2 (desde 27/10/2026, ethers ≥ 6.17): la prueba oficial ur.integration-tests.eth da
+//     0x2222…; joomle.eth (registrado en v2) resuelve a su dueño; 78487.eth (vencido en v1,
+//     con dirección vieja en el resolver) NO resuelve; y un nombre inexistente da null al
+//     instante, sin probar los otros nodos;
 //   · el reverse de vitalik vuelve verificado;
 //   · qué destino sale de cada forma de link (/@x, ?to=, ethereum:, @x, x.eth);
 //   · el link abierto en frío (?to=) llega a handleScannedAddress con la dirección resuelta,
@@ -89,6 +93,12 @@ try {
                 jesse: await r('jesse.base.eth'),
                 xunorus: await r('xunorus.eth'),
                 nada: await r('noexiste-zzq91.eth'),
+                urTest: await r('ur.integration-tests.eth'),
+                v2: await r('joomle.eth'),
+                viejo: await r('78487.eth'),
+                ethersV: ethers.version,
+                proveedorV2: typeof new ethers.JsonRpcProvider('http://127.0.0.1:1', 1, { staticNetwork: true })._requestRate !== 'undefined',
+                msNada: await (async () => { cwEnsCache.clear(); const t = performance.now(); await r('noexiste-otra-zzq92.eth'); return Math.round(performance.now() - t); })(),
                 basura: await r('<b>.eth'),
                 reverse: await cwNombreEnsDe('${VITALIK}'),
                 reverseNada: await cwNombreEnsDe('0x2222222222222222222222222222222222222222'),
@@ -100,6 +110,11 @@ try {
             'Vitalik.ETH → su dirección, con el nombre normalizado', JSON.stringify(res.vitalik));
         ok(res.jesse?.address === JESSE, 'jesse.base.eth (CCIP-read hacia Base) resuelve', JSON.stringify(res.jesse));
         ok(res.xunorus === null, 'xunorus.eth vencido NO resuelve (aunque el registro guarde la dirección vieja)', JSON.stringify(res.xunorus));
+        ok(res.proveedorV2, 'los proveedores de la página son de ethers ≥ 6.17 (ENSv2)', JSON.stringify(res.ethersV));
+        ok(res.urTest?.address === '0x2222222222222222222222222222222222222222', 'ur.integration-tests.eth → 0x2222… (usa el Universal Resolver de ENSv2)', JSON.stringify(res.urTest));
+        ok(res.v2?.address === '0x6F63D6Bc239030951F694a6Da78b2d4D54e6FE97', 'joomle.eth, registrado en ENSv2, resuelve a su dueño', JSON.stringify(res.v2));
+        ok(res.viejo === null, '78487.eth vencido en v1 NO da la dirección vieja', JSON.stringify(res.viejo));
+        ok(res.msNada < 4000, 'un nombre inexistente responde rápido (no reintenta en otros nodos)', res.msNada + ' ms');
         ok(res.nada === null && res.basura === null, 'inexistente y basura → null, sin tirar', JSON.stringify([res.nada, res.basura]));
         ok(res.reverse === 'vitalik.eth', 'reverse de vitalik verificado', JSON.stringify(res.reverse));
         ok(res.reverseNada === null, 'una dirección sin nombre → null', JSON.stringify(res.reverseNada));

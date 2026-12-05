@@ -20403,10 +20403,14 @@
             // Se resuelven SIEMPRE contra Ethereum mainnet, sea cual sea la red elegida: ahí vive
             // el registro de ENS. Los .base.eth y demás subnombres fuera de L1 funcionan igual
             // porque ethers sigue el CCIP-read (EIP-3668) del resolver.
+            // ENSv2 (activo desde el 27/10/2026): la resolución pasa por el Universal Resolver,
+            // que recorre los registros nuevos y, para los nombres no migrados, los de v1. Hace
+            // falta ethers ≥ 6.17.0: con 6.16 un nombre registrado en v2 daba null y uno vencido
+            // en v1 y vuelto a registrar en v2 devolvía la dirección del dueño VIEJO (medido
+            // 5/12/2026 con joomle.eth, nvdia.eth y 78487.eth).
             // Sólo `.eth`: ENS también acepta dominios DNS (alguien.com), pero en un campo de
             // "destinatario" eso se confunde con una web y no lo pidió nadie.
             const CW_ENS_RPCS = ['https://ethereum-rpc.publicnode.com', 'https://eth.llamarpc.com', 'https://cloudflare-eth.com'];
-            const CW_ENS_REGISTRAR = '0x57f1887a8BF19b14fC0dF6Fd9B2acc9Af147eA85';   // BaseRegistrar de .eth
             const cwEnsCache = new Map();   // nombre|dir → { v, t }
             const CW_ENS_TTL = 10 * 60 * 1000;
             let cwEnsProviders = null;
@@ -20425,28 +20429,30 @@
                 throw ultimo;
             }
 
+            // Que el Universal Resolver REVIERTA es su forma de decir «no hay nombre»: no existe,
+            // venció (también un padre vencido apaga a sus subnombres) o no tiene resolver. Eso es
+            // una respuesta, no una falla de red: no se reintenta en otro nodo.
+            function cwEnsSinNombre(e) {
+                return e?.code === 'CALL_EXCEPTION' || /execution reverted/i.test(e?.shortMessage || e?.message || '');
+            }
+
             // → { address, name } o null si el nombre no existe, no apunta a nada o VENCIÓ.
-            // Lo del vencimiento no es un detalle: cuando un .eth vence, el registro conserva
-            // el resolver viejo y resolveName sigue devolviendo la dirección del dueño anterior
-            // (medido con xunorus.eth, vencido el 17/4/2026). Pagarle a eso es pagarle a un
-            // nombre que cualquiera puede registrar mañana.
+            // Lo del vencimiento no es un detalle: un .eth vencido conserva el resolver viejo y,
+            // leído a mano, sigue dando la dirección del dueño anterior (xunorus.eth, vencido el
+            // 17/4/2026). Pagarle a eso es pagarle a un nombre que cualquiera puede registrar.
+            // Hasta la 3.134 la app lo frenaba mirando nameExpires del BaseRegistrar de v1; con
+            // ENSv2 eso rechazaba los nombres nuevos (no existen en v1) y el chequeo lo hace ahora
+            // el Universal Resolver, que revierte ante un nombre vencido.
             async function cwResolverEns(nombre) {
                 let name;
                 try { name = ethers.ensNormalize(String(nombre).trim()); } catch { return null; }
                 if (!cwEsNombreEns(name)) return null;
                 const hit = cwEnsCache.get(name);
                 if (hit && Date.now() - hit.t < CW_ENS_TTL) return hit.v;
-                const partes = name.split('.');
                 const v = await cwEnsLlamar(async p => {
-                    // El vencimiento se mira sobre el .eth de segundo nivel (dueño de todo lo de abajo).
-                    // Los .base.eth no dependen de eso: base.eth no vence y el resto vive en Base.
-                    const segundo = partes.slice(-2).join('.');
-                    if (segundo !== 'base.eth') {
-                        const reg = new ethers.Contract(CW_ENS_REGISTRAR, ['function nameExpires(uint256) view returns (uint256)'], p);
-                        const vence = Number(await reg.nameExpires(BigInt(ethers.id(partes[partes.length - 2]))));
-                        if (vence * 1000 < Date.now()) return null;
-                    }
-                    const address = await p.resolveName(name);
+                    let address;
+                    try { address = await p.resolveName(name); }
+                    catch (e) { if (cwEnsSinNombre(e)) return null; throw e; }
                     return address ? { address: ethers.getAddress(address), name } : null;
                 });
                 cwEnsCache.set(name, { v, t: Date.now() });
@@ -20464,7 +20470,7 @@
                 if (hit && Date.now() - hit.t < CW_ENS_TTL) return hit.v;
                 let v = null;
                 try {
-                    const name = await cwEnsLlamar(p => p.lookupAddress(address));
+                    const name = await cwEnsLlamar(p => p.lookupAddress(address).catch(e => { if (cwEnsSinNombre(e)) return null; throw e; }));
                     // Y que no esté vencido: el reverse record sobrevive al nombre.
                     if (name) {
                         const r = await cwResolverEns(name);
