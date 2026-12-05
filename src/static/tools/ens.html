@@ -1,0 +1,707 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Nombre .eth · registrar un nombre ENS con ChatWallet</title>
+<script src="tema.js"></script>
+<link rel="stylesheet" href="tema.css">
+<!-- ethers ≥ 6.17: la primera versión que resuelve por el Universal Resolver de ENSv2 -->
+<script src="https://cdn.jsdelivr.net/npm/ethers@6.17.0/dist/ethers.umd.min.js" integrity="sha384-lApM4ELRuFNT7NgNqnXB2zFWgSDdhVvmnOHov2DPJz/2zuNpZImXBeklFr18ilvi" crossorigin="anonymous"></script>
+<style>
+  :root{
+    --bg:#FAFAF7; --panel:#FFFFFF; --ink:#1A1B22; --muted:#6B6E7B;
+    --line:#E4E2DA; --accent:#4338CA;
+    --ok:#15803D; --bad:#DC2626; --warn:#B45309;
+    --mono:ui-monospace,'SF Mono','Cascadia Mono',Menlo,Consolas,monospace;
+  }
+  *{box-sizing:border-box; margin:0}
+  body{background:var(--bg); color:var(--ink); font:16px/1.55 system-ui,-apple-system,'Segoe UI',Roboto,sans-serif; padding:2rem 1rem 5rem}
+  .wrap{max-width:760px; margin:0 auto}
+  header{margin-bottom:2rem; position:relative}
+  .back{font:600 .78rem/1 var(--mono); color:var(--muted); text-decoration:none; display:inline-block; margin-bottom:1rem}
+  .back:hover{color:var(--ink)}
+  h1{font-size:1.7rem; letter-spacing:-.02em; line-height:1.2; padding-right:9rem}
+  header p{color:var(--muted); margin-top:.5rem; max-width:62ch}
+  .langs{position:absolute; top:0; right:0; display:flex; gap:.3rem}
+  .langs button{font:600 .72rem/1 var(--mono); padding:.45rem .6rem; border-radius:6px; border:1px solid var(--line); background:var(--panel); color:var(--muted); cursor:pointer}
+  .langs button.active{border-color:var(--ink); background:var(--ink); color:var(--onink)}
+  .step{background:var(--panel); border:1px solid var(--line); border-radius:10px; padding:1.4rem 1.5rem; margin-bottom:1.4rem}
+  .step h2{font-size:1.05rem; margin-bottom:.25rem}
+  .step .why{color:var(--muted); font-size:.88rem; margin-bottom:1rem; max-width:66ch}
+  .tag{display:inline-block; font:600 .7rem/1 var(--mono); color:var(--accent); border:1px solid var(--accent); border-radius:99px; padding:.3rem .6rem; margin-bottom:.7rem; letter-spacing:.06em}
+  label.l{display:block; font-size:.8rem; font-weight:600; color:var(--muted); margin:.8rem 0 .3rem}
+  input[type=text], select{width:100%; font:.95rem/1.5 var(--mono); padding:.6rem .7rem; border:1px solid var(--line); border-radius:7px; background:var(--field); color:var(--ink)}
+  input:focus, select:focus{outline:2px solid var(--accent); outline-offset:1px}
+  .nombre{display:grid; grid-template-columns:1fr auto 7.5rem; gap:.5rem; align-items:center}
+  .nombre .sufijo{font:600 .95rem var(--mono); color:var(--muted)}
+  @media (max-width:560px){ h1{padding-right:0; margin-top:2.6rem} .nombre{grid-template-columns:1fr auto} .nombre select{grid-column:1 / -1} }
+  button.b, a.b{font-family:inherit; font-weight:600; font-size:.85rem; line-height:1; padding:.65rem 1.1rem; border-radius:7px; border:1px solid var(--ink); background:var(--ink); color:var(--onink); cursor:pointer; text-decoration:none; display:inline-block}
+  button.b.secondary, a.b.secondary{background:transparent; color:var(--ink)}
+  button.b:hover{opacity:.85}
+  button.b:disabled{opacity:.4; cursor:not-allowed}
+  button:focus-visible{outline:2px solid var(--accent); outline-offset:2px}
+  .row{display:flex; gap:.6rem; flex-wrap:wrap; margin-top:.9rem; align-items:center}
+  .field{margin-top:.8rem}
+  .field .k{font:600 .72rem/1 var(--mono); color:var(--muted); letter-spacing:.05em}
+  .field .val{font:.85rem/1.6 var(--mono); word-break:break-all; margin-top:.25rem; background:var(--field); border:1px solid var(--line); border-radius:7px; padding:.55rem .7rem}
+  .val.empty{color:var(--muted); font-style:italic}
+  .box{margin-top:1rem; padding:.7rem .9rem; border-radius:7px; font-size:.88rem; display:none}
+  .box.show{display:block}
+  .box.ok{background:var(--okbg); border:1px solid var(--ok); color:var(--ok); font-weight:600}
+  .box.bad{background:var(--badbg); border:1px solid var(--bad); color:var(--bad); font-weight:600}
+  .box.warn{background:var(--warnbg); border:1px solid var(--warn); color:var(--warnink)}
+  .box.info{background:var(--infobg); border:1px solid var(--infoline); color:var(--ink)}
+  .note{font-size:.8rem; color:var(--muted); margin-top:.8rem; max-width:68ch}
+  .status{font:.8rem/1.5 var(--mono); color:var(--muted); margin-top:.6rem; min-height:1.2em}
+  .qr{max-width:260px; margin-top:.9rem; background:#fff; border:1px solid var(--line); border-radius:8px; overflow:hidden}
+  .qr svg{display:block; width:100%; height:auto}
+  .modes{display:flex; gap:1.2rem; margin-top:.4rem; font-size:.88rem; flex-wrap:wrap}
+  .modes label{display:flex; align-items:center; gap:.4rem; cursor:pointer}
+  .check{display:flex; gap:.5rem; align-items:flex-start; margin-top:.9rem; font-size:.88rem; cursor:pointer}
+  ol.pasos{list-style:none; padding:0; margin-top:1rem}
+  ol.pasos li{display:grid; grid-template-columns:1.6rem 1fr; gap:.1rem .6rem; padding:.45rem 0; border-top:1px solid var(--line)}
+  ol.pasos li:first-child{border-top:0}
+  ol.pasos .m{width:1.6rem; height:1.6rem; border-radius:50%; border:1px solid var(--line); display:grid; place-items:center; font:600 .72rem/1 var(--mono); color:var(--muted)}
+  ol.pasos .n{font-weight:600; color:var(--muted); line-height:1.6rem}
+  ol.pasos .d{grid-column:2; font:.76rem/1.4 var(--mono); color:var(--muted); overflow-wrap:anywhere}
+  ol.pasos .d a{color:var(--accent)}
+  ol.pasos li.hecho .m{border-color:var(--ok); color:var(--ok)}
+  ol.pasos li.ahora .m{border-color:var(--accent); background:var(--accent); color:var(--panel)}
+  ol.pasos li.hecho .n, ol.pasos li.ahora .n{color:var(--ink)}
+  ol.pasos li.salta{opacity:.5}
+  .precio{font:600 1.5rem/1.2 var(--mono); margin-top:.4rem}
+  footer{margin-top:2rem; font-size:.8rem; color:var(--muted)}
+  [hidden]{display:none !important}
+</style>
+</head>
+<body>
+<div class="wrap">
+
+<header>
+  <a class="back" href="./" data-i18n="back"></a>
+  <div class="langs" role="group" aria-label="Language">
+    <button data-lang="es" class="active">ES</button>
+    <button data-lang="en">EN</button>
+    <button data-lang="fr">FR</button>
+  </div>
+  <h1 data-i18n="h1"></h1>
+  <p data-i18n-html="intro"></p>
+</header>
+
+<!-- 1 · BUSCAR -->
+<section class="step" id="paso1">
+  <span class="tag" data-i18n="tag1"></span>
+  <h2 data-i18n="h2_1"></h2>
+  <p class="why" data-i18n-html="why1"></p>
+  <label class="l" for="inNombre" data-i18n="lblNombre"></label>
+  <div class="nombre">
+    <input type="text" id="inNombre" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="minombre">
+    <span class="sufijo">.eth</span>
+    <select id="selAnios" aria-label="años"></select>
+  </div>
+  <div class="row"><button class="b" id="btnBuscar" data-i18n="btnBuscar"></button></div>
+  <p class="status" id="st1"></p>
+  <div class="box" id="boxBuscar"></div>
+  <div id="precioRow" hidden>
+    <div class="field"><div class="k" data-i18n="kPrecio"></div><div class="precio" id="outPrecio">—</div></div>
+    <div class="field"><div class="k" data-i18n="kGas"></div><div class="val empty" id="outGas">—</div></div>
+  </div>
+</section>
+
+<!-- 2 · CONECTAR -->
+<section class="step" id="paso2">
+  <span class="tag" data-i18n="tag2"></span>
+  <h2 data-i18n="h2_2"></h2>
+  <p class="why" data-i18n-html="why2"></p>
+  <div class="modes">
+    <label><input type="radio" name="firmante" value="cw" checked> <span data-i18n="modoCw"></span></label>
+    <label><input type="radio" name="firmante" value="wallet"> <span data-i18n="modoWallet"></span></label>
+  </div>
+  <div class="row"><button class="b" id="btnConectar" data-i18n="btnCw"></button></div>
+  <div id="cwPair" hidden>
+    <div class="qr" id="cwQr"></div>
+    <div class="row">
+      <a class="b" id="cwLink" target="_blank" rel="noopener" data-i18n="cwOpen"></a>
+      <button class="b secondary" id="btnCwCopy" data-i18n="cwCopy"></button>
+    </div>
+  </div>
+  <p class="status" id="st2"></p>
+  <div class="box" id="boxRed"></div>
+  <div class="field"><div class="k" data-i18n="kDesde"></div><div class="val empty" id="outDesde">—</div></div>
+  <div class="field"><div class="k" data-i18n="kSaldos"></div><div class="val empty" id="outSaldos">—</div></div>
+  <div class="box" id="boxUsdc"></div>
+</section>
+
+<!-- 3 · REGISTRAR -->
+<section class="step" id="paso3">
+  <span class="tag" data-i18n="tag3"></span>
+  <h2 data-i18n="h2_3"></h2>
+  <p class="why" data-i18n-html="why3"></p>
+  <label class="check"><input type="checkbox" id="chkPrincipal" checked> <span data-i18n-html="lblPrincipal"></span></label>
+  <ol class="pasos" id="listaPasos"></ol>
+  <div class="row">
+    <button class="b" id="btnRegistrar" data-i18n="btnRegistrar" disabled></button>
+    <button class="b secondary" id="btnOlvidar" data-i18n="btnOlvidar" hidden></button>
+  </div>
+  <p class="status" id="st3"></p>
+  <div class="box" id="boxFin"></div>
+</section>
+
+<footer data-i18n-html="pie"></footer>
+</div>
+
+<script>
+'use strict';
+const E = window.ethers;
+const $ = id => document.getElementById(id);
+
+/* ---------------- ENSv2 en Ethereum mainnet ----------------
+   Direcciones de docs.ens.domains/learn/deployments#mainnet-ensv2 (verificadas el 5/12/2026).
+   La receta es la misma que usa la app oficial de ENS en una sola operación; desde una cuenta
+   común son transacciones separadas:
+     commit → (resolver propio → dirección en el resolver → permiso exacto de USDC) → esperar
+     60 s → register → nombre principal (opcional).
+   El registro se paga en USDC (el contrato no acepta ETH). */
+const ENS = {
+  registrar: '0xd6d8369e55c94ae8afa714e6cf7ab5be54d5cc81',
+  fabrica:   '0x77510ba162dfea3d8989e3f0928a691b345730d2',   // VerifiableFactory
+  resolverImpl: '0x565b0f456a04ac9b48758190e90030623cff57c5', // PermissionedResolverImpl
+  reversoDef: '0x283F227c4Bd38ecE252C4Ae7ECE650B0e913f1f9',   // DefaultReverseRegistrar
+  usdc:      '0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB48',
+};
+const ANIO = 31557600n;                                  // 365,25 días, como la app de ENS
+const REFERIDO = E.encodeBytes32String('ChatWallet');     // atribución on-chain del registro
+const ROLES_DUENO = BigInt('0x' + '1'.repeat(64));         // todos los roles del resolver, como la app de ENS
+const GAS = { commit: 50000n, resolver: 200000n, direccion: 110000n, aprobar: 60000n, registro: 320000n, principal: 60000n };
+const ABI = {
+  registrar: ['function isAvailable(string) view returns (bool)',
+    'function getRegisterPrice(string,uint64,address) view returns (uint256 base, uint256 premium)',
+    'function makeCommitment(string,address,bytes32,address,address,uint64,bytes32) pure returns (bytes32)',
+    'function commitmentAt(bytes32) view returns (uint64)',
+    'function MIN_COMMITMENT_AGE() view returns (uint64)',
+    'function MAX_COMMITMENT_AGE() view returns (uint64)',
+    'function commit(bytes32)',
+    'function register(string,address,bytes32,address,address,uint64,address,bytes32) returns (uint256)'],
+  fabrica: ['function predictProxyAddress(address,uint256) view returns (address)',
+    'function deployProxy(address,uint256,bytes) returns (address)'],
+  resolver: ['function initialize((address,uint256)[] grants, bytes[] calls)',
+    'function setAddress(bytes name, uint256 coinType, bytes addressBytes)'],
+  usdc: ['function balanceOf(address) view returns (uint256)', 'function allowance(address,address) view returns (uint256)',
+    'function approve(address,uint256) returns (bool)'],
+  reverso: ['function setName(string)'],
+};
+const IF = Object.fromEntries(Object.entries(ABI).map(([k, v]) => [k, new E.Interface(v)]));
+
+// Nodos de lectura. ?rpc= cambia el nodo (pruebas contra un fork).
+const PARAMS = new URLSearchParams(location.search);
+const RPCS = PARAMS.get('rpc') ? [PARAMS.get('rpc')] : ['https://ethereum-rpc.publicnode.com', 'https://1rpc.io/eth', 'https://eth.drpc.org'];
+let proveedores = null;
+async function leer(fn) {
+  if (!proveedores) proveedores = RPCS.map(u => new E.JsonRpcProvider(u, 1, { staticNetwork: true }));
+  let ultimo;
+  for (const p of proveedores) { try { return await fn(p); } catch (e) { ultimo = e; if (e?.code === 'CALL_EXCEPTION') throw e; } }
+  throw ultimo;
+}
+const contrato = (k, dir, p) => new E.Contract(dir || ENS[k], ABI[k], p);
+
+/* ---------------- textos ---------------- */
+const T = {
+  es: {
+    back: '← herramientas',
+    h1: 'Tu nombre .eth',
+    intro: 'Registrá un nombre de <b>ENS</b> (como <code>minombre.eth</code>) que apunte a tu dirección, firmando con ChatWallet. La página habla directo con los contratos de ENS en Ethereum: sin servidores en el medio y sin comisión nuestra.',
+    tag1: 'PASO 1 · BUSCAR', h2_1: '¿Está libre?',
+    why1: 'Un nombre de 5 letras o más cuesta <b>8 USD por año</b> (4 letras, 160; 3 letras, 640). Pagar varios años juntos tiene descuento. Se paga en <b>USDC en Ethereum</b>: el contrato de ENS no acepta ETH.',
+    lblNombre: 'Nombre', btnBuscar: 'Buscar',
+    anio: n => n === 1 ? '1 año' : n + ' años',
+    buscando: 'Consultando a ENS…',
+    libre: n => `✓ ${n} está libre.`,
+    ocupado: n => `${n} ya tiene dueño (o está en el período de gracia de su dueño anterior).`,
+    invalido: 'Ese nombre no es válido: usá letras, números o guiones, al menos 3 caracteres.',
+    premium: p => `Venció hace poco y todavía tiene un recargo temporal de ${p} USDC, que baja a la mitad cada día. Si esperás unos días, cuesta lo normal.`,
+    kPrecio: 'PRECIO (USDC)', kGas: 'GAS ESTIMADO (ETH, EN TOTAL)',
+    gasTxt: (eth, usd) => `≈ ${eth} ETH${usd ? ' (≈ ' + usd + ' USD)' : ''} por las ${'{n}'} firmas, con el gas de ahora`,
+    tag2: 'PASO 2 · CONECTAR', h2_2: 'Firmá con ChatWallet',
+    why2: 'Escaneás el QR con ChatWallet (o tocás el enlace en el mismo teléfono). Cada transacción te la muestra ChatWallet antes de firmar. <b>En ChatWallet elegí la red Ethereum</b>: si está en otra, rechaza el pedido.',
+    modoCw: 'ChatWallet', modoWallet: 'Billetera del navegador',
+    btnCw: 'Conectar ChatWallet', btnWallet: 'Conectar billetera', cwAgain: 'Conectar otra vez',
+    cwOpen: 'Abrir en ChatWallet', cwCopy: 'Copiar enlace', cwCopiado: 'Copiado',
+    cwLoading: 'Cargando el puente (una sola vez, unos segundos)…', cwOpening: 'Armando el código…',
+    cwScan: 'Escaneá el código con ChatWallet. Esperando…', cwClosed: 'ChatWallet cerró la sesión.',
+    cwNoBridge: 'No cargó el puente con ChatWallet. Recargá la página.',
+    noWallet: 'No hay billetera en este navegador.',
+    kDesde: 'TU DIRECCIÓN (DUEÑA DEL NOMBRE)', kSaldos: 'SALDOS EN ETHEREUM',
+    redMal: id => `ChatWallet está en la red ${id}. Para firmar, en ChatWallet elegí <b>Ethereum</b> (o «USDC on Ethereum") y volvé a tocar el botón.`,
+    faltaUsdc: (tiene, falta) => `Te faltan <b>${falta} USDC</b> en Ethereum (tenés ${tiene}). En ChatWallet: <b>Pasar a otra red</b> → arriba Ethereum · ETH → abajo Ethereum · USDC (cambio por Uniswap). O traelos de Base: Base · USDC → Ethereum · USDC (Circle, sin comisión).`,
+    faltaEth: 'Te falta ETH en Ethereum para el gas.',
+    tag3: 'PASO 3 · REGISTRAR', h2_3: 'Registrar',
+    why3: 'Son varias firmas cortas. Entre la primera y la del registro hay que esperar <b>un minuto</b>: es la protección de ENS para que nadie vea tu nombre y te lo gane. Si cerrás la página a mitad de camino, al volver sigue desde donde quedó.',
+    lblPrincipal: 'Usarlo también como <b>nombre principal</b> de mi dirección (lo que muestran las apps en vez de 0x…).',
+    btnRegistrar: 'Registrar', btnSeguir: 'Seguir', btnOlvidar: 'Empezar de nuevo',
+    p_commit: 'Reservar el nombre en secreto', p_resolver: 'Crear tu resolver (guarda a dónde apunta el nombre)',
+    p_direccion: 'Apuntar el nombre a tu dirección', p_aprobar: 'Permitir el cobro exacto en USDC',
+    p_espera: 'Esperar un minuto', p_registro: 'Registrar y pagar', p_principal: 'Nombre principal',
+    reusa: 'ya lo tenés', faltan: s => `faltan ${s} s`, firmá: 'firmá en ChatWallet…', confirmando: 'confirmando…',
+    necesitaBuscar: 'Primero buscá un nombre libre.', necesitaConectar: 'Primero conectá ChatWallet.',
+    rechazado: 'Rechazaste la firma. Cuando quieras, tocá «Seguir».',
+    fallo: m => 'Falló: ' + m + '. Tocá «Seguir» para reintentar ese paso.',
+    venciReserva: 'La reserva pasó más de 24 horas y venció: hay que empezar de nuevo.',
+    ganado: 'Alguien registró el nombre antes. No se cobró nada del registro.',
+    listo: (n, d) => `✓ ${n} es tuyo y apunta a ${d}.`,
+    listoNo: n => `${n} quedó registrado, pero todavía no resuelve a tu dirección. Esperá un bloque y recargá.`,
+    pie: 'Código abierto, parte de <a href="https://chatwallet.org">ChatWallet</a>. Contratos de ENSv2 según <a href="https://docs.ens.domains/learn/deployments">docs.ens.domains</a>. Los registros llevan «ChatWallet» como referido.',
+  },
+  en: {
+    back: '← tools',
+    h1: 'Your .eth name',
+    intro: 'Register an <b>ENS</b> name (like <code>myname.eth</code>) that points to your address, signing with ChatWallet. This page talks straight to the ENS contracts on Ethereum: no servers in between and no fee of ours.',
+    tag1: 'STEP 1 · SEARCH', h2_1: 'Is it free?',
+    why1: 'A name with 5+ characters costs <b>8 USD a year</b> (4 characters, 160; 3, 640). Several years at once get a discount. Payment is in <b>USDC on Ethereum</b>: the ENS contract does not take ETH.',
+    lblNombre: 'Name', btnBuscar: 'Search',
+    anio: n => n === 1 ? '1 year' : n + ' years',
+    buscando: 'Asking ENS…',
+    libre: n => `✓ ${n} is available.`,
+    ocupado: n => `${n} already has an owner (or is in its previous owner's grace period).`,
+    invalido: 'That name is not valid: use letters, digits or hyphens, at least 3 characters.',
+    premium: p => `It expired recently and still carries a temporary premium of ${p} USDC, halving every day. Wait a few days and it costs the normal price.`,
+    kPrecio: 'PRICE (USDC)', kGas: 'ESTIMATED GAS (ETH, TOTAL)',
+    gasTxt: (eth, usd) => `≈ ${eth} ETH${usd ? ' (≈ ' + usd + ' USD)' : ''} for the ${'{n}'} signatures, at current gas`,
+    tag2: 'STEP 2 · CONNECT', h2_2: 'Sign with ChatWallet',
+    why2: 'Scan the QR with ChatWallet (or tap the link on the same phone). ChatWallet shows you every transaction before you sign. <b>In ChatWallet pick the Ethereum network</b>: on any other it refuses the request.',
+    modoCw: 'ChatWallet', modoWallet: 'Browser wallet',
+    btnCw: 'Connect ChatWallet', btnWallet: 'Connect wallet', cwAgain: 'Connect again',
+    cwOpen: 'Open in ChatWallet', cwCopy: 'Copy link', cwCopiado: 'Copied',
+    cwLoading: 'Loading the bridge (only once, a few seconds)…', cwOpening: 'Preparing the code…',
+    cwScan: 'Scan the code with ChatWallet. Waiting…', cwClosed: 'ChatWallet closed the session.',
+    cwNoBridge: 'The ChatWallet bridge did not load. Reload the page.',
+    noWallet: 'There is no wallet in this browser.',
+    kDesde: 'YOUR ADDRESS (OWNS THE NAME)', kSaldos: 'BALANCES ON ETHEREUM',
+    redMal: id => `ChatWallet is on network ${id}. To sign, pick <b>Ethereum</b> (or "USDC on Ethereum") in ChatWallet and tap the button again.`,
+    faltaUsdc: (tiene, falta) => `You are <b>${falta} USDC</b> short on Ethereum (you have ${tiene}). In ChatWallet: <b>Move to another network</b> → top Ethereum · ETH → bottom Ethereum · USDC (Uniswap swap). Or bring it from Base: Base · USDC → Ethereum · USDC (Circle, no fee).`,
+    faltaEth: 'You need ETH on Ethereum for gas.',
+    tag3: 'STEP 3 · REGISTER', h2_3: 'Register',
+    why3: 'A few short signatures. Between the first one and the registration you must wait <b>one minute</b>: that is ENS\'s protection so nobody sees your name and takes it first. If you close the page halfway, it picks up where it left off.',
+    lblPrincipal: 'Also use it as my address\'s <b>primary name</b> (what apps show instead of 0x…).',
+    btnRegistrar: 'Register', btnSeguir: 'Continue', btnOlvidar: 'Start over',
+    p_commit: 'Reserve the name secretly', p_resolver: 'Create your resolver (stores where the name points)',
+    p_direccion: 'Point the name to your address', p_aprobar: 'Allow the exact USDC charge',
+    p_espera: 'Wait one minute', p_registro: 'Register and pay', p_principal: 'Primary name',
+    reusa: 'you already have it', faltan: s => `${s} s left`, firmá: 'sign in ChatWallet…', confirmando: 'confirming…',
+    necesitaBuscar: 'First search for an available name.', necesitaConectar: 'First connect ChatWallet.',
+    rechazado: 'You rejected the signature. Tap "Continue" whenever you like.',
+    fallo: m => 'Failed: ' + m + '. Tap "Continue" to retry that step.',
+    venciReserva: 'The reservation is older than 24 hours and expired: start over.',
+    ganado: 'Someone registered the name first. Nothing was charged for the registration.',
+    listo: (n, d) => `✓ ${n} is yours and points to ${d}.`,
+    listoNo: n => `${n} is registered but does not resolve to your address yet. Wait a block and reload.`,
+    pie: 'Open source, part of <a href="https://chatwallet.org">ChatWallet</a>. ENSv2 contracts as listed on <a href="https://docs.ens.domains/learn/deployments">docs.ens.domains</a>. Registrations carry "ChatWallet" as referrer.',
+  },
+  fr: {
+    back: '← outils',
+    h1: 'Votre nom .eth',
+    intro: 'Enregistrez un nom <b>ENS</b> (comme <code>monnom.eth</code>) qui pointe vers votre adresse, en signant avec ChatWallet. La page parle directement aux contrats ENS sur Ethereum : aucun serveur au milieu et aucune commission de notre part.',
+    tag1: 'ÉTAPE 1 · CHERCHER', h2_1: 'Est-il libre ?',
+    why1: 'Un nom de 5 caractères ou plus coûte <b>8 USD par an</b> (4 caractères, 160 ; 3, 640). Plusieurs années d\'un coup sont remisées. Le paiement se fait en <b>USDC sur Ethereum</b> : le contrat ENS n\'accepte pas l\'ETH.',
+    lblNombre: 'Nom', btnBuscar: 'Chercher',
+    anio: n => n === 1 ? '1 an' : n + ' ans',
+    buscando: 'Interrogation d\'ENS…',
+    libre: n => `✓ ${n} est libre.`,
+    ocupado: n => `${n} a déjà un propriétaire (ou est dans la période de grâce de l'ancien).`,
+    invalido: 'Ce nom n\'est pas valide : lettres, chiffres ou tirets, au moins 3 caractères.',
+    premium: p => `Il a expiré récemment et porte encore une surcharge temporaire de ${p} USDC, divisée par deux chaque jour. Attendez quelques jours pour le prix normal.`,
+    kPrecio: 'PRIX (USDC)', kGas: 'GAZ ESTIMÉ (ETH, AU TOTAL)',
+    gasTxt: (eth, usd) => `≈ ${eth} ETH${usd ? ' (≈ ' + usd + ' USD)' : ''} pour les ${'{n}'} signatures, au gaz actuel`,
+    tag2: 'ÉTAPE 2 · CONNECTER', h2_2: 'Signer avec ChatWallet',
+    why2: 'Scannez le QR avec ChatWallet (ou touchez le lien sur le même téléphone). ChatWallet vous montre chaque transaction avant de signer. <b>Dans ChatWallet, choisissez le réseau Ethereum</b> : sur un autre, il refuse la demande.',
+    modoCw: 'ChatWallet', modoWallet: 'Portefeuille du navigateur',
+    btnCw: 'Connecter ChatWallet', btnWallet: 'Connecter le portefeuille', cwAgain: 'Reconnecter',
+    cwOpen: 'Ouvrir dans ChatWallet', cwCopy: 'Copier le lien', cwCopiado: 'Copié',
+    cwLoading: 'Chargement du pont (une seule fois, quelques secondes)…', cwOpening: 'Préparation du code…',
+    cwScan: 'Scannez le code avec ChatWallet. En attente…', cwClosed: 'ChatWallet a fermé la session.',
+    cwNoBridge: 'Le pont ChatWallet ne s\'est pas chargé. Rechargez la page.',
+    noWallet: 'Pas de portefeuille dans ce navigateur.',
+    kDesde: 'VOTRE ADRESSE (PROPRIÉTAIRE DU NOM)', kSaldos: 'SOLDES SUR ETHEREUM',
+    redMal: id => `ChatWallet est sur le réseau ${id}. Pour signer, choisissez <b>Ethereum</b> (ou « USDC on Ethereum ») dans ChatWallet et touchez à nouveau le bouton.`,
+    faltaUsdc: (tiene, falta) => `Il vous manque <b>${falta} USDC</b> sur Ethereum (vous avez ${tiene}). Dans ChatWallet : <b>Passer sur un autre réseau</b> → en haut Ethereum · ETH → en bas Ethereum · USDC (échange Uniswap). Ou depuis Base : Base · USDC → Ethereum · USDC (Circle, sans commission).`,
+    faltaEth: 'Il vous faut de l\'ETH sur Ethereum pour le gaz.',
+    tag3: 'ÉTAPE 3 · ENREGISTRER', h2_3: 'Enregistrer',
+    why3: 'Quelques signatures courtes. Entre la première et l\'enregistrement, il faut attendre <b>une minute</b> : c\'est la protection d\'ENS pour que personne ne voie votre nom et ne le prenne avant. Si vous fermez la page en cours, elle reprend où elle en était.',
+    lblPrincipal: 'L\'utiliser aussi comme <b>nom principal</b> de mon adresse (ce que les apps affichent au lieu de 0x…).',
+    btnRegistrar: 'Enregistrer', btnSeguir: 'Continuer', btnOlvidar: 'Recommencer',
+    p_commit: 'Réserver le nom en secret', p_resolver: 'Créer votre résolveur (garde où pointe le nom)',
+    p_direccion: 'Pointer le nom vers votre adresse', p_aprobar: 'Autoriser le débit exact en USDC',
+    p_espera: 'Attendre une minute', p_registro: 'Enregistrer et payer', p_principal: 'Nom principal',
+    reusa: 'vous l\'avez déjà', faltan: s => `encore ${s} s`, firmá: 'signez dans ChatWallet…', confirmando: 'confirmation…',
+    necesitaBuscar: 'Cherchez d\'abord un nom libre.', necesitaConectar: 'Connectez d\'abord ChatWallet.',
+    rechazado: 'Vous avez refusé la signature. Touchez « Continuer » quand vous voulez.',
+    fallo: m => 'Échec : ' + m + '. Touchez « Continuer » pour réessayer cette étape.',
+    venciReserva: 'La réservation a plus de 24 heures et a expiré : recommencez.',
+    ganado: 'Quelqu\'un a enregistré le nom avant. Rien n\'a été débité pour l\'enregistrement.',
+    listo: (n, d) => `✓ ${n} est à vous et pointe vers ${d}.`,
+    listoNo: n => `${n} est enregistré mais ne résout pas encore vers votre adresse. Attendez un bloc et rechargez.`,
+    pie: 'Code ouvert, partie de <a href="https://chatwallet.org">ChatWallet</a>. Contrats ENSv2 selon <a href="https://docs.ens.domains/learn/deployments">docs.ens.domains</a>. Les enregistrements portent « ChatWallet » comme référent.',
+  },
+};
+let LANG = (navigator.language || 'es').slice(0, 2);
+if (!T[LANG]) LANG = 'es';
+try { LANG = localStorage.getItem('cw-tools-lang') || LANG; } catch (_) {}
+if (!T[LANG]) LANG = 'es';
+function t(k, ...a) { const v = (T[LANG] && T[LANG][k]) ?? T.es[k]; return typeof v === 'function' ? v(...a) : v; }
+function traducir() {
+  document.documentElement.lang = LANG;
+  document.querySelectorAll('[data-i18n]').forEach(el => { el.textContent = t(el.dataset.i18n); });
+  document.querySelectorAll('[data-i18n-html]').forEach(el => { el.innerHTML = t(el.dataset.i18nHtml); });
+  document.querySelectorAll('.langs button[data-lang]').forEach(b => b.classList.toggle('active', b.dataset.lang === LANG));
+  const sel = $('selAnios'), v = sel.value || '1';
+  sel.innerHTML = '';
+  [1, 2, 3, 5, 10].forEach(n => { const o = document.createElement('option'); o.value = n; o.textContent = t('anio', n); sel.appendChild(o); });
+  sel.value = v;
+  $('btnConectar').textContent = S.from ? t('cwAgain') : modo() === 'cw' ? t('btnCw') : t('btnWallet');
+  pintar();
+}
+
+/* ---------------- estado ---------------- */
+const S = { nombre: null, label: null, anios: 1, precio: null, from: null, cw: null, saldos: null, corriendo: false, aviso: null, avisoClase: '' };
+const modo = () => document.querySelector('input[name=firmante]:checked').value;
+const fmtUsdc = v => Number(E.formatUnits(v, 6)).toLocaleString(LANG, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+const corto = a => a.slice(0, 6) + '…' + a.slice(-4);
+const caja = (id, clase, html) => { const b = $(id); b.className = 'box' + (html ? ' show ' + clase : ''); b.innerHTML = html || ''; };
+
+// El registro en curso se guarda por dirección: el secreto del commit no se puede perder, y
+// cerrar la página a mitad de camino no debe costar el commit (ni la espera).
+const claveReg = a => 'cw-ens-reg-' + a.toLowerCase();
+const claveRes = a => 'cw-ens-resolver-' + a.toLowerCase();
+function regLeer() { try { return JSON.parse(localStorage.getItem(claveReg(S.from)) || 'null'); } catch (_) { return null; } }
+function regGuardar(r) { localStorage.setItem(claveReg(S.from), JSON.stringify(r)); }
+function regBorrar() { localStorage.removeItem(claveReg(S.from)); }
+
+/* ---------------- 1 · buscar ---------------- */
+function etiquetaDe(texto) {
+  let s = String(texto || '').trim().toLowerCase().replace(/\.eth$/, '');
+  if (!s || s.includes('.')) return null;
+  try { s = E.ensNormalize(s); } catch (_) { return null; }
+  return s.length >= 3 ? s : null;
+}
+
+async function buscar() {
+  const label = etiquetaDe($('inNombre').value);
+  caja('boxBuscar'); $('precioRow').hidden = true;
+  S.precio = null; S.label = null; S.nombre = null; pintar();
+  if (!label) { caja('boxBuscar', 'bad', t('invalido')); return; }
+  S.anios = Number($('selAnios').value);
+  $('st1').textContent = t('buscando');
+  try {
+    const dur = ANIO * BigInt(S.anios);
+    const [libre, precio, fee] = await Promise.all([
+      leer(p => contrato('registrar', null, p).isAvailable(label)),
+      leer(p => contrato('registrar', null, p).getRegisterPrice(label, dur, ENS.usdc)).catch(() => null),
+      leer(p => p.getFeeData()).catch(() => null),
+    ]);
+    $('st1').textContent = '';
+    const nombre = label + '.eth';
+    if (!libre) { caja('boxBuscar', 'bad', t('ocupado', nombre)); return; }
+    S.label = label; S.nombre = nombre; S.precio = precio[0] + precio[1];
+    caja('boxBuscar', precio[1] > 0n ? 'warn' : 'ok', t('libre', nombre) + (precio[1] > 0n ? ' ' + t('premium', fmtUsdc(precio[1])) : ''));
+    $('outPrecio').textContent = fmtUsdc(S.precio) + ' USDC';
+    if (fee?.gasPrice) {
+      const pasos = pasosPlan();
+      const gas = pasos.reduce((a, k) => a + (GAS[k] || 0n), 0n);
+      const eth = E.formatEther(gas * fee.gasPrice);
+      $('outGas').textContent = t('gasTxt', Number(eth).toFixed(5), null).replace('{n}', pasos.length);
+      $('outGas').classList.remove('empty');
+    }
+    $('precioRow').hidden = false;
+    await revisarSaldos();
+  } catch (e) {
+    $('st1').textContent = e.shortMessage || e.message;
+  }
+  pintar();
+}
+
+/* ---------------- 2 · conectar ---------------- */
+let cwFrame = null, cwTurno = 0;
+function cwPuente() {
+  if (cwFrame) return cwFrame;
+  cwFrame = new Promise((res, rej) => {
+    const f = document.createElement('iframe');
+    f.hidden = true; f.src = 'cw/cw-puente.html';
+    document.body.appendChild(f);
+    const t0 = Date.now();
+    const iv = setInterval(() => {
+      const p = f.contentWindow && f.contentWindow.cwPuente;
+      if (p) { clearInterval(iv); res(p); }
+      else if (Date.now() - t0 > 60000) { clearInterval(iv); f.remove(); cwFrame = null; rej(new Error(t('cwNoBridge'))); }
+    }, 150);
+  });
+  return cwFrame;
+}
+
+function soltar() {
+  cwTurno++;
+  const s = S.cw; S.cw = null; S.from = null; S.saldos = null;
+  $('cwPair').hidden = true; $('outDesde').textContent = '—'; $('outDesde').classList.add('empty');
+  $('outSaldos').textContent = '—'; $('outSaldos').classList.add('empty');
+  caja('boxRed'); caja('boxUsdc');
+  if (s && s.cerrar) s.cerrar().catch(() => {});
+}
+
+async function conectar() {
+  soltar();
+  const turno = cwTurno;
+  $('btnConectar').disabled = true; pintar();
+  try {
+    if (modo() === 'wallet') {
+      if (!window.ethereum) throw new Error(t('noWallet'));
+      const [a] = await window.ethereum.request({ method: 'eth_requestAccounts' });
+      try { await window.ethereum.request({ method: 'wallet_switchEthereumChain', params: [{ chainId: '0x1' }] }); } catch (_) {}
+      S.cw = { tipo: 'wallet', chainId: Number(await window.ethereum.request({ method: 'eth_chainId' })) };
+      S.from = E.getAddress(a);
+    } else {
+      $('st2').textContent = t('cwLoading');
+      const p = await cwPuente();
+      if (turno !== cwTurno) return;
+      $('st2').textContent = t('cwOpening');
+      const sesion = await p.conectar({
+        name: 'Nombre .eth · ChatWallet Tools', chainId: 1,
+        onUri: async uri => {
+          const svg = await p.qrSvg(uri);
+          if (turno !== cwTurno) return;
+          $('cwQr').innerHTML = svg;   // lo arma la librería de QR
+          $('cwLink').href = 'https://chatwallet.org/dapp?wc=1&' + uri.split('?')[1];
+          $('cwPair').hidden = false;
+          $('st2').textContent = t('cwScan');
+        },
+      });
+      if (turno !== cwTurno) { sesion.cerrar().catch(() => {}); return; }
+      sesion.tipo = 'cw';
+      S.cw = sesion; S.from = sesion.address;
+      sesion.alCerrar(() => { if (S.cw !== sesion) return; soltar(); $('st2').textContent = t('cwClosed'); traducir(); });
+      $('cwPair').hidden = true;
+    }
+    $('st2').textContent = '';
+    $('outDesde').textContent = S.from; $('outDesde').classList.remove('empty');
+    if (S.cw.chainId && S.cw.chainId !== 1) caja('boxRed', 'warn', t('redMal', S.cw.chainId));
+    await revisarSaldos();
+  } catch (e) {
+    if (turno !== cwTurno) return;
+    soltar();
+    $('st2').textContent = e.shortMessage || e.message;
+  } finally {
+    $('btnConectar').disabled = false;
+    traducir();
+  }
+}
+
+async function revisarSaldos() {
+  if (!S.from) return;
+  try {
+    const [eth, usdc] = await Promise.all([
+      leer(p => p.getBalance(S.from)),
+      leer(p => contrato('usdc', null, p).balanceOf(S.from)),
+    ]);
+    S.saldos = { eth, usdc };
+    $('outSaldos').textContent = Number(E.formatEther(eth)).toFixed(5) + ' ETH · ' + fmtUsdc(usdc) + ' USDC';
+    $('outSaldos').classList.remove('empty');
+    const r = regLeer();
+    const pagado = r && r.hechos && r.hechos.registro;
+    if (S.precio && usdc < S.precio && !pagado) caja('boxUsdc', 'warn', t('faltaUsdc', fmtUsdc(usdc), fmtUsdc(S.precio - usdc)));
+    else if (eth === 0n) caja('boxUsdc', 'warn', t('faltaEth'));
+    else caja('boxUsdc');
+  } catch (e) { console.warn('[ens] saldos', e); }
+  pintar();
+}
+
+// Una transacción: ChatWallet la muestra y la firma; la billetera del navegador igual.
+async function enviar(to, data) {
+  if (S.cw.tipo === 'wallet') {
+    return window.ethereum.request({ method: 'eth_sendTransaction', params: [{ from: S.from, to, data, value: '0x0' }] });
+  }
+  return S.cw.pedir('eth_sendTransaction', [{ to, data, value: '0x0', chainId: 1 }], 600000);
+}
+
+async function recibo(hash) {
+  const t0 = Date.now();
+  while (Date.now() - t0 < 30 * 60000) {
+    const r = await leer(p => p.getTransactionReceipt(hash)).catch(() => null);
+    if (r) { if (r.status !== 1) throw new Error('la transacción revirtió (' + corto(hash) + ')'); return r; }
+    await new Promise(z => setTimeout(z, 2500));
+  }
+  throw new Error('sin confirmación en 30 minutos (' + corto(hash) + ')');
+}
+
+/* ---------------- 3 · registrar ---------------- */
+const ORDEN = ['commit', 'resolver', 'direccion', 'aprobar', 'espera', 'registro', 'principal'];
+function pasosPlan() {
+  const r = S.from && regLeer();
+  const reusa = r ? r.reusaResolver : !!(S.from && localStorage.getItem(claveRes(S.from)));
+  const principal = r ? r.principal : $('chkPrincipal').checked;
+  return ORDEN.filter(k => !(k === 'resolver' && reusa) && !(k === 'principal' && !principal) && k !== 'espera');
+}
+
+function pintar() {
+  const r = S.from ? regLeer() : null;
+  const enCurso = r && r.label && !r.terminado;
+  const ol = $('listaPasos'); ol.innerHTML = '';
+  const hechos = (r && r.hechos) || {};
+  const actual = r && r.actual;
+  const reusa = r ? r.reusaResolver : !!(S.from && localStorage.getItem(claveRes(S.from)));
+  const principal = r ? r.principal : $('chkPrincipal').checked;
+  ORDEN.forEach((k, i) => {
+    const li = document.createElement('li');
+    const salta = (k === 'resolver' && reusa) || (k === 'principal' && !principal);
+    li.className = salta ? 'salta' : hechos[k] ? 'hecho' : actual === k ? 'ahora' : '';
+    const m = document.createElement('span'); m.className = 'm'; m.textContent = hechos[k] ? '✓' : String(i + 1);
+    const n = document.createElement('span'); n.className = 'n'; n.textContent = t('p_' + k);
+    li.append(m, n);
+    let det = '';
+    if (salta && k === 'resolver') det = t('reusa');
+    else if (actual === k && S.detalle) det = S.detalle;
+    if (hechos[k] && /^0x[0-9a-f]{64}$/i.test(hechos[k])) {
+      const d = document.createElement('span'); d.className = 'd';
+      const a = document.createElement('a'); a.href = 'https://etherscan.io/tx/' + hechos[k]; a.target = '_blank'; a.rel = 'noopener'; a.textContent = corto(hechos[k]);
+      d.append(a); li.append(d);
+    } else if (det) { const d = document.createElement('span'); d.className = 'd'; d.textContent = det; li.append(d); }
+    ol.append(li);
+  });
+  $('chkPrincipal').disabled = !!enCurso || S.corriendo;
+  if (r && r.label && !S.corriendo && $('inNombre').value.trim() === '') $('inNombre').value = r.label;
+  const listoParaEmpezar = S.from && S.label && S.precio != null;
+  $('btnRegistrar').textContent = enCurso ? t('btnSeguir') : t('btnRegistrar');
+  $('btnRegistrar').disabled = S.corriendo || !(enCurso ? S.from : listoParaEmpezar) || (r && r.terminado && !listoParaEmpezar);
+  $('btnOlvidar').hidden = !enCurso || S.corriendo;
+}
+
+async function registrar() {
+  if (S.corriendo) return;
+  if (!S.from) { $('st3').textContent = t('necesitaConectar'); return; }
+  let r = regLeer();
+  if (!r || r.terminado) {
+    if (!S.label || S.precio == null) { $('st3').textContent = t('necesitaBuscar'); return; }
+    const guardado = localStorage.getItem(claveRes(S.from));
+    const salt = BigInt(E.hexlify(E.randomBytes(32)));
+    r = {
+      label: S.label, anios: S.anios, owner: S.from,
+      secret: E.hexlify(E.randomBytes(32)),
+      salt: salt.toString(), reusaResolver: !!guardado, resolver: guardado || null,
+      principal: $('chkPrincipal').checked, hechos: {}, creado: Date.now(),
+    };
+    if (!r.resolver) r.resolver = await leer(p => contrato('fabrica', null, p).predictProxyAddress(S.from, salt));
+    regGuardar(r);
+  }
+  S.corriendo = true; caja('boxFin'); $('st3').textContent = ''; pintar();
+  const nombre = r.label + '.eth';
+  const dur = ANIO * BigInt(r.anios);
+  const paso = (k, det) => { r.actual = k; S.detalle = det || ''; regGuardar(r); pintar(); };
+  const hacer = async (k, to, data) => {
+    if (r.hechos[k] && r.hechos[k] !== 'pendiente') return;
+    // Un hash guardado sin confirmar (página cerrada a mitad): se espera ese, no se manda otro.
+    if (r.pend && r.pend[k]) {
+      paso(k, t('confirmando'));
+      try { await recibo(r.pend[k]); r.hechos[k] = r.pend[k]; delete r.pend[k]; regGuardar(r); return; }
+      catch (e) { delete r.pend[k]; regGuardar(r); if (!/revirtió/.test(e.message)) throw e; }
+    }
+    paso(k, t('firmá'));
+    const hash = await enviar(to, data);
+    r.pend = r.pend || {}; r.pend[k] = hash; regGuardar(r);
+    paso(k, t('confirmando'));
+    await recibo(hash);
+    r.hechos[k] = hash; delete r.pend[k]; regGuardar(r);
+  };
+  try {
+    const reg = (p) => contrato('registrar', null, p);
+    const compromiso = await leer(p => reg(p).makeCommitment(r.label, r.owner, r.secret, E.ZeroAddress, r.resolver, dur, REFERIDO));
+
+    // 1 · commit
+    if (!r.hechos.commit) {
+      const en = await leer(p => reg(p).commitmentAt(compromiso));
+      if (en > 0n) r.hechos.commit = 'ok';
+      else {
+        if (!(await leer(p => reg(p).isAvailable(r.label)))) throw Object.assign(new Error(t('ganado')), { fin: true });
+        await hacer('commit', ENS.registrar, IF.registrar.encodeFunctionData('commit', [compromiso]));
+      }
+    }
+    // 2 · resolver propio (una vez por dirección; después se reusa)
+    if (!r.reusaResolver && !r.hechos.resolver) {
+      const codigo = await leer(p => p.getCode(r.resolver));
+      if (codigo !== '0x') r.hechos.resolver = 'ok';
+      else {
+        const init = IF.resolver.encodeFunctionData('initialize', [[[r.owner, ROLES_DUENO]], []]);
+        await hacer('resolver', ENS.fabrica, IF.fabrica.encodeFunctionData('deployProxy', [ENS.resolverImpl, BigInt(r.salt), init]));
+      }
+      localStorage.setItem(claveRes(S.from), r.resolver);
+    }
+    // 3 · la dirección del nombre, en el resolver
+    await hacer('direccion', r.resolver, IF.resolver.encodeFunctionData('setAddress', [E.dnsEncode(nombre), 60, r.owner]));
+    // 4 · permiso exacto de USDC (nunca ilimitado)
+    if (!r.hechos.aprobar) {
+      const [base, prem] = await leer(p => reg(p).getRegisterPrice(r.label, dur, ENS.usdc));
+      const precio = base + prem;
+      const permiso = await leer(p => contrato('usdc', null, p).allowance(r.owner, ENS.registrar));
+      if (permiso >= precio) r.hechos.aprobar = 'ok';
+      else await hacer('aprobar', ENS.usdc, IF.usdc.encodeFunctionData('approve', [ENS.registrar, precio]));
+    }
+    // 5 · esperar la edad mínima del commit, contada con el reloj de la cadena
+    if (!r.hechos.espera) {
+      const [en, min, max] = await Promise.all([
+        leer(p => reg(p).commitmentAt(compromiso)), leer(p => reg(p).MIN_COMMITMENT_AGE()), leer(p => reg(p).MAX_COMMITMENT_AGE()),
+      ]);
+      for (;;) {
+        const b = await leer(p => p.getBlock('latest'));
+        const edad = BigInt(b.timestamp) - en;
+        if (edad > max) throw Object.assign(new Error(t('venciReserva')), { fin: true });
+        if (edad > min) break;
+        paso('espera', t('faltan', String(min - edad + 1n)));
+        await new Promise(z => setTimeout(z, 3000));
+      }
+      r.hechos.espera = 'ok'; regGuardar(r);
+    }
+    // 6 · registrar y pagar
+    if (!r.hechos.registro) {
+      if (!r.pend?.registro && !(await leer(p => reg(p).isAvailable(r.label)))) throw Object.assign(new Error(t('ganado')), { fin: true });
+      await hacer('registro', ENS.registrar, IF.registrar.encodeFunctionData('register',
+        [r.label, r.owner, r.secret, E.ZeroAddress, r.resolver, dur, ENS.usdc, REFERIDO]));
+    }
+    // 7 · nombre principal (opcional)
+    if (r.principal) await hacer('principal', ENS.reversoDef, IF.reverso.encodeFunctionData('setName', [nombre]));
+
+    r.actual = null; r.terminado = true; regGuardar(r); S.detalle = '';
+    const dir = await leer(p => p.resolveName(nombre)).catch(() => null);
+    if (dir && dir.toLowerCase() === r.owner.toLowerCase()) caja('boxFin', 'ok', t('listo', nombre, r.owner));
+    else caja('boxFin', 'warn', t('listoNo', nombre));
+    S.label = null; S.precio = null; $('precioRow').hidden = true; caja('boxBuscar');
+    await revisarSaldos();
+  } catch (e) {
+    S.detalle = '';
+    if (e.fin) { regBorrar(); caja('boxFin', 'bad', e.message); }
+    else if (e.code === 4001 || /reject|rechaz/i.test(e.message)) $('st3').textContent = t('rechazado');
+    else if (e.code === 4901 || /wrong network/i.test(e.message)) caja('boxRed', 'warn', t('redMal', (e.message.match(/chain (\d+)/) || [])[1] || '?'));
+    else $('st3').textContent = t('fallo', e.shortMessage || e.message);
+  } finally {
+    S.corriendo = false; pintar();
+  }
+}
+
+/* ---------------- arranque ---------------- */
+document.querySelectorAll('.langs button[data-lang]').forEach(b => b.addEventListener('click', () => {
+  LANG = b.dataset.lang; try { localStorage.setItem('cw-tools-lang', LANG); } catch (_) {}
+  traducir();
+}));
+document.querySelectorAll('input[name=firmante]').forEach(x => x.addEventListener('change', () => { soltar(); traducir(); }));
+$('btnBuscar').addEventListener('click', buscar);
+$('inNombre').addEventListener('keydown', e => { if (e.key === 'Enter') buscar(); });
+$('selAnios').addEventListener('change', () => { if (S.label) buscar(); });
+$('btnConectar').addEventListener('click', conectar);
+$('btnCwCopy').addEventListener('click', async () => {
+  try { await navigator.clipboard.writeText($('cwLink').href); $('btnCwCopy').textContent = t('cwCopiado'); setTimeout(() => { $('btnCwCopy').textContent = t('cwCopy'); }, 1500); } catch (_) {}
+});
+$('chkPrincipal').addEventListener('change', pintar);
+$('btnRegistrar').addEventListener('click', registrar);
+$('btnOlvidar').addEventListener('click', () => { if (S.from) regBorrar(); caja('boxFin'); $('st3').textContent = ''; pintar(); });
+const pre = PARAMS.get('nombre');
+if (pre) $('inNombre').value = pre;
+traducir();
+if (pre) buscar();
+</script>
+</body>
+</html>
