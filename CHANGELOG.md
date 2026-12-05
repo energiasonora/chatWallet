@@ -17,6 +17,11 @@ Las versiones anteriores a la 3.00 están en los
 
 ## Sin publicar
 
+- **«USDC on Ethereum» aparece en «Elegí la red».** Venía de fábrica desde la 3.134, pero si usás
+  favoritas el selector muestra sólo esas, y la red nueva había entrado sin estrella: quedaba
+  escondida. Ahora las redes nuevas de fábrica entran con estrella, y lo que te llega por «Pasar a
+  otra red» deja visible la red de destino.
+
 ## 3.137 — 2026-12-05
 
 - **En «Pasar a otra red» ya podés escribir lo que querés que te llegue.** Por ejemplo, para recibir

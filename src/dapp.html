@@ -21593,14 +21593,21 @@
 
             // Si la red de destino no está en tu lista (Ethereum no viene por defecto), el USDC
             // llegaría a un lugar que la billetera no muestra: se suma «USDC on <red>».
+            // Y si está pero sin estrella (y usás favoritas), se le pone: te acaba de llegar plata
+            // ahí y el selector sólo muestra las favoritas.
             function cwCctpAsegurarRed(chainId) {
                 const R = CW_CCTP_REDES[chainId];
-                if (!R || optionsList.some(n => n && String(n.TOKEN_CHAINID) === String(chainId)
-                    && (n.TOKEN_ADDRESS || '').toLowerCase() === R.usdc.toLowerCase())) return;
-                optionsList.push({
+                if (!R) return;
+                const usaFavoritas = optionsList.some(n => n && n.isFavorite);
+                const ya = optionsList.find(n => n && String(n.TOKEN_CHAINID) === String(chainId)
+                    && (n.TOKEN_ADDRESS || '').toLowerCase() === R.usdc.toLowerCase());
+                if (ya) {
+                    if (!usaFavoritas || ya.isFavorite) return;
+                    ya.isFavorite = true;
+                } else optionsList.push({
                     TOKEN_CHAIN_NAME: `USDC on ${R.nombre}`, TOKEN_CHAINID: String(chainId),
                     EXPLORER: R.tx.replace(/tx\/$/, ''), API: R.rpcs[0], NATIVE_SYMBOL: R.gas,
-                    TOKEN_ADDRESS: R.usdc, TOKEN_SYMBOL: 'USDC', DECIMALS: 6, isFavorite: false,
+                    TOKEN_ADDRESS: R.usdc, TOKEN_SYMBOL: 'USDC', DECIMALS: 6, isFavorite: usaFavoritas,
                 });
                 try { saveNetworks(); } catch (e) { }
                 try { renderNetworksList(); } catch (e) { }
@@ -21855,6 +21862,11 @@
             function cwPaseTerminado(item) {
                 item.estado = 'listo'; item.fin = item.fin || Date.now(); delete item.err; cwPaseGuardar(item);
                 if (item.coinOut === 'USDC') cwCctpAsegurarRed(item.dst);
+                else if (optionsList.some(n => n && n.isFavorite)) {
+                    // ETH: la red nativa de destino, visible en el selector.
+                    const nat = optionsList.find(n => n && String(n.TOKEN_CHAINID) === String(item.dst) && !n.TOKEN_ADDRESS);
+                    if (nat && !nat.isFavorite) { nat.isFavorite = true; try { saveNetworks(); renderNetworksList(); } catch (e) { } }
+                }
                 cwNotify({ type: 'success', title: t('pase_done_title'),
                     body: t('pase_done', { n: cwPaseFmt(item.recibe, item.coinOut), red: CW_CCTP_REDES[item.dst].nombre }), duration: 6000 });
                 if (typeof updateBalance === 'function') updateBalance();
@@ -24182,8 +24194,10 @@
                         if (aManoIndex !== -1) {
                             optionsList[aManoIndex] = { ...defaultNet, isFavorite: !!optionsList[aManoIndex].isFavorite };
                         } else if (existingNetIndex === -1) {
-                            // Añadir nueva red por defecto si no existe
-                            optionsList.push({ ...defaultNet, isFavorite: false });
+                            // Una red de fábrica nueva. El selector muestra sólo las favoritas (si hay
+                            // alguna): sin estrella quedaba escondida y «no venía» (USDC on Ethereum,
+                            // 3.134). Entra marcada; quien no usa favoritas ve todo igual.
+                            optionsList.push({ ...defaultNet, isFavorite: optionsList.some(n => n && n.isFavorite) });
                         } else {
                             // Opcional: Actualizar datos de la red por defecto sin tocar 'isFavorite'
                             const isFavorite = optionsList[existingNetIndex].isFavorite;
@@ -24194,6 +24208,16 @@
                     // Primera carga: usar las redes por defecto
                     optionsList = defaultNetworks.map(net => ({ ...net, isFavorite: false }));
                 }
+                // Una sola vez (3.138): quien actualizó a la 3.134 recibió Ethereum y USDC on Ethereum
+                // sin estrella y, si usa favoritas, no las veía en el selector.
+                try {
+                    if (!localStorage.getItem('cw-redes-fav-eth') && optionsList.some(n => n && n.isFavorite)) {
+                        optionsList.forEach(n => {
+                            if (n && String(n.TOKEN_CHAINID) === '1' && isDefaultNetwork(n)) n.isFavorite = true;
+                        });
+                    }
+                    localStorage.setItem('cw-redes-fav-eth', '1');
+                } catch (e) { }
                 saveNetworks(); // Guardar la lista actualizada
             }
 

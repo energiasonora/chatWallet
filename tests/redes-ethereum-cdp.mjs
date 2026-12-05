@@ -107,11 +107,38 @@ try {
     const elegida = await dev.eval(`localStorage.getItem('xmtp-chat-selected-network')`);
     ok(elegida === '2', 'la red elegida sigue siendo la misma posición (ahora «Ethereum»)', elegida);
     ok(f.filter(n => n.nombre === 'USDC on Ethereum').length === 1, '«USDC on Ethereum» se suma una vez');
+    ok(f.find(n => n.nombre === 'USDC on Ethereum')?.fav === true, 'y entra con estrella (usa favoritas): si no, el selector no la muestra');
     // recargar no debe cambiar nada (la sincronía es idempotente)
     await dev.abrir();
     const f2 = await dev.eval(filas);
     ok(JSON.stringify(f2) === JSON.stringify(f), 'recargar no cambia la lista');
 } catch (e) { ok(false, 'escenario 2', e.message); }
+finally { dev.kill(); }
+
+// ── 3. El caso real (5/12): actualizó a la 3.134, «USDC on Ethereum» quedó sin estrella ──
+const filaUsdcEth = { TOKEN_CHAIN_NAME: 'USDC on Ethereum', TOKEN_CHAINID: '1', TOKEN_ADDRESS: '0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB48', TOKEN_SYMBOL: 'USDC', DECIMALS: 6, API: 'https://x', NATIVE_SYMBOL: 'ETH', isFavorite: false };
+const filaEth = { TOKEN_CHAIN_NAME: 'Ethereum', TOKEN_CHAINID: '1', API: 'https://x', NATIVE_SYMBOL: 'ETH', isFavorite: true };
+const filaBase = { TOKEN_CHAIN_NAME: 'Base', TOKEN_CHAINID: '8453', API: 'https://x', NATIVE_SYMBOL: 'ETH', isFavorite: true };
+dev = new Dev(9416, `try { if (!sessionStorage.getItem('x')) { sessionStorage.setItem('x', 1); localStorage.clear(); ${base}
+    localStorage.setItem('xmtp-chat-networks', JSON.stringify([${JSON.stringify(filaBase)}, ${JSON.stringify(filaEth)}, ${JSON.stringify(filaUsdcEth)}]));
+    localStorage.setItem('xmtp-chat-selected-network', '1'); } } catch (e) {}`);
+try {
+    await dev.launch();
+    await dev.abrir();
+    let f = await dev.eval(filas);
+    ok(f.find(n => n.nombre === 'USDC on Ethereum')?.fav === true, 'la corrección de una vez le pone la estrella a «USDC on Ethereum»');
+    const menu = await dev.eval(`(renderTokenMenu(), document.getElementById('tokenSelectorList').textContent)`);
+    ok(/USDC on Ethereum/.test(menu), 'y aparece en «Elegí la red»', menu.replace(/\s+/g, ' ').slice(0, 160));
+    // Si después le saca la estrella a mano, recargar no se la vuelve a poner.
+    await dev.eval(`(() => { const n = optionsList.find(x => x.TOKEN_CHAIN_NAME === 'USDC on Ethereum'); n.isFavorite = false; saveNetworks(); })()`);
+    await dev.abrir();
+    f = await dev.eval(filas);
+    ok(f.find(n => n.nombre === 'USDC on Ethereum')?.fav === false, 'si se la saca a mano, no vuelve a aparecer sola (la corrección es una vez)');
+    // Lo que llega por «Pasar a otra red» deja la red visible.
+    await dev.eval(`cwCctpAsegurarRed('1')`);
+    f = await dev.eval(filas);
+    ok(f.find(n => n.nombre === 'USDC on Ethereum')?.fav === true, 'cuando te llega USDC a Ethereum por «Pasar a otra red», vuelve a tener estrella');
+} catch (e) { ok(false, 'escenario 3', e.message); }
 finally { dev.kill(); }
 
 console.log(fallas ? `\n❌ ${fallas} fallas` : '\n✅ todo bien');
