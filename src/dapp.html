@@ -4370,7 +4370,9 @@
                         </div>
                         <div id="paseToRedes" class="grid grid-cols-3 gap-1.5"></div>
                         <div class="flex items-center gap-2">
-                            <p id="paseLlega" class="flex-grow min-w-0 truncate text-3xl font-bold text-emerald-300">≈ 0</p>
+                            <span class="text-3xl font-bold text-emerald-300 shrink-0" aria-hidden="true">≈</span>
+                            <input id="paseLlega" type="text" inputmode="decimal" autocomplete="off" placeholder="0" aria-label="Llega"
+                                class="flex-grow min-w-0 w-0 bg-transparent text-3xl font-bold text-emerald-300 placeholder-emerald-300/40 focus:outline-none">
                             <div class="flex bg-gray-800 rounded-full p-0.5 shrink-0">
                                 <button type="button" data-pase-out="USDC" class="px-3 py-1.5 rounded-full text-sm font-semibold">USDC</button>
                                 <button type="button" data-pase-out="ETH" class="px-3 py-1.5 rounded-full text-sm font-semibold">ETH</button>
@@ -4396,7 +4398,7 @@
                     </div>
                     <p id="cctpDeliveryNote" class="text-xs text-gray-400"></p>
                 </div>
-                <div id="cctpQuote" class="bg-gray-900/60 rounded-lg p-3 text-sm space-y-1"></div>
+                <div id="cctpQuote" class="bg-gray-900/60 rounded-lg p-3 text-sm space-y-1 empty:hidden"></div>
                 <p id="cctpErr" class="hidden text-sm text-red-400"></p>
                 <button type="button" id="cctpGo" disabled
                     class="w-full py-3 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white font-bold disabled:opacity-40" data-i18n-key="cctp_review">Revisar</button>
@@ -21917,7 +21919,10 @@
             }
 
             // ── La ficha ──
-            const cwCctpUi = { saldos: {}, q: null, confirmar: false, gen: 0, rapido: true, entrega: null };
+            const cwCctpUi = { saldos: {}, q: null, confirmar: false, gen: 0, rapido: true, entrega: null, lado: 'in', genOut: 0 };
+            // lado: qué campo escribió la persona por última vez. 'in' = cuánto sale (arriba);
+            // 'out' = cuánto quiere que llegue (abajo): la app calcula lo de arriba y lo de abajo
+            // no se pisa con la cotización (la cifra exacta va en el detalle).
             const cwPase = { coinIn: 'USDC', coinOut: 'USDC', src: '8453', dst: '1' };
 
             function cwCctpTextoEstado(x) {
@@ -22076,6 +22081,68 @@
                 });
             }
 
+            // Un monto como texto para un campo: punto decimal, sin separador de miles, recortado.
+            function cwPaseValor(v, coin) {
+                const [e, d = ''] = ethers.formatUnits(v, cwPaseDec(coin)).split('.');
+                const dd = d.slice(0, coin === 'ETH' ? 6 : 4).replace(/0+$/, '');
+                return dd ? e + '.' + dd : e;
+            }
+            function cwPaseLlegadaInput() {
+                const dec = cwPaseDec(cwPase.coinOut);
+                const v = (document.getElementById('paseLlega').value || '').trim().replace(',', '.');
+                if (!new RegExp(`^\\d*\\.?\\d{0,${dec}}$`).test(v) || !v || v === '.') return null;
+                try { const u = ethers.parseUnits(v, dec); return u > 0n ? u : null; } catch (e) { return null; }
+            }
+            // Cotizar un monto de salida por la ruta, sin tocar la ficha.
+            function cwPaseCotizarMonto(p, ruta, monto) {
+                if (ruta === 'cctp') return cwCctpCotizar({ src: p.src, dst: p.dst, monto, rapido: cwCctpUi.rapido, entrega: cwCctpUi.entrega || 'yo' });
+                if (ruta === 'oficial') return cwOficialCotizar({ monto });
+                if (ruta === 'across') return cwAcrossCotizar({ ...p, monto });
+                return cwUniCotizar({ ...p, monto });
+            }
+            // «Quiero que lleguen 10 USDC»: cuánto tiene que salir. Lo que se firma sigue siendo un
+            // monto exacto de salida (como siempre); se busca cotizando: una prueba para el precio
+            // y hasta tres ajustes, así entran las comisiones fijas (Across, gas) y el 0,25 %.
+            // Se redondea hacia arriba: que llegue lo pedido o un poco más, nunca menos.
+            async function cwPaseDesdeLlegada() {
+                const gen = ++cwCctpUi.genOut;
+                const amount = document.getElementById('cctpAmount');
+                const p = { ...cwPase };
+                const ruta = cwPaseRuta(p);
+                const meta = cwPaseLlegadaInput();
+                if (!ruta || !meta) { amount.value = ''; return cwCctpRecotizar(); }
+                const quote = document.getElementById('cctpQuote'), err = document.getElementById('cctpErr');
+                err.classList.add('hidden');
+                quote.innerHTML = `<p class="text-gray-400">${escHtml(t('pase_calc_in'))}</p>`;
+                const decIn = cwPaseDec(p.coinIn);
+                try {
+                    let monto = meta;
+                    if (p.coinIn !== p.coinOut) {
+                        const prueba = p.coinIn === 'ETH' ? 10n ** 16n : 10n * 10n ** 6n;
+                        const q0 = await cwPaseCotizarMonto(p, ruta, prueba);
+                        if (gen !== cwCctpUi.genOut) return;
+                        if (!(q0.recibe > 0n)) throw new Error(t('cctp_err_too_small'));
+                        monto = meta * prueba / q0.recibe;
+                    }
+                    for (let i = 0; i < 3; i++) {
+                        const q = await cwPaseCotizarMonto(p, ruta, monto);
+                        if (gen !== cwCctpUi.genOut) return;
+                        if (!(q.recibe > 0n)) { monto = monto * 2n; continue; }
+                        if (q.recibe >= meta && q.recibe - meta <= meta / 2000n) break;
+                        monto = monto * meta / q.recibe + 1n;
+                    }
+                    if (decIn > 6) { const u = 10n ** BigInt(decIn - 6); monto = (monto + u - 1n) / u * u; }
+                    amount.value = ethers.formatUnits(monto, decIn).replace(/\.0$/, '');
+                } catch (e) {
+                    if (gen !== cwCctpUi.genOut) return;
+                    quote.innerHTML = '';
+                    err.textContent = t('cctp_err_quote', { err: cwCctpErr(e) });
+                    err.classList.remove('hidden');
+                    return;
+                }
+                cwCctpRecotizar();
+            }
+
             // Recalcula con lo que hay en la ficha. Cualquier cambio anula el «Confirmar»
             // pendiente: lo que se confirma es siempre lo que se ve.
             async function cwCctpRecotizar() {
@@ -22089,15 +22156,11 @@
                 err.classList.add('hidden');
                 go.disabled = true;
                 go.textContent = t('cctp_review');
-                llega.textContent = '≈ 0';
+                if (cwCctpUi.lado !== 'out') llega.value = '';
                 if (!ruta) { quote.innerHTML = ''; err.textContent = t('pase_err_same'); err.classList.remove('hidden'); return; }
-                // No es un campo: señala el monto de «SALE DE» y, tocado, lleva ahí (parecía un
-                // casillero para escribir y no se entendía, 5/12/2026).
-                if (!monto) {
-                    quote.innerHTML = `<button type="button" class="w-full text-left text-gray-400">↑ ${escHtml(t('pase_enter_amount'))}</button>`;
-                    quote.querySelector('button').onclick = () => { const a = document.getElementById('cctpAmount'); if (a) { a.scrollIntoView({ block: 'center' }); a.focus(); } };
-                    return;
-                }
+                // Sin monto no se muestra nada: los dos campos de arriba ya dicen dónde escribir (un
+                // aviso acá parecía un casillero más y confundía, 5/12/2026).
+                if (!monto) { quote.innerHTML = ''; return; }
                 quote.innerHTML = `<p class="text-gray-400">${escHtml(t('cctp_quoting'))}</p>`;
                 const S = CW_CCTP_REDES[p.src], D = CW_CCTP_REDES[p.dst];
                 let q;
@@ -22123,7 +22186,7 @@
                 if (gen !== cwCctpUi.gen) return;
                 q = { ...q, ruta, src: p.src, dst: p.dst, coinIn: p.coinIn, coinOut: p.coinOut, monto };
                 const recibe = q.recibe > 0n ? q.recibe : 0n;
-                llega.textContent = '≈ ' + cwPaseFmt(recibe, p.coinOut).replace(/ (ETH|USDC)$/, '');
+                if (cwCctpUi.lado !== 'out') llega.value = cwPaseValor(recibe, p.coinOut);
                 const filas = [[t('cctp_q_in'), `≈ ${cwPaseFmt(recibe, p.coinOut)} · ${D.nombre}`]];
                 if (ruta === 'cctp') {
                     filas.push([t('cctp_q_fee'), q.comision > 0n ? `${q.entrega === 'circle' || q.rapido ? t('cctp_q_upto') + ' ' : ''}${cwCctpFmt(q.comision)} USDC` : t('cctp_q_nofee')]);
@@ -22171,6 +22234,8 @@
                 modal.classList.remove('hidden'); modal.classList.add('flex');
                 cwCctpUi.entrega = null;
                 cwCctpUi.tocado = false;
+                cwCctpUi.lado = 'in'; cwCctpUi.genOut++;
+                document.getElementById('paseLlega').value = '';
                 cwCctpSetModo('vel', cwCctpUi.rapido ? 'rapido' : 'estandar');
                 cwCctpSetModo('ent', '');
                 // Lo que tenés abierto en la billetera decide la moneda y la red de salida.
@@ -22201,7 +22266,13 @@
                 const modal = document.getElementById('cctpModal');
                 if (!modal) return;
                 const cerrar = () => { modal.classList.add('hidden'); modal.classList.remove('flex'); };
-                const cambio = () => { cwCctpUi.tocado = true; cwCctpUi.entrega = null; cwPasePintar(); cwCctpRecotizar(); };
+                const cambio = () => {
+                    cwCctpUi.tocado = true; cwCctpUi.entrega = null; cwPasePintar();
+                    if (cwCctpUi.lado === 'out' && document.getElementById('paseLlega').value.trim()) cwPaseDesdeLlegada();
+                    else { cwCctpUi.lado = 'in'; cwCctpUi.genOut++; cwCctpRecotizar(); }
+                };
+                // Cambiar una moneda deja sin sentido los dos montos tipeados.
+                const borrarMontos = () => { document.getElementById('cctpAmount').value = ''; document.getElementById('paseLlega').value = ''; cwCctpUi.lado = 'in'; cwCctpUi.genOut++; };
                 document.querySelectorAll('.cctp-open').forEach(b => b.addEventListener('click', cwCctpAbrir));
                 document.getElementById('closeCctp').addEventListener('click', cerrar);
                 modal.addEventListener('click', e => {
@@ -22216,25 +22287,37 @@
                         // Cambiar la moneda que sale cambia también la que llega: el cambio de moneda
                         // se pide aparte, abajo. El monto tipeado era de la otra moneda: se borra.
                         cwPase.coinIn = cwPase.coinOut = i.dataset.paseIn;
-                        document.getElementById('cctpAmount').value = '';
+                        borrarMontos();
                         cambio();
-                    } else if (o && o.dataset.paseOut !== cwPase.coinOut) { cwPase.coinOut = o.dataset.paseOut; cambio(); }
+                    } else if (o && o.dataset.paseOut !== cwPase.coinOut) {
+                        cwPase.coinOut = o.dataset.paseOut;
+                        // Lo de abajo estaba en la otra moneda: se borra y vuelve a mandar lo de arriba.
+                        document.getElementById('paseLlega').value = ''; cwCctpUi.lado = 'in'; cwCctpUi.genOut++;
+                        cambio();
+                    }
                 });
                 document.getElementById('paseInvertir').addEventListener('click', () => {
                     [cwPase.src, cwPase.dst] = [cwPase.dst, cwPase.src];
                     if (cwPase.coinIn !== cwPase.coinOut) {
                         [cwPase.coinIn, cwPase.coinOut] = [cwPase.coinOut, cwPase.coinIn];
-                        document.getElementById('cctpAmount').value = '';
+                        borrarMontos();
                     }
                     cambio();
                 });
                 let espera = null;
-                document.getElementById('cctpAmount').addEventListener('input', () => {
+                const invalidar = () => {
                     // Lo confirmable deja de valer YA, no cuando llegue la cotización nueva.
                     cwCctpUi.gen++; cwCctpUi.q = null; cwCctpUi.confirmar = false;
                     const go = document.getElementById('cctpGo');
                     go.disabled = true; go.textContent = t('cctp_review');
+                };
+                document.getElementById('cctpAmount').addEventListener('input', () => {
+                    invalidar(); cwCctpUi.lado = 'in'; cwCctpUi.genOut++;
                     clearTimeout(espera); espera = setTimeout(cwCctpRecotizar, 500);
+                });
+                document.getElementById('paseLlega').addEventListener('input', () => {
+                    invalidar(); cwCctpUi.lado = 'out'; cwCctpUi.genOut++;
+                    clearTimeout(espera); espera = setTimeout(cwPaseDesdeLlegada, 700);
                 });
                 document.getElementById('cctpMax').addEventListener('click', async () => {
                     let s = cwCctpUi.saldos[cwPase.src]?.[cwPase.coinIn];
@@ -22251,6 +22334,7 @@
                         s = s / 10n ** 12n * 10n ** 12n;
                     }
                     document.getElementById('cctpAmount').value = ethers.formatUnits(s, cwPaseDec(cwPase.coinIn));
+                    cwCctpUi.lado = 'in'; cwCctpUi.genOut++;
                     cwCctpRecotizar();
                 });
                 document.querySelectorAll('[data-cctp-vel]').forEach(b => b.addEventListener('click', () => { cwCctpSetModo('vel', b.dataset.cctpVel); cwCctpRecotizar(); }));
@@ -22270,7 +22354,7 @@
                     cwCctpUi.q = null; cwCctpUi.confirmar = false;
                     go.disabled = true;
                     go.textContent = t('cctp_sending');
-                    document.getElementById('cctpAmount').value = '';
+                    borrarMontos();
                     if (q.ruta === 'cctp') await cwCctpEjecutar(q);
                     else await cwPaseEjecutar(q);
                     go.textContent = t('cctp_review');
@@ -28018,7 +28102,7 @@
                     "pase_self": "tu misma dirección",
                     "pase_saldo": "Saldo {n} · Todo",
                     "pase_cambio": "Con cambio de moneda: {a} → {b}",
-                    "pase_enter_amount": "Escribí el monto arriba, en «SALE DE» (tocá acá).",
+                    "pase_calc_in": "Calculando cuánto tiene que salir…",
                     "pase_via_cctp": "Circle quema tu USDC en {src} y lo emite en {dst}, 1 a 1. Sin pools ni intermediarios.",
                     "pase_via_oficial": "Puente oficial de Base: el contrato de Base en Ethereum acredita lo mismo que mandás. Sin terceros.",
                     "pase_via_across": "Across: alguien te adelanta los fondos en {dst} en segundos y cobra por eso. Si nadie lo completa, te devuelve lo tuyo en {src}.",
@@ -28970,7 +29054,7 @@
                     "pase_self": "your same address",
                     "pase_saldo": "Balance {n} · Max",
                     "pase_cambio": "With currency swap: {a} → {b}",
-                    "pase_enter_amount": "Type the amount above, under «FROM» (tap here).",
+                    "pase_calc_in": "Working out how much has to leave…",
                     "pase_via_cctp": "Circle burns your USDC on {src} and mints it on {dst}, 1 to 1. No pools or intermediaries.",
                     "pase_via_oficial": "Official Base bridge: Base's contract on Ethereum credits exactly what you send. No third parties.",
                     "pase_via_across": "Across: someone fronts you the funds on {dst} in seconds and charges for it. If nobody fills it, you get yours back on {src}.",
@@ -29922,7 +30006,7 @@
                     "pase_self": "ta même adresse",
                     "pase_saldo": "Solde {n} · Tout",
                     "pase_cambio": "Avec change de monnaie : {a} → {b}",
-                    "pase_enter_amount": "Écris le montant en haut, dans «PART DE» (touche ici).",
+                    "pase_calc_in": "Calcul de ce qui doit partir…",
                     "pase_via_cctp": "Circle brûle tes USDC sur {src} et les émet sur {dst}, 1 pour 1. Sans pools ni intermédiaires.",
                     "pase_via_oficial": "Pont officiel de Base : le contrat de Base sur Ethereum crédite exactement ce que tu envoies. Sans tiers.",
                     "pase_via_across": "Across : quelqu'un t'avance les fonds sur {dst} en quelques secondes et se fait payer. Si personne ne le fait, tu récupères les tiens sur {src}.",

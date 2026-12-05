@@ -129,7 +129,7 @@ const ficha = `(() => {
     const el = id => document.getElementById(id), visto = id => !!el(id) && !el(id).classList.contains('hidden');
     return { abierta: visto('cctpModal'), cotiz: el('cctpQuote').textContent.replace(/\\s+/g, ' ').trim(),
         err: visto('cctpErr') ? el('cctpErr').textContent : '', errAmbar: el('cctpErr').classList.contains('text-amber-300'),
-        go: el('cctpGo').textContent, goOff: el('cctpGo').disabled, llega: el('paseLlega').textContent,
+        go: el('cctpGo').textContent, goOff: el('cctpGo').disabled, llega: el('paseLlega').value, sale: el('cctpAmount').value,
         ruta: el('paseRuta').textContent.replace(/\\s+/g, ' ').trim(), cambio: visto('paseCambio') ? el('paseCambio').textContent : '',
         velocidad: visto('cctpSpeedRow'), saldo: el('cctpMax').textContent,
         items: (typeof cwPaseLista === 'function' ? cwPaseLista() : []).map(x => ({ estado: x.estado, err: x.err || '', tx: x.tx || '' })) };
@@ -204,6 +204,31 @@ try {
     const comU = (await usdcB.balanceOf(COMISION)) - comU0, walU = (await usdcB.balanceOf(wallet.address)) - walU0;
     ok(comU > 0n && Math.abs(Number(walU) / Number(comU) - 399) < 1, 'ChatWallet recibió el 0,25 % en USDC: lo de la wallet es 399 veces la comisión',
         `comisión ${Number(comU) / 1e6} USDC · wallet +${Number(walU) / 1e6} USDC`);
+
+    // ── 2b. Al revés: «quiero que lleguen 10 USDC» ──
+    console.log('\n▶ Escribir lo que llega: 10 USDC desde ETH en Base');
+    await levantar();
+    await abrir();
+    await elegir('ETH', '8453', 'USDC', '8453');
+    await dev.eval(`(() => { const i = document.getElementById('paseLlega'); i.value = '10'; i.dispatchEvent(new Event('input', { bubbles: true })); })()`);
+    f = await hasta(x => !x.goOff || (x.err && !x.errAmbar), 60000);
+    const sale = Number(f.sale);
+    ok(sale > 0.001 && sale < 0.05, 'la app calcula cuánto ETH sale', f.sale);
+    ok(f.llega === '10', 'lo que escribiste abajo queda como lo escribiste', f.llega);
+    const llegaQ = Number((f.cotiz.match(/Llega\s*≈\s*([\d.,]+) USDC/) || [])[1]?.replace(',', '.'));
+    ok(llegaQ >= 10 && llegaQ < 10.02, 'la cotización da 10 USDC o apenas más (nunca menos)', f.cotiz.slice(0, 80));
+    const walR0 = await usdcB.balanceOf(wallet.address);
+    await confirmar();
+    f = await hasta(x => ['listo', 'error'].includes(x.items[0]?.estado), 60000);
+    ok(f.items[0]?.estado === 'listo', 'el cambio se hizo', JSON.stringify(f.items[0]));
+    const walR = (await usdcB.balanceOf(wallet.address)) - walR0;
+    ok(walR >= 9_950_000n && walR <= 10_050_000n, 'llegaron ~10 USDC a la wallet (±0,5 % de margen de precio)', `${Number(walR) / 1e6} USDC`);
+    // Across al revés (sólo cotizar): ETH de Base → USDC en Ethereum
+    await elegir('ETH', '8453', 'USDC', '1');
+    await dev.eval(`(() => { const i = document.getElementById('paseLlega'); i.value = '5'; i.dispatchEvent(new Event('input', { bubbles: true })); })()`);
+    f = await hasta(x => /Across/.test(x.ruta) && (!x.goOff || (x.err && !x.errAmbar)), 60000);
+    const llegaA = Number((f.cotiz.match(/Llega\s*≈\s*([\d.,]+) USDC/) || [])[1]?.replace(',', '.'));
+    ok(llegaA >= 5 && llegaA < 5.03 && Number(f.sale) > 0, 'por Across también: pedir 5 USDC en Ethereum calcula lo que sale', `sale ${f.sale} ETH · ${f.cotiz.slice(0, 60)}`);
 
     // ── 3. Puente oficial Ethereum → Base ──
     console.log('\n▶ ETH de Ethereum a Base por el puente oficial');
