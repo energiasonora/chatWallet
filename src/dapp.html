@@ -5457,6 +5457,34 @@
                     "TOKEN_ADDRESS": '0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913',
                     "TOKEN_SYMBOL": 'USDC',
                     "DECIMALS": 6
+                },
+                {
+                    // Ethereum mainnet (L1). Verificado en vivo el 4/12/2026: eth_chainId → 0x1 y
+                    // access-control-allow-origin: * en los cinco nodos de `rpc` (eth.llamarpc.com
+                    // daba 525 ese día: queda afuera). El gas acá es caro (14 gwei ese día ≈ 0,0003
+                    // ETH un envío simple): es la red para guardar, no para pagar seguido.
+                    // Va al FINAL de la lista: la red elegida se guarda por índice.
+                    "TOKEN_CHAIN_NAME": 'Ethereum',
+                    "TOKEN_CHAINID": '1',
+                    "EXPLORER": 'https://etherscan.io/',
+                    "API": 'https://ethereum-rpc.publicnode.com',
+                    "rpc": ['https://ethereum-rpc.publicnode.com', 'https://eth.drpc.org', 'https://1rpc.io/eth',
+                        'https://rpc.mevblocker.io', 'https://cloudflare-eth.com'],
+                    "NATIVE_SYMBOL": 'ETH'
+                },
+                {
+                    // USDC nativo de Circle en Ethereum: adonde llega el USDC que se pasa por CCTP
+                    // desde Base/Arbitrum hacia mainnet (sin esta fila no se veía en la wallet).
+                    "TOKEN_CHAIN_NAME": 'USDC on Ethereum',
+                    "TOKEN_CHAINID": '1',
+                    "EXPLORER": 'https://etherscan.io/',
+                    "API": 'https://ethereum-rpc.publicnode.com',
+                    "rpc": ['https://ethereum-rpc.publicnode.com', 'https://eth.drpc.org', 'https://1rpc.io/eth',
+                        'https://rpc.mevblocker.io', 'https://cloudflare-eth.com'],
+                    "NATIVE_SYMBOL": 'ETH',
+                    "TOKEN_ADDRESS": '0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB48',
+                    "TOKEN_SYMBOL": 'USDC',
+                    "DECIMALS": 6
                 }
                 // {
                 //     "TOKEN_CHAIN_NAME": 'Base Sepolia',
@@ -23572,7 +23600,18 @@
                             storedNet.TOKEN_CHAIN_NAME === defaultNet.TOKEN_CHAIN_NAME
                         );
 
-                        if (existingNetIndex === -1) {
+                        // ¿La agregó el usuario a mano con otro nombre (ej. "Ethereum Mainnet" del
+                        // diccionario)? Misma red y mismo token → se reemplaza EN SU LUGAR (la red
+                        // elegida se guarda por índice) en vez de quedar duplicada.
+                        const mismoToken = (a, b) => String(a.TOKEN_ADDRESS || '').toLowerCase() === String(b.TOKEN_ADDRESS || '').toLowerCase();
+                        const aManoIndex = existingNetIndex !== -1 ? -1 : optionsList.findIndex(storedNet =>
+                            String(storedNet.TOKEN_CHAINID) === String(defaultNet.TOKEN_CHAINID) &&
+                            mismoToken(storedNet, defaultNet) && !isDefaultNetwork(storedNet)
+                        );
+
+                        if (aManoIndex !== -1) {
+                            optionsList[aManoIndex] = { ...defaultNet, isFavorite: !!optionsList[aManoIndex].isFavorite };
+                        } else if (existingNetIndex === -1) {
                             // Añadir nueva red por defecto si no existe
                             optionsList.push({ ...defaultNet, isFavorite: false });
                         } else {
