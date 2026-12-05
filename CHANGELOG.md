@@ -17,6 +17,21 @@ Las versiones anteriores a la 3.00 están en los
 
 ## Sin publicar
 
+- **Ethereum ya viene en la lista de redes**, con su USDC. Si la habías agregado a mano, no
+  aparece repetida: tu fila se reemplaza en el mismo lugar.
+- **«Pasar USDC a otra red» ahora es «Pasar a otra red», y también mueve ETH.** Arriba elegís
+  de dónde sale y abajo adónde llega, con una flecha en el medio (tocala para invertir). La app
+  elige el camino sola y te lo muestra:
+  - ETH de Ethereum a Base: por el **puente oficial de Base**, sin terceros y sin comisión
+    (tarda 1 a 3 minutos).
+  - ETH de vuelta a Ethereum o entre Base y Arbitrum: por **Across**, en segundos.
+  - USDC entre redes: por **Circle**, como hasta ahora y sin comisión.
+- **Cambiar USDC por ETH (y al revés)**, en la misma red con Uniswap o de una red a otra con
+  Across. Útil cuando tenés USDC y te falta ETH para el gas.
+- Los caminos de terceros (Across y Uniswap) cobran una **comisión de ChatWallet del 0,25 %**,
+  siempre a la vista en el resumen antes de confirmar. Si el costo total supera el 10 % de lo
+  que pasás, te avisa en amarillo.
+
 ## 3.133 — 2026-12-03
 
 - **Explorador Ğ1 con cara nueva.** Los colores de ChatWallet (violeta en oscuro, claro como la app), letra de terminal, el gato ninja arriba y un botón ☀/☾ para elegir tema claro u oscuro; se acuerda de tu elección.

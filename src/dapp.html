@@ -2971,7 +2971,7 @@
                     <div class="w-full max-w-[480px] mx-auto px-4 pb-3 -mt-1">
                         <button type="button" id="cctpOpenBtn"
                             class="cctp-open w-full flex items-center justify-center gap-2 py-2 rounded-lg bg-gray-800 hover:bg-gray-700 text-sm text-gray-300 transition">
-                            <span aria-hidden="true">⇄</span><span data-i18n-key="cctp_open">Pasar USDC a otra red</span>
+                            <span aria-hidden="true">⇄</span><span data-i18n-key="cctp_open">Pasar a otra red</span>
                             <span class="cctp-badge hidden text-xs bg-indigo-600 text-white rounded-full px-2"></span>
                         </button>
                     </div>
@@ -3275,7 +3275,7 @@
                         </div>
                         <button type="button" id="balCctpBtn"
                             class="cctp-open w-full flex items-center justify-center gap-2 py-2 rounded-lg bg-gray-800 hover:bg-gray-700 text-sm text-gray-300 transition">
-                            <span aria-hidden="true">⇄</span><span data-i18n-key="cctp_open">Pasar USDC a otra red</span>
+                            <span aria-hidden="true">⇄</span><span data-i18n-key="cctp_open">Pasar a otra red</span>
                             <span class="cctp-badge hidden text-xs bg-indigo-600 text-white rounded-full px-2"></span>
                         </button>
                         <div id="balList" class="space-y-2"></div>
@@ -4333,28 +4333,54 @@
             </div>
         </div>
 
-        <!-- Pasar USDC a otra red (CCTP de Circle): ver cwCctpAbrir(). -->
+        <!-- Pasar a otra red: USDC por CCTP de Circle, ETH por el puente oficial de Base o
+             Across, y cambio USDC↔ETH (Uniswap en la misma red, Across entre redes).
+             Ver cwCctpAbrir() y cwPaseRecotizar(). -->
         <div id="cctpModal" class="fixed inset-0 bg-black/70 hidden items-center justify-center p-4 z-[60]">
-            <div class="bg-gray-800 rounded-xl px-6 pb-6 w-full max-w-sm space-y-3 max-h-[90dvh] overflow-y-auto">
-                <div class="sticky top-0 z-10 bg-gray-800 pt-6 pb-1 flex justify-between items-start gap-2">
-                    <h3 class="text-lg font-bold" data-i18n-key="cctp_title">Pasar USDC a otra red</h3>
+            <div class="bg-gray-800 rounded-xl px-5 pb-5 w-full max-w-sm space-y-3 max-h-[90dvh] overflow-y-auto">
+                <div class="sticky top-0 z-10 bg-gray-800 pt-5 pb-1 flex justify-between items-start gap-2">
+                    <h3 class="text-lg font-bold" data-i18n-key="cctp_title">Pasar a otra red</h3>
                     <button id="closeCctp" class="text-gray-400 hover:text-white text-2xl leading-none">&times;</button>
                 </div>
-                <p class="text-xs text-gray-400" data-i18n-key="cctp_intro">Circle quema tu USDC en una red y lo emite en la otra, 1 a 1, a tu misma dirección. Sin pools ni intermediarios que lo custodien.</p>
                 <div id="cctpPend" class="hidden space-y-2"></div>
-                <div class="grid grid-cols-2 gap-2">
-                    <label class="text-xs text-gray-400 space-y-1"><span data-i18n-key="cctp_from">Desde</span>
-                        <select id="cctpFrom" class="w-full bg-gray-700 rounded-lg px-2 py-2 text-sm text-white outline-none focus:ring-2 focus:ring-indigo-500"></select>
-                    </label>
-                    <label class="text-xs text-gray-400 space-y-1"><span data-i18n-key="cctp_to">Hacia</span>
-                        <select id="cctpTo" class="w-full bg-gray-700 rounded-lg px-2 py-2 text-sm text-white outline-none focus:ring-2 focus:ring-indigo-500"></select>
-                    </label>
+                <div class="flex flex-col">
+                    <div class="bg-gray-900/70 rounded-xl px-3 pt-3 pb-6 space-y-2">
+                        <div class="flex justify-between items-baseline gap-2">
+                            <span class="text-xs font-semibold tracking-wide text-gray-300" data-i18n-key="pase_from">SALE DE</span>
+                            <button type="button" id="cctpMax" class="text-xs text-indigo-300 hover:text-indigo-200 text-right"></button>
+                        </div>
+                        <div id="paseFromRedes" class="grid grid-cols-3 gap-1.5"></div>
+                        <div class="flex items-center gap-2">
+                            <input id="cctpAmount" type="text" inputmode="decimal" autocomplete="off" placeholder="0,00" aria-label="Monto"
+                                class="flex-grow min-w-0 w-0 bg-transparent text-3xl font-bold focus:outline-none">
+                            <div class="flex bg-gray-800 rounded-full p-0.5 shrink-0">
+                                <button type="button" data-pase-in="USDC" class="px-3 py-1.5 rounded-full text-sm font-semibold">USDC</button>
+                                <button type="button" data-pase-in="ETH" class="px-3 py-1.5 rounded-full text-sm font-semibold">ETH</button>
+                            </div>
+                        </div>
+                    </div>
+                    <button type="button" id="paseInvertir" aria-label="Invertir"
+                        class="self-center -my-5 relative z-10 w-12 h-12 rounded-full bg-indigo-600 hover:bg-indigo-500 text-white border-[5px] border-gray-800 flex items-center justify-center">
+                        <svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4v16"/><path d="m6 14 6 6 6-6"/></svg>
+                    </button>
+                    <div class="bg-gray-900/70 rounded-xl px-3 pt-6 pb-3 space-y-2">
+                        <div class="flex justify-between items-baseline gap-2">
+                            <span class="text-xs font-semibold tracking-wide text-gray-300" data-i18n-key="pase_to">LLEGA A</span>
+                            <span class="text-xs text-gray-400" data-i18n-key="pase_self">tu misma dirección</span>
+                        </div>
+                        <div id="paseToRedes" class="grid grid-cols-3 gap-1.5"></div>
+                        <div class="flex items-center gap-2">
+                            <p id="paseLlega" class="flex-grow min-w-0 truncate text-3xl font-bold text-emerald-300">≈ 0</p>
+                            <div class="flex bg-gray-800 rounded-full p-0.5 shrink-0">
+                                <button type="button" data-pase-out="USDC" class="px-3 py-1.5 rounded-full text-sm font-semibold">USDC</button>
+                                <button type="button" data-pase-out="ETH" class="px-3 py-1.5 rounded-full text-sm font-semibold">ETH</button>
+                            </div>
+                        </div>
+                        <p id="paseCambio" class="hidden text-xs text-amber-300"></p>
+                    </div>
                 </div>
-                <div class="flex gap-2">
-                    <input id="cctpAmount" type="text" inputmode="decimal" autocomplete="off" placeholder="0,00"
-                        class="flex-grow min-w-0 w-0 bg-gray-900 border border-gray-600 rounded-lg px-3 py-2 text-xl font-bold focus:outline-none focus:border-indigo-500">
-                    <button type="button" id="cctpMax" class="px-3 rounded-lg bg-gray-700 hover:bg-gray-600 text-sm font-semibold" data-i18n-key="cctp_max">Todo</button>
-                </div>
+                <div id="paseRuta" class="flex items-center gap-2 text-sm"></div>
+                <p id="paseIntro" class="text-xs text-gray-400"></p>
                 <div id="cctpSpeedRow" class="space-y-1">
                     <p class="text-xs text-gray-400" data-i18n-key="cctp_speed">Velocidad</p>
                     <div class="grid grid-cols-2 gap-2">
@@ -4362,7 +4388,7 @@
                         <button type="button" data-cctp-vel="estandar" class="py-2 rounded-lg bg-gray-700 text-sm" data-i18n-key="cctp_std">Estándar (~15 min)</button>
                     </div>
                 </div>
-                <div class="space-y-1">
+                <div id="cctpDeliveryRow" class="space-y-1">
                     <p class="text-xs text-gray-400" data-i18n-key="cctp_delivery">Al llegar</p>
                     <div class="grid grid-cols-2 gap-2">
                         <button type="button" data-cctp-ent="yo" class="py-2 rounded-lg bg-gray-700 text-sm" data-i18n-key="cctp_ent_yo">Lo recibo yo</button>
@@ -7259,8 +7285,8 @@
                 cwPintarValorPrincipal();
             }
 
-            // «Pasar USDC a otra red» en la billetera: sólo con USDC elegido en una red que CCTP
-            // conecta, o si hay una transferencia en marcha (para poder seguirla).
+            // «Pasar a otra red» en la billetera: con USDC elegido en una red que CCTP conecta o con
+            // ETH en Ethereum/Base/Arbitrum, o si hay algo en camino (para poder seguirlo).
             function cwCctpVisibilidad() {
                 const b = document.getElementById('cctpOpenBtn');
                 if (!b) return;
@@ -7268,9 +7294,12 @@
                 try {
                     const n = optionsList[currentTokenIndex];
                     const r = n && CW_CCTP_REDES[String(n.TOKEN_CHAINID)];
-                    ver = !redG1Activa() && !redXmrActiva() && !!r && !!n.TOKEN_ADDRESS
-                        && n.TOKEN_ADDRESS.toLowerCase() === r.usdc.toLowerCase();
-                    if (!ver && currentWallet) ver = cwCctpLista().some(cwCctpEnMarcha);
+                    const id = String(n?.TOKEN_CHAINID || '');
+                    ver = !redG1Activa() && !redXmrActiva() && !!r && (n.TOKEN_ADDRESS
+                        ? n.TOKEN_ADDRESS.toLowerCase() === r.usdc.toLowerCase()
+                        : CW_PASE_ETH.includes(id));   // ETH en Ethereum, Base o Arbitrum
+                    if (!ver && currentWallet) ver = cwCctpLista().some(cwCctpEnMarcha)
+                        || cwPaseLista().some(x => ['enviando', 'aprobando', 'saliendo', 'cambiando', 'llegando'].includes(x.estado));
                 } catch (e) { ver = false; }   // antes de que exista la tabla de CCTP
                 b.parentElement.classList.toggle('hidden', !ver);
             }
@@ -21572,12 +21601,318 @@
             function cwCctpRetomar() {
                 if (!currentWallet || isOffline) return;
                 for (const x of cwCctpLista()) if (x.burnTx && cwCctpEnMarcha(x)) cwCctpSeguir(x);
+                cwPaseRetomar();
                 cwCctpPintarPendientes();
             }
             window.cwCctpRetomar = cwCctpRetomar;
 
+            // ── Pasar a otra red: ETH y cambio de moneda (5/12/2026) ──
+            // Cuatro caminos, la app elige sola según moneda y redes:
+            //   'cctp'    USDC → USDC entre redes: Circle (lo de arriba). Gratis.
+            //   'oficial' ETH Ethereum → Base: el OptimismPortal de Base. Sin terceros, 1–3 min. Gratis.
+            //   'across'  el resto de ETH entre redes, y cambiar de moneda entre redes. Across arma la
+            //             transacción; la app SÓLO firma si va a su contrato conocido, en la red de
+            //             origen, por el monto exacto y con la comisión de ChatWallet adentro.
+            //   'uni'     cambiar USDC↔ETH en la misma red: SwapRouter02 de Uniswap directo (sin
+            //             API ni indexador). La comisión la separa el mismo router al final.
+            // ChatWallet cobra 0,25 % SÓLO en 'across' y 'uni', siempre a la vista en el resumen,
+            // a la misma dirección que la comisión de P2P.me (CW_COMISION_DIR, una EOA: sirve en
+            // todas las redes; verificado sin código en Ethereum, Base y Arbitrum el 5/12/2026).
+            const CW_PASE_ETH = ['1', '8453', '42161'];   // donde se mueve y se cambia ETH
+            const CW_PASE_FEE_BPS = 25n;                   // 0,25 %
+            const CW_ACROSS = '0x97CCDBea4632140639aD5eA9b944aa034eb15fD4';   // el mismo en las 3 redes (5/12/2026)
+            const CW_ACROSS_API = 'https://app.across.to/api';
+            const CW_BASE_PORTAL = '0x49048044D57e1C92A77f79988d21Fa8fAF74E97e';   // OptimismPortal de Base en Ethereum
+            const CW_NATIVO = '0x0000000000000000000000000000000000000000';
+            // Verificados en vivo el 5/12/2026: WETH9() del router coincide y el Quoter cotiza en 100/500/3000.
+            const CW_UNI = {
+                '1': { router: '0x68b3465833fb72A70ecDF485E0e4C7bD8665Fc45', quoter: '0x61fFE014bA17989E743c5F6cB21bF9697530B21e', weth: '0xC02aaA39b223FE8D0A0e5C4F27eAD9083C756Cc2' },
+                '8453': { router: '0x2626664c2603336E57B271c5C0b26F421741e481', quoter: '0x3d4e44Eb1374240CE5F1B871ab261CD16335B76a', weth: '0x4200000000000000000000000000000000000006' },
+                '42161': { router: '0x68b3465833fb72A70ecDF485E0e4C7bD8665Fc45', quoter: '0x61fFE014bA17989E743c5F6cB21bF9697530B21e', weth: '0x82aF49447D8a07e3bd95BD0d56f35241523fBab1' },
+            };
+            const CW_UNI_ABI_Q = ['function quoteExactInputSingle((address tokenIn,address tokenOut,uint256 amountIn,uint24 fee,uint160 sqrtPriceLimitX96)) returns (uint256 amountOut,uint160,uint32,uint256 gasEstimate)'];
+            const CW_UNI_ABI_R = [
+                'function multicall(uint256 deadline, bytes[] data) payable returns (bytes[])',
+                'function exactInputSingle((address tokenIn,address tokenOut,uint24 fee,address recipient,uint256 amountIn,uint256 amountOutMinimum,uint160 sqrtPriceLimitX96)) payable returns (uint256)',
+                'function unwrapWETH9WithFee(uint256 amountMinimum, address recipient, uint256 feeBips, address feeRecipient) payable',
+                'function sweepTokenWithFee(address token, uint256 amountMinimum, address recipient, uint256 feeBips, address feeRecipient) payable',
+            ];
+            const CW_BASE_PORTAL_ABI = ['function depositTransaction(address _to, uint256 _value, uint64 _gasLimit, bool _isCreation, bytes _data) payable'];
+            const CW_PASE_GAS = { oficial: 140000n, aprobar: 70000n, across: 200000n, uni: 230000n };
+            const CW_PASE_KEY = () => `cw-pase-${currentWallet?.address?.toLowerCase()}`;
+            const cwPaseDec = c => c === 'ETH' ? 18 : 6;
+            const cwPaseToken = (c, chain) => c === 'ETH' ? CW_NATIVO : CW_CCTP_REDES[chain].usdc;
+
+            function cwPaseLista() { return cwLeerJSON(CW_PASE_KEY(), []); }
+            function cwPaseGuardar(item) {
+                if (!currentWallet || window.__cwOlvidando || item.dueno !== currentWallet.address) return;
+                const l = cwPaseLista().filter(x => x.id !== item.id);
+                l.unshift(item);
+                try { localStorage.setItem(CW_PASE_KEY(), JSON.stringify(l.slice(0, 8))); } catch (e) { }
+                cwCctpPintarPendientes();
+            }
+            function cwPaseFmt(unidades, coin) {
+                if (coin !== 'ETH') return cwCctpFmt(unidades) + ' USDC';
+                const v = Number(ethers.formatEther(BigInt(unidades)));
+                return v.toLocaleString(cwCctpLang(), { maximumFractionDigits: v !== 0 && v < 0.001 ? 7 : 5 }) + ' ETH';
+            }
+            const cwPaseComision = u => u * CW_PASE_FEE_BPS / 10000n;
+
+            // Qué camino toma lo que está elegido.
+            function cwPaseRuta(p) {
+                if (p.coinIn === p.coinOut) {
+                    if (p.src === p.dst) return null;
+                    if (p.coinIn === 'USDC') return 'cctp';
+                    return p.src === '1' && p.dst === '8453' ? 'oficial' : 'across';
+                }
+                return p.src === p.dst ? 'uni' : 'across';
+            }
+
+            // ── Motor: puente oficial de Base ──
+            async function cwOficialCotizar({ monto }) {
+                const addr = currentWallet.address;
+                const provS = await cwCctpProv('1');
+                const [fd, nativoS] = await Promise.all([provS.getFeeData(), provS.getBalance(addr)]);
+                const saldo = nativoS;
+                const gasS = cwCctpPrecioGas(fd) * CW_PASE_GAS.oficial;
+                return { recibe: monto, saldo, gasS, nativoS, alcanzaGasS: nativoS >= monto + gasS * 3n / 2n, demora: t('pase_t_oficial') };
+            }
+            async function cwOficialEjecutar(q, item) {
+                const addr = currentWallet.address;
+                const provS = await cwCctpProv('1'), provD = await cwCctpProv('8453');
+                item.antesD = (await provD.getBalance(addr)).toString();
+                const portal = new ethers.Contract(CW_BASE_PORTAL, CW_BASE_PORTAL_ABI, currentWallet.connect(provS));
+                item.estado = 'enviando'; cwPaseGuardar(item);
+                const tx = await portal.depositTransaction(addr, q.monto, 100000n, false, '0x', { value: q.monto });
+                item.tx = tx.hash; item.estado = 'saliendo'; cwPaseGuardar(item);   // la espera la hace cwPaseSeguir
+            }
+
+            // ── Motor: Across (ETH entre redes y cambio entre redes) ──
+            async function cwAcrossPedir({ src, dst, coinIn, coinOut, monto }) {
+                const addr = currentWallet.address;
+                const qs = new URLSearchParams({
+                    tradeType: 'exactInput', amount: monto.toString(),
+                    inputToken: cwPaseToken(coinIn, src), originChainId: src,
+                    outputToken: cwPaseToken(coinOut, dst), destinationChainId: dst,
+                    depositor: addr, recipient: addr,
+                    appFee: '0.0025', appFeeRecipient: CW_COMISION_DIR,
+                });
+                const r = await withTimeout(fetch(`${CW_ACROSS_API}/swap/approval?${qs}`), 20000, 'across');
+                const d = await r.json().catch(() => ({}));
+                if (!r.ok || !d.swapTx) throw new Error(d.message || ('Across ' + r.status));
+                // Lo que se firma lo arma un tercero: se mira entero antes de aceptarlo.
+                const s = d.swapTx;
+                const valor = BigInt(s.value || 0);
+                const esperado = coinIn === 'ETH' ? monto : 0n;
+                if (String(s.chainId) !== String(src) || String(s.to).toLowerCase() !== CW_ACROSS.toLowerCase()
+                    || valor !== esperado || !String(s.data || '').toLowerCase().includes(CW_COMISION_DIR.slice(2).toLowerCase())
+                    || !/^0x[0-9a-f]+$/i.test(String(s.data || ''))) {
+                    console.warn('[pase] Across devolvió algo que no se reconoce', s);
+                    throw new Error(t('pase_err_router'));
+                }
+                const app = d.fees?.total?.details?.app;
+                return {
+                    // Su `gas` viene en 0 cuando no pudo simular (wallet sin historial): no se usa
+                    // para firmar (lo calcula la app contra la red) y para cotizar hay un piso.
+                    tx: { to: CW_ACROSS, data: s.data, value: valor, gas: BigInt(s.gas || 0) > CW_PASE_GAS.across ? BigInt(s.gas) : CW_PASE_GAS.across },
+                    recibe: BigInt(d.expectedOutputAmount), minimo: BigInt(d.minOutputAmount || d.expectedOutputAmount),
+                    segundos: Number(d.expectedFillTime) || 0,
+                    totalUsd: Number(d.fees?.total?.amountUsd) || 0, cwUsd: Number(app?.amountUsd) || 0,
+                    cwMonto: app ? BigInt(app.amount) : 0n, cwCoin: app?.token?.symbol === 'USDC' ? 'USDC' : 'ETH',
+                    vence: Number(d.quoteExpiryTimestamp) || 0,
+                };
+            }
+            async function cwAcrossCotizar(p) {
+                const addr = currentWallet.address;
+                const provS = await cwCctpProv(p.src);
+                const [a, fd, nativoS] = await Promise.all([cwAcrossPedir(p), provS.getFeeData(), provS.getBalance(addr)]);
+                let saldo = nativoS, permitido = 0n;
+                if (p.coinIn === 'USDC') {
+                    const u = new ethers.Contract(CW_CCTP_REDES[p.src].usdc, CW_CCTP_ABI_USDC, provS);
+                    [saldo, permitido] = await Promise.all([u.balanceOf(addr), u.allowance(addr, CW_ACROSS)]);
+                }
+                const gasS = cwCctpPrecioGas(fd) * (a.tx.gas + (p.coinIn === 'USDC' && permitido < p.monto ? CW_PASE_GAS.aprobar : 0n));
+                return { ...a, saldo, gasS, nativoS,
+                    alcanzaGasS: nativoS >= (p.coinIn === 'ETH' ? p.monto : 0n) + gasS * 3n / 2n,
+                    demora: t('pase_t_seg', { n: Math.max(2, a.segundos) }) };
+            }
+            async function cwAcrossEjecutar(q, item) {
+                const addr = currentWallet.address;
+                // Cotización nueva justo antes de firmar: la vieja vence en minutos y el precio se mueve.
+                const a = await cwAcrossPedir(q);
+                if (a.recibe * 1000n < q.recibe * 985n) throw new Error(t('pase_err_moved'));
+                const provS = await cwCctpProv(q.src);
+                const s = currentWallet.connect(provS);
+                let nonce = await provS.getTransactionCount(addr, 'pending');
+                if (q.coinIn === 'USDC') {
+                    const u = new ethers.Contract(CW_CCTP_REDES[q.src].usdc, CW_CCTP_ABI_USDC, s);
+                    if ((await u.allowance(addr, CW_ACROSS)) < q.monto) {
+                        item.estado = 'aprobando'; cwPaseGuardar(item);
+                        const tx = await u.approve(CW_ACROSS, q.monto, { nonce: nonce++ });   // exacto, nunca ilimitado
+                        const rc = await tx.wait();
+                        if (!rc || rc.status !== 1) throw new Error(t('cctp_err_approve'));
+                    }
+                }
+                item.estado = 'enviando'; item.recibe = a.recibe.toString(); cwPaseGuardar(item);
+                // Calcular el gas contra la red es además una simulación: si fuera a revertir, no sale.
+                const gas = await provS.estimateGas({ from: addr, to: a.tx.to, data: a.tx.data, value: a.tx.value });
+                const tx = await s.sendTransaction({ to: a.tx.to, data: a.tx.data, value: a.tx.value, nonce, gasLimit: gas * 12n / 10n });
+                item.tx = tx.hash; item.estado = 'saliendo'; cwPaseGuardar(item);   // la espera la hace cwPaseSeguir
+            }
+
+            // ── Motor: Uniswap en la misma red ──
+            async function cwUniPedir({ src, coinIn, monto }) {
+                const U = CW_UNI[src];
+                const quoter = new ethers.Contract(U.quoter, CW_UNI_ABI_Q, await cwCctpProv(src));
+                const tIn = coinIn === 'ETH' ? U.weth : CW_CCTP_REDES[src].usdc;
+                const tOut = coinIn === 'ETH' ? CW_CCTP_REDES[src].usdc : U.weth;
+                // Los tres pools de USDC/WETH: se queda el que más devuelve.
+                const res = await Promise.all([100, 500, 3000].map(fee =>
+                    quoter.quoteExactInputSingle.staticCall({ tokenIn: tIn, tokenOut: tOut, amountIn: monto, fee, sqrtPriceLimitX96: 0 })
+                        .then(r => ({ fee, out: r[0] })).catch(() => null)));
+                const mejor = res.filter(Boolean).sort((a, b) => (b.out > a.out ? 1 : -1))[0];
+                if (!mejor || mejor.out === 0n) throw new Error(t('pase_err_noroute'));
+                return { fee: mejor.fee, bruto: mejor.out, tIn, tOut };
+            }
+            async function cwUniCotizar(p) {
+                const addr = currentWallet.address;
+                const provS = await cwCctpProv(p.src);
+                const [u, fd, nativoS] = await Promise.all([cwUniPedir(p), provS.getFeeData(), provS.getBalance(addr)]);
+                let saldo = nativoS, permitido = 0n;
+                if (p.coinIn === 'USDC') {
+                    const c = new ethers.Contract(CW_CCTP_REDES[p.src].usdc, CW_CCTP_ABI_USDC, provS);
+                    [saldo, permitido] = await Promise.all([c.balanceOf(addr), c.allowance(addr, CW_UNI[p.src].router)]);
+                }
+                const cw = cwPaseComision(u.bruto);
+                const gasS = cwCctpPrecioGas(fd) * (CW_PASE_GAS.uni + (p.coinIn === 'USDC' && permitido < p.monto ? CW_PASE_GAS.aprobar : 0n));
+                return { ...u, recibe: u.bruto - cw, cwMonto: cw, cwCoin: p.coinOut, saldo, gasS, nativoS,
+                    alcanzaGasS: nativoS >= (p.coinIn === 'ETH' ? p.monto : 0n) + gasS * 3n / 2n, demora: t('pase_t_uni') };
+            }
+            async function cwUniEjecutar(q, item) {
+                const addr = currentWallet.address;
+                const U = CW_UNI[q.src];
+                const u = await cwUniPedir(q);
+                if (u.bruto * 1000n < q.bruto * 990n) throw new Error(t('pase_err_moved'));
+                const provS = await cwCctpProv(q.src);
+                const s = currentWallet.connect(provS);
+                let nonce = await provS.getTransactionCount(addr, 'pending');
+                if (q.coinIn === 'USDC') {
+                    const c = new ethers.Contract(CW_CCTP_REDES[q.src].usdc, CW_CCTP_ABI_USDC, s);
+                    if ((await c.allowance(addr, U.router)) < q.monto) {
+                        item.estado = 'aprobando'; cwPaseGuardar(item);
+                        const tx = await c.approve(U.router, q.monto, { nonce: nonce++ });
+                        const rc = await tx.wait();
+                        if (!rc || rc.status !== 1) throw new Error(t('cctp_err_approve'));
+                    }
+                }
+                // Si el precio se mueve más de 0,5 % entre la cotización y el bloque, revierte.
+                const minimo = u.bruto * 995n / 1000n;
+                const router = new ethers.Contract(U.router, CW_UNI_ABI_R, s);
+                const I = router.interface;
+                const ADDRESS_THIS = '0x0000000000000000000000000000000000000002';   // el router se lo queda para la comisión
+                const llamadas = [
+                    I.encodeFunctionData('exactInputSingle', [{ tokenIn: u.tIn, tokenOut: u.tOut, fee: u.fee, recipient: ADDRESS_THIS,
+                        amountIn: q.monto, amountOutMinimum: minimo, sqrtPriceLimitX96: 0 }]),
+                    q.coinOut === 'ETH'
+                        ? I.encodeFunctionData('unwrapWETH9WithFee', [minimo, addr, CW_PASE_FEE_BPS, CW_COMISION_DIR])
+                        : I.encodeFunctionData('sweepTokenWithFee', [u.tOut, minimo, addr, CW_PASE_FEE_BPS, CW_COMISION_DIR]),
+                ];
+                item.estado = 'cambiando'; item.recibe = (u.bruto - cwPaseComision(u.bruto)).toString(); cwPaseGuardar(item);
+                const deadline = Math.floor(Date.now() / 1000) + 20 * 60;
+                const tx = await router.multicall(deadline, llamadas, { value: q.coinIn === 'ETH' ? q.monto : 0n, nonce });
+                item.tx = tx.hash; cwPaseGuardar(item);   // la espera la hace cwPaseSeguir
+            }
+
+            async function cwPaseEjecutar(q) {
+                const item = {
+                    id: Date.now().toString(36) + Math.random().toString(36).slice(2, 6), dueno: currentWallet.address,
+                    ruta: q.ruta, src: q.src, dst: q.dst, coinIn: q.coinIn, coinOut: q.coinOut,
+                    monto: q.monto.toString(), recibe: q.recibe.toString(), estado: 'enviando', t: Date.now(),
+                };
+                cwPaseGuardar(item);
+                try {
+                    if (q.ruta === 'oficial') await cwOficialEjecutar(q, item);
+                    else if (q.ruta === 'across') await cwAcrossEjecutar(q, item);
+                    else await cwUniEjecutar(q, item);
+                    if (typeof updateBalance === 'function') updateBalance();
+                } catch (e) {
+                    console.warn('[pase]', e);
+                    item.estado = 'error'; item.err = cwCctpErr(e); cwPaseGuardar(item);
+                    return item;
+                }
+                cwPaseSeguir(item);
+                return item;
+            }
+
+            function cwPaseTerminado(item) {
+                item.estado = 'listo'; item.fin = item.fin || Date.now(); delete item.err; cwPaseGuardar(item);
+                if (item.coinOut === 'USDC') cwCctpAsegurarRed(item.dst);
+                cwNotify({ type: 'success', title: t('pase_done_title'),
+                    body: t('pase_done', { n: cwPaseFmt(item.recibe, item.coinOut), red: CW_CCTP_REDES[item.dst].nombre }), duration: 6000 });
+                if (typeof updateBalance === 'function') updateBalance();
+                if (document.getElementById('balancesView')?.classList.contains('active')) cwPintarBalances(true);
+            }
+
+            // Espera la llegada. Oficial: mira el saldo de Base. Across: pregunta su estado (y si
+            // nadie lo completa, Across devuelve en origen). Se puede llamar al volver a abrir la app.
+            const cwPaseCorriendo = new Set();
+            async function cwPaseSeguir(item) {
+                if (!item.tx || item.estado === 'listo' || cwPaseCorriendo.has(item.id)) return;
+                cwPaseCorriendo.add(item.id);
+                const sigue = () => currentWallet && !window.__cwOlvidando && currentWallet.address === item.dueno;
+                const tope = Date.now() + 45 * 60000;
+                try {
+                    if (item.estado !== 'llegando') {
+                        // Ya salió: un corte de red mientras se espera NO es un error, se sigue mirando.
+                        let rc = null;
+                        while (!rc) {
+                            if (!sigue()) return;
+                            rc = await cwCctpProv(item.src).then(p => p.getTransactionReceipt(item.tx)).catch(() => null);
+                            if (!rc) { if (Date.now() > tope) throw new Error(t('pase_err_slow')); await cwCctpDormir(3000); }
+                        }
+                        if (rc.status !== 1) {
+                            // Revirtió: no se movió nada (sólo se gastó el gas). Sin tx, el aviso lo dice así.
+                            delete item.tx;
+                            throw new Error(item.ruta === 'uni' ? t('pase_err_swap') : t('cctp_err_burn'));
+                        }
+                        if (item.ruta === 'uni') { cwPaseTerminado(item); return; }
+                        item.estado = 'llegando'; delete item.err; cwPaseGuardar(item);
+                    }
+                    for (; ;) {
+                        if (!sigue()) return;
+                        if (item.ruta === 'oficial') {
+                            const ahora = await (await cwCctpProv(item.dst)).getBalance(item.dueno).catch(() => null);
+                            // Llega lo mismo que salió; un margen por si en el medio pagaste gas en Base.
+                            if (ahora !== null && ahora >= BigInt(item.antesD || 0) + BigInt(item.monto) * 98n / 100n) break;
+                        } else {
+                            const r = await fetch(`${CW_ACROSS_API}/deposit/status?originChainId=${item.src}&depositTxnRef=${item.tx}`).catch(() => null);
+                            const d = r ? await r.json().catch(() => ({})) : {};
+                            if (d.status === 'filled') { if (d.fillTx) item.llegadaTx = d.fillTx; break; }
+                            if (d.status === 'refunded' || d.status === 'expired') {
+                                item.estado = 'devuelto'; item.fin = Date.now(); cwPaseGuardar(item);
+                                if (typeof updateBalance === 'function') updateBalance();
+                                return;
+                            }
+                        }
+                        if (Date.now() > tope) throw new Error(t('pase_err_slow'));
+                        await cwCctpDormir(item.ruta === 'oficial' ? 10000 : 4000);
+                    }
+                    cwPaseTerminado(item);
+                } catch (e) {
+                    console.warn('[pase] seguir', e);
+                    item.estado = 'error'; item.err = cwCctpErr(e); cwPaseGuardar(item);
+                } finally {
+                    cwPaseCorriendo.delete(item.id);
+                }
+            }
+            function cwPaseRetomar() {
+                if (!currentWallet || isOffline) return;
+                for (const x of cwPaseLista()) if (x.tx && ['saliendo', 'cambiando', 'llegando'].includes(x.estado)) cwPaseSeguir(x);
+            }
+
             // ── La ficha ──
             const cwCctpUi = { saldos: {}, q: null, confirmar: false, gen: 0, rapido: true, entrega: null };
+            const cwPase = { coinIn: 'USDC', coinOut: 'USDC', src: '8453', dst: '1' };
 
             function cwCctpTextoEstado(x) {
                 const S = CW_CCTP_REDES[x.src], D = CW_CCTP_REDES[x.dst];
@@ -21595,31 +21930,53 @@
                     default: return x.estado;
                 }
             }
+            function cwPaseTextoEstado(x) {
+                const S = CW_CCTP_REDES[x.src], D = CW_CCTP_REDES[x.dst];
+                switch (x.estado) {
+                    case 'aprobando': return t('pase_st_approve', { c: x.coinIn });
+                    case 'enviando': return t('pase_st_send', { red: S.nombre });
+                    case 'saliendo': return t('pase_st_wait', { red: S.nombre });
+                    case 'cambiando': return t('pase_st_swap', { red: S.nombre });
+                    case 'llegando': return t('pase_st_coming', { red: D.nombre });
+                    case 'listo': return t('pase_done', { n: cwPaseFmt(x.recibe, x.coinOut), red: D.nombre });
+                    case 'devuelto': return t('pase_st_refund', { n: cwPaseFmt(x.monto, x.coinIn), red: S.nombre });
+                    case 'error': return t('cctp_st_error', { err: x.err || '?' }) + ' '
+                        + (x.tx ? t('pase_st_error_sent') : t('cctp_st_error_nothing'));
+                    default: return x.estado;
+                }
+            }
 
             function cwCctpPintarPendientes() {
                 cwCctpVisibilidad();
-                const enMarcha = currentWallet ? cwCctpLista().filter(cwCctpEnMarcha).length : 0;
+                const cctp = currentWallet ? cwCctpLista() : [], pase = currentWallet ? cwPaseLista() : [];
+                const enMarchaPase = x => !['listo', 'error', 'devuelto', 'archivado'].includes(x.estado);
+                const enMarcha = cctp.filter(cwCctpEnMarcha).length + pase.filter(enMarchaPase).length;
                 document.querySelectorAll('.cctp-badge').forEach(b => {
                     b.textContent = t('cctp_badge', { n: enMarcha });
                     b.classList.toggle('hidden', !enMarcha);
                 });
                 const cont = document.getElementById('cctpPend');
                 if (!cont) return;
-                const lista = currentWallet ? cwCctpLista().filter(x => x.estado !== 'archivado').slice(0, 5) : [];
+                const lista = [...cctp.map(x => ({ x, tipo: 'cctp' })), ...pase.map(x => ({ x, tipo: 'pase' }))]
+                    .filter(({ x }) => x.estado !== 'archivado').sort((a, b) => b.x.t - a.x.t).slice(0, 5);
                 cont.classList.toggle('hidden', !lista.length);
-                cont.innerHTML = lista.map(x => {
+                cont.innerHTML = lista.map(({ x, tipo }) => {
                     const S = CW_CCTP_REDES[x.src], D = CW_CCTP_REDES[x.dst];
                     if (!S || !D) return '';
-                    const color = x.estado === 'listo' ? 'text-emerald-400' : x.estado === 'error' ? 'text-red-400' : 'text-gray-300';
+                    const color = x.estado === 'listo' ? 'text-emerald-400' : x.estado === 'error' ? 'text-red-400' : x.estado === 'devuelto' ? 'text-amber-300' : 'text-gray-300';
                     const enlace = (h, red, txt) => h ? `<a href="${escHtml(red.tx + h)}" target="_blank" rel="noopener" class="underline text-indigo-300">${escHtml(txt)}</a>` : '';
-                    const enlaces = [enlace(x.burnTx, S, t('cctp_link_out', { red: S.nombre })), enlace(x.mintTx, D, t('cctp_link_in', { red: D.nombre }))].filter(Boolean).join(' · ');
-                    const reintentar = x.estado === 'error' && x.burnTx
-                        ? `<button type="button" class="cctp-retry px-3 py-1 rounded bg-indigo-600 hover:bg-indigo-500 text-xs font-bold" data-id="${escHtml(x.id)}">${escHtml(t('cctp_retry'))}</button>` : '';
-                    const quitar = !cwCctpEnMarcha(x) && !reintentar
-                        ? `<button type="button" class="cctp-hide text-gray-500 hover:text-white text-lg leading-none" data-id="${escHtml(x.id)}" aria-label="×">&times;</button>` : '';
+                    const salida = tipo === 'cctp' ? x.burnTx : x.tx, llegada = tipo === 'cctp' ? x.mintTx : x.llegadaTx;
+                    const enlaces = [enlace(salida, S, t('cctp_link_out', { red: S.nombre })), enlace(llegada, D, t('cctp_link_in', { red: D.nombre }))].filter(Boolean).join(' · ');
+                    const reintentar = x.estado === 'error' && salida
+                        ? `<button type="button" class="cctp-retry px-3 py-1 rounded bg-indigo-600 hover:bg-indigo-500 text-xs font-bold" data-id="${escHtml(x.id)}" data-tipo="${tipo}">${escHtml(t('cctp_retry'))}</button>` : '';
+                    const quitar = !(tipo === 'cctp' ? cwCctpEnMarcha(x) : enMarchaPase(x)) && !reintentar
+                        ? `<button type="button" class="cctp-hide text-gray-500 hover:text-white text-lg leading-none" data-id="${escHtml(x.id)}" data-tipo="${tipo}" aria-label="×">&times;</button>` : '';
+                    const titulo = tipo === 'cctp'
+                        ? `${cwCctpFmt(x.monto)} USDC · ${S.nombre} → ${D.nombre}`
+                        : `${cwPaseFmt(x.monto, x.coinIn)} · ${S.nombre} → ${x.coinOut !== x.coinIn ? x.coinOut + ' · ' : ''}${D.nombre}`;
                     return `<div class="cctp-item bg-gray-900/60 rounded-lg p-3 text-sm space-y-1" data-id="${escHtml(x.id)}" data-estado="${escHtml(x.estado)}">
-                        <div class="flex justify-between gap-2"><span class="font-semibold">${escHtml(cwCctpFmt(x.monto))} USDC · ${escHtml(S.nombre)} → ${escHtml(D.nombre)}</span>${quitar}</div>
-                        <p class="cctp-item-estado ${color}">${escHtml(cwCctpTextoEstado(x))}</p>
+                        <div class="flex justify-between gap-2"><span class="font-semibold">${escHtml(titulo)}</span>${quitar}</div>
+                        <p class="cctp-item-estado ${color}">${escHtml(tipo === 'cctp' ? cwCctpTextoEstado(x) : cwPaseTextoEstado(x))}</p>
                         ${enlaces ? `<p class="text-xs">${enlaces}</p>` : ''}
                         ${reintentar}
                     </div>`;
@@ -21627,33 +21984,78 @@
             }
 
             function cwCctpMontoInput() {
+                const dec = cwPaseDec(cwPase.coinIn);
                 const v = (document.getElementById('cctpAmount').value || '').trim().replace(',', '.');
-                if (!/^\d*\.?\d{0,6}$/.test(v) || !v || v === '.') return null;
-                try { const u = ethers.parseUnits(v, 6); return u > 0n ? u : null; } catch (e) { return null; }
+                if (!new RegExp(`^\\d*\\.?\\d{0,${dec}}$`).test(v) || !v || v === '.') return null;
+                try { const u = ethers.parseUnits(v, dec); return u > 0n ? u : null; } catch (e) { return null; }
             }
 
-            function cwCctpPintarSelects() {
-                const fromSel = document.getElementById('cctpFrom'), toSel = document.getElementById('cctpTo');
-                const opciones = (sel, excluir) => {
-                    const actual = sel.value;
-                    sel.innerHTML = Object.entries(CW_CCTP_REDES).filter(([id]) => id !== excluir).map(([id, r]) => {
-                        const s = cwCctpUi.saldos[id];
-                        const txt = r.nombre + (s === undefined ? '' : s === null ? ' · ?' : ` · ${cwCctpFmt(s)}`);
-                        return `<option value="${id}">${escHtml(txt)}</option>`;
-                    }).join('');
-                    if ([...sel.options].some(o => o.value === actual)) sel.value = actual;
+            // Redes que se pueden elegir con la moneda de cada lado.
+            function cwPaseRedes() {
+                return cwPase.coinIn === 'ETH' || cwPase.coinOut === 'ETH' ? CW_PASE_ETH : Object.keys(CW_CCTP_REDES);
+            }
+            function cwPaseNormalizar() {
+                const redes = cwPaseRedes();
+                if (!redes.includes(cwPase.src)) cwPase.src = redes.includes('8453') ? '8453' : redes[0];
+                if (!redes.includes(cwPase.dst)) cwPase.dst = cwPase.src === '1' ? '8453' : '1';
+                if (cwPase.coinIn === cwPase.coinOut && cwPase.src === cwPase.dst) cwPase.dst = cwPase.src === '1' ? '8453' : '1';
+            }
+            const CW_PASE_PUNTO = { '1': 'bg-indigo-300', '8453': 'bg-blue-500', '42161': 'bg-sky-400', '10': 'bg-red-400', '137': 'bg-violet-400' };
+            function cwPasePintar() {
+                cwPaseNormalizar();
+                const redes = cwPaseRedes();
+                const chip = (id, lado) => {
+                    const r = CW_CCTP_REDES[id];
+                    const sel = (lado === 'src' ? cwPase.src : cwPase.dst) === id;
+                    const off = lado === 'dst' && cwPase.coinIn === cwPase.coinOut && id === cwPase.src;
+                    return `<button type="button" data-pase-${lado}="${id}" ${off ? 'disabled' : ''} aria-pressed="${sel}"
+                        class="h-9 rounded-full text-xs flex items-center justify-center gap-1.5 truncate px-2 ${sel ? 'bg-indigo-600 text-white' : 'bg-gray-700 text-gray-200'} disabled:opacity-30">
+                        <span class="w-2 h-2 rounded-full shrink-0 ${CW_PASE_PUNTO[id] || 'bg-gray-400'}"></span>${escHtml(r.nombre)}</button>`;
                 };
-                opciones(fromSel, null);
-                opciones(toSel, fromSel.value);
+                document.getElementById('paseFromRedes').innerHTML = redes.map(id => chip(id, 'src')).join('');
+                document.getElementById('paseToRedes').innerHTML = redes.map(id => chip(id, 'dst')).join('');
+                document.querySelectorAll('[data-pase-in]').forEach(b => {
+                    const on = b.dataset.paseIn === cwPase.coinIn;
+                    b.className = `px-3 py-1.5 rounded-full text-sm font-semibold ${on ? 'bg-indigo-600 text-white' : 'text-gray-300'}`;
+                    b.setAttribute('aria-pressed', on);
+                });
+                document.querySelectorAll('[data-pase-out]').forEach(b => {
+                    const on = b.dataset.paseOut === cwPase.coinOut;
+                    b.className = `px-3 py-1.5 rounded-full text-sm font-semibold ${on ? 'bg-indigo-600 text-white' : 'text-gray-300'}`;
+                    b.setAttribute('aria-pressed', on);
+                });
+                const sal = cwCctpUi.saldos[cwPase.src]?.[cwPase.coinIn];
+                document.getElementById('cctpMax').textContent = sal === undefined ? '' : sal === null ? '?'
+                    : t('pase_saldo', { n: cwPaseFmt(sal, cwPase.coinIn) });
+                const cambio = document.getElementById('paseCambio');
+                cambio.classList.toggle('hidden', cwPase.coinIn === cwPase.coinOut);
+                cambio.textContent = t('pase_cambio', { a: cwPase.coinIn, b: cwPase.coinOut });
+                const ruta = cwPaseRuta(cwPase);
+                const S = CW_CCTP_REDES[cwPase.src], D = CW_CCTP_REDES[cwPase.dst];
+                document.getElementById('cctpSpeedRow').classList.toggle('hidden', ruta !== 'cctp');
+                document.getElementById('cctpDeliveryRow').classList.toggle('hidden', ruta !== 'cctp');
+                const nombreRuta = !ruta ? '' : ruta === 'across' && cwPase.coinIn !== cwPase.coinOut ? t('pase_ruta_across_uni') : t('pase_ruta_' + ruta);
+                const punto = id => `<span class="w-2 h-2 rounded-full shrink-0 ${CW_PASE_PUNTO[id] || 'bg-gray-400'}"></span>`;
+                document.getElementById('paseRuta').innerHTML = ruta === 'uni'
+                    ? `<span class="flex items-center gap-1.5 font-semibold">${punto(cwPase.src)}${escHtml(S.nombre)}</span><span class="px-2 py-0.5 rounded-full bg-indigo-950 text-indigo-200 text-xs">${escHtml(nombreRuta)}</span>`
+                    : `<span class="flex items-center gap-1.5 font-semibold shrink-0">${punto(cwPase.src)}${escHtml(S.nombre)}</span>
+                       <span class="flex-1 flex items-center min-w-0"><span class="flex-1 min-w-[10px] h-0.5 bg-indigo-500"></span><span class="px-2 py-0.5 rounded-full bg-indigo-950 text-indigo-200 text-xs whitespace-nowrap truncate min-w-0">${escHtml(nombreRuta)}</span><span class="flex-1 min-w-[10px] h-0.5 bg-indigo-500"></span><svg aria-hidden="true" width="10" height="12" viewBox="0 0 10 12" class="shrink-0"><path d="M0 0 10 6 0 12z" fill="#6366f1"/></svg></span>
+                       <span class="flex items-center gap-1.5 font-semibold shrink-0">${punto(cwPase.dst)}${escHtml(D.nombre)}</span>`;
+                document.getElementById('paseIntro').textContent = ruta ? t('pase_via_' + ruta, { src: S.nombre, dst: D.nombre }) : '';
+                document.getElementById('cctpAmount').placeholder = cwPase.coinIn === 'ETH' ? '0,000' : '0,00';
             }
 
             async function cwCctpLeerSaldos() {
                 const addr = currentWallet.address;
                 await Promise.all(Object.entries(CW_CCTP_REDES).map(async ([id, r]) => {
+                    const fila = cwCctpUi.saldos[id] = cwCctpUi.saldos[id] || {};
                     try {
-                        const c = new ethers.Contract(r.usdc, CW_CCTP_ABI_USDC, await cwCctpProv(id));
-                        cwCctpUi.saldos[id] = await withTimeout(c.balanceOf(addr), 8000, 'usdc');
-                    } catch (e) { cwCctpUi.saldos[id] = null; }
+                        const p = await cwCctpProv(id);
+                        const c = new ethers.Contract(r.usdc, CW_CCTP_ABI_USDC, p);
+                        const [u, e] = await Promise.all([withTimeout(c.balanceOf(addr), 8000, 'usdc'),
+                            CW_PASE_ETH.includes(id) ? withTimeout(p.getBalance(addr), 8000, 'eth') : Promise.resolve(null)]);
+                        fila.USDC = u; fila.ETH = e;
+                    } catch (e) { fila.USDC = null; fila.ETH = null; }
                 }));
             }
 
@@ -21668,28 +22070,37 @@
                 });
             }
 
-            // Recalcula la cotización con lo que hay en la ficha. Cualquier cambio anula el
-            // «Confirmar» pendiente: lo que se confirma es siempre lo que se ve.
+            // Recalcula con lo que hay en la ficha. Cualquier cambio anula el «Confirmar»
+            // pendiente: lo que se confirma es siempre lo que se ve.
             async function cwCctpRecotizar() {
                 const gen = ++cwCctpUi.gen;
                 cwCctpUi.q = null; cwCctpUi.confirmar = false;
                 const quote = document.getElementById('cctpQuote'), err = document.getElementById('cctpErr'), go = document.getElementById('cctpGo');
-                const src = document.getElementById('cctpFrom').value, dst = document.getElementById('cctpTo').value;
+                const llega = document.getElementById('paseLlega');
+                const p = { ...cwPase };
+                const ruta = cwPaseRuta(p);
                 const monto = cwCctpMontoInput();
                 err.classList.add('hidden');
                 go.disabled = true;
                 go.textContent = t('cctp_review');
-                if (!monto) { quote.innerHTML = `<p class="text-gray-400">${escHtml(t('cctp_enter_amount'))}</p>`; return; }
+                llega.textContent = '≈ 0';
+                if (!ruta) { quote.innerHTML = ''; err.textContent = t('pase_err_same'); err.classList.remove('hidden'); return; }
+                if (!monto) { quote.innerHTML = `<p class="text-gray-400">${escHtml(t('pase_enter_amount'))}</p>`; return; }
                 quote.innerHTML = `<p class="text-gray-400">${escHtml(t('cctp_quoting'))}</p>`;
+                const S = CW_CCTP_REDES[p.src], D = CW_CCTP_REDES[p.dst];
                 let q;
                 try {
-                    // La entrega se elige sola la primera vez: por tu cuenta si tenés gas en destino.
-                    const entrega = cwCctpUi.entrega || 'yo';
-                    q = await cwCctpCotizar({ src, dst, monto, rapido: cwCctpUi.rapido, entrega });
-                    if (!cwCctpUi.entrega && !q.alcanzaGasD) {
-                        cwCctpSetModo('ent', 'circle');
-                        q = await cwCctpCotizar({ src, dst, monto, rapido: cwCctpUi.rapido, entrega: 'circle' });
-                    } else if (!cwCctpUi.entrega) cwCctpSetModo('ent', 'yo');
+                    if (ruta === 'cctp') {
+                        // La entrega se elige sola la primera vez: por tu cuenta si tenés gas en destino.
+                        const entrega = cwCctpUi.entrega || 'yo';
+                        q = await cwCctpCotizar({ src: p.src, dst: p.dst, monto, rapido: cwCctpUi.rapido, entrega });
+                        if (!cwCctpUi.entrega && !q.alcanzaGasD) {
+                            cwCctpSetModo('ent', 'circle');
+                            q = await cwCctpCotizar({ src: p.src, dst: p.dst, monto, rapido: cwCctpUi.rapido, entrega: 'circle' });
+                        } else if (!cwCctpUi.entrega) cwCctpSetModo('ent', 'yo');
+                    } else if (ruta === 'oficial') q = await cwOficialCotizar({ monto });
+                    else if (ruta === 'across') q = await cwAcrossCotizar({ ...p, monto });
+                    else q = await cwUniCotizar({ ...p, monto });
                 } catch (e) {
                     if (gen !== cwCctpUi.gen) return;
                     quote.innerHTML = '';
@@ -21698,27 +22109,46 @@
                     return;
                 }
                 if (gen !== cwCctpUi.gen) return;
-                const S = CW_CCTP_REDES[src], D = CW_CCTP_REDES[dst];
-                document.getElementById('cctpSpeedRow').classList.toggle('hidden', !q.hayRapido);
-                const filas = [
-                    [t('cctp_q_out'), `${cwCctpFmt(q.monto)} USDC · ${S.nombre}`],
-                    [t('cctp_q_fee'), q.comision > 0n ? `${q.entrega === 'circle' || q.rapido ? t('cctp_q_upto') + ' ' : ''}${cwCctpFmt(q.comision)} USDC` : t('cctp_q_nofee')],
-                    [t('cctp_q_in'), `≈ ${cwCctpFmt(q.recibe > 0n ? q.recibe : 0n)} USDC · ${D.nombre}`],
-                    [t('cctp_q_time'), q.rapido ? t('cctp_q_time_fast') : (src === '137' ? t('cctp_q_time_fast') : t('cctp_q_time_std'))],
-                    [t('cctp_q_gas_src', { red: S.nombre }), `≈ ${cwCctpFmtGas(q.gasS)} ${S.gas}`],
-                ];
-                if (q.entrega === 'yo') filas.push([t('cctp_q_gas_dst', { red: D.nombre }), `≈ ${cwCctpFmtGas(q.gasD)} ${D.gas}`]);
+                q = { ...q, ruta, src: p.src, dst: p.dst, coinIn: p.coinIn, coinOut: p.coinOut, monto };
+                const recibe = q.recibe > 0n ? q.recibe : 0n;
+                llega.textContent = '≈ ' + cwPaseFmt(recibe, p.coinOut).replace(/ (ETH|USDC)$/, '');
+                const filas = [[t('cctp_q_in'), `≈ ${cwPaseFmt(recibe, p.coinOut)} · ${D.nombre}`]];
+                if (ruta === 'cctp') {
+                    filas.push([t('cctp_q_fee'), q.comision > 0n ? `${q.entrega === 'circle' || q.rapido ? t('cctp_q_upto') + ' ' : ''}${cwCctpFmt(q.comision)} USDC` : t('cctp_q_nofee')]);
+                    filas.push([t('cctp_q_time'), q.rapido || p.src === '137' ? t('cctp_q_time_fast') : t('cctp_q_time_std')]);
+                } else {
+                    if (ruta === 'across') {
+                        filas.push([t('pase_q_total'), `≈ ${q.totalUsd.toLocaleString(cwCctpLang(), { maximumFractionDigits: 2, minimumFractionDigits: 2 })} USD`]);
+                        filas.push([t('pase_q_cw'), `${cwPaseFmt(q.cwMonto, q.cwCoin)} (≈ ${q.cwUsd.toLocaleString(cwCctpLang(), { maximumFractionDigits: 2, minimumFractionDigits: 2 })} USD)`]);
+                    } else if (ruta === 'uni') {
+                        filas.push([t('pase_q_cw'), cwPaseFmt(q.cwMonto, q.cwCoin)]);
+                    } else filas.push([t('pase_q_fee'), t('cctp_q_nofee')]);
+                    filas.push([t('cctp_q_time'), q.demora]);
+                }
+                filas.push([t('cctp_q_gas_src', { red: S.nombre }), `≈ ${cwCctpFmtGas(q.gasS)} ETH`]);
+                if (ruta === 'cctp' && q.entrega === 'yo') filas.push([t('cctp_q_gas_dst', { red: D.nombre }), `≈ ${cwCctpFmtGas(q.gasD)} ${D.gas}`]);
                 quote.innerHTML = filas.map(([k, v]) => `<div class="flex justify-between gap-3"><span class="text-gray-400">${escHtml(k)}</span><span class="text-right font-semibold">${escHtml(v)}</span></div>`).join('')
                     + `<p class="text-xs text-gray-500 pt-1">${escHtml(t('cctp_q_to_self'))}</p>`;
-                document.getElementById('cctpDeliveryNote').textContent = q.entrega === 'circle'
+                if (ruta === 'cctp') document.getElementById('cctpDeliveryNote').textContent = q.entrega === 'circle'
                     ? t('cctp_ent_circle_note', { n: cwCctpFmt(q.entregaCircle) })
                     : t('cctp_ent_yo_note', { red: D.nombre, gas: D.gas });
                 let problema = '';
-                if (q.saldo < q.monto) problema = t('cctp_err_balance', { n: cwCctpFmt(q.saldo), red: S.nombre });
+                if (q.saldo < monto) problema = t('pase_err_balance', { n: cwPaseFmt(q.saldo, p.coinIn), red: S.nombre });
                 else if (q.recibe <= 0n) problema = t('cctp_err_too_small');
-                else if (!q.alcanzaGasS) problema = t('cctp_err_gas', { gas: S.gas, red: S.nombre });
-                else if (q.entrega === 'yo' && !q.alcanzaGasD) problema = t('cctp_err_gas_dst', { gas: D.gas, red: D.nombre });
+                else if (!q.alcanzaGasS) problema = t('cctp_err_gas', { gas: 'ETH', red: S.nombre });
+                else if (ruta === 'cctp' && q.entrega === 'yo' && !q.alcanzaGasD) problema = t('cctp_err_gas_dst', { gas: D.gas, red: D.nombre });
                 if (problema) { err.textContent = problema; err.classList.remove('hidden'); return; }
+                // Un costo que se come más del 10 % de lo que pasás se avisa en amarillo (no se frena).
+                let montoUsd = 0;
+                if (ruta === 'across') {
+                    if (p.coinIn === 'USDC') montoUsd = Number(monto) / 1e6;
+                    else if (p.coinOut === 'USDC') montoUsd = Number(recibe) / 1e6 + q.totalUsd;
+                    else if (q.cwMonto > 0n && q.cwUsd > 0) montoUsd = Number(ethers.formatEther(monto)) * q.cwUsd / Number(ethers.formatUnits(q.cwMonto, cwPaseDec(q.cwCoin)));
+                }
+                if (montoUsd > 0 && q.totalUsd / montoUsd > 0.10) {
+                    err.textContent = t('pase_warn_cost', { n: Math.round(100 * q.totalUsd / montoUsd) });
+                    err.classList.replace('text-red-400', 'text-amber-300'); err.classList.remove('hidden');
+                } else err.classList.replace('text-amber-300', 'text-red-400');
                 cwCctpUi.q = q;
                 go.disabled = false;
             }
@@ -21731,21 +22161,26 @@
                 cwCctpUi.tocado = false;
                 cwCctpSetModo('vel', cwCctpUi.rapido ? 'rapido' : 'estandar');
                 cwCctpSetModo('ent', '');
+                // Lo que tenés abierto en la billetera decide la moneda y la red de salida.
+                const n = optionsList[currentTokenIndex] || {};
+                const abierta = String(n.TOKEN_CHAINID || '');
+                const esNativo = !n.TOKEN_ADDRESS && CW_PASE_ETH.includes(abierta);
+                cwPase.coinIn = cwPase.coinOut = esNativo ? 'ETH' : 'USDC';
+                if (CW_CCTP_REDES[abierta]) cwPase.src = abierta;
+                cwPase.dst = cwPase.src === '1' ? '8453' : '1';
                 cwCctpPintarPendientes();
                 cwCctpRetomar();
-                cwCctpPintarSelects();
+                cwPaseRetomar();
+                cwPasePintar();
                 document.getElementById('cctpQuote').innerHTML = `<p class="text-gray-400">${escHtml(t('cctp_loading'))}</p>`;
                 await cwCctpLeerSaldos();
-                // Si mientras se leían los saldos elegiste las redes a mano, se respeta tu elección.
-                if (cwCctpUi.tocado) { cwCctpPintarSelects(); return; }
-                // Origen: la red que tenés abierta si es una de estas; si no, donde más USDC hay.
-                const fromSel = document.getElementById('cctpFrom');
-                const abierta = String(optionsList[currentTokenIndex]?.TOKEN_CHAINID || '');
-                const conMas = Object.entries(cwCctpUi.saldos).filter(([, s]) => s).sort((a, b) => (b[1] > a[1] ? 1 : -1))[0]?.[0];
-                fromSel.value = CW_CCTP_REDES[abierta] && cwCctpUi.saldos[abierta] ? abierta : (conMas || '8453');
-                cwCctpPintarSelects();
-                const toSel = document.getElementById('cctpTo');
-                toSel.value = fromSel.value === '1' ? '8453' : '1';
+                if (!cwCctpUi.tocado && !(cwCctpUi.saldos[cwPase.src]?.[cwPase.coinIn] > 0n)) {
+                    // Sin saldo en la red abierta: sale de donde más hay de esa moneda.
+                    const conMas = cwPaseRedes().filter(id => cwCctpUi.saldos[id]?.[cwPase.coinIn])
+                        .sort((a, b) => (cwCctpUi.saldos[b][cwPase.coinIn] > cwCctpUi.saldos[a][cwPase.coinIn] ? 1 : -1))[0];
+                    if (conMas) { cwPase.src = conMas; cwPase.dst = conMas === '1' ? '8453' : '1'; }
+                }
+                cwPasePintar();
                 cwCctpRecotizar();
             }
             window.cwCctpAbrir = cwCctpAbrir;
@@ -21754,30 +22189,56 @@
                 const modal = document.getElementById('cctpModal');
                 if (!modal) return;
                 const cerrar = () => { modal.classList.add('hidden'); modal.classList.remove('flex'); };
+                const cambio = () => { cwCctpUi.tocado = true; cwCctpUi.entrega = null; cwPasePintar(); cwCctpRecotizar(); };
                 document.querySelectorAll('.cctp-open').forEach(b => b.addEventListener('click', cwCctpAbrir));
                 document.getElementById('closeCctp').addEventListener('click', cerrar);
-                modal.addEventListener('click', e => { if (e.target === modal) cerrar(); });
-                document.getElementById('cctpFrom').addEventListener('change', () => {
-                    cwCctpUi.tocado = true;
-                    const toSel = document.getElementById('cctpTo');
-                    const antes = toSel.value;
-                    cwCctpPintarSelects();
-                    if (antes === document.getElementById('cctpFrom').value) toSel.value = toSel.options[0].value;
-                    cwCctpUi.entrega = null; cwCctpRecotizar();
+                modal.addEventListener('click', e => {
+                    if (e.target === modal) return cerrar();
+                    const s = e.target.closest('[data-pase-src]'), d = e.target.closest('[data-pase-dst]');
+                    const i = e.target.closest('[data-pase-in]'), o = e.target.closest('[data-pase-out]');
+                    if (s) {
+                        if (s.dataset.paseSrc === cwPase.dst && cwPase.coinIn === cwPase.coinOut) cwPase.dst = cwPase.src;
+                        cwPase.src = s.dataset.paseSrc; cambio();
+                    } else if (d && !d.disabled) { cwPase.dst = d.dataset.paseDst; cambio(); }
+                    else if (i && i.dataset.paseIn !== cwPase.coinIn) {
+                        // Cambiar la moneda que sale cambia también la que llega: el cambio de moneda
+                        // se pide aparte, abajo. El monto tipeado era de la otra moneda: se borra.
+                        cwPase.coinIn = cwPase.coinOut = i.dataset.paseIn;
+                        document.getElementById('cctpAmount').value = '';
+                        cambio();
+                    } else if (o && o.dataset.paseOut !== cwPase.coinOut) { cwPase.coinOut = o.dataset.paseOut; cambio(); }
                 });
-                document.getElementById('cctpTo').addEventListener('change', () => { cwCctpUi.tocado = true; cwCctpUi.entrega = null; cwCctpRecotizar(); });
+                document.getElementById('paseInvertir').addEventListener('click', () => {
+                    [cwPase.src, cwPase.dst] = [cwPase.dst, cwPase.src];
+                    if (cwPase.coinIn !== cwPase.coinOut) {
+                        [cwPase.coinIn, cwPase.coinOut] = [cwPase.coinOut, cwPase.coinIn];
+                        document.getElementById('cctpAmount').value = '';
+                    }
+                    cambio();
+                });
                 let espera = null;
                 document.getElementById('cctpAmount').addEventListener('input', () => {
                     // Lo confirmable deja de valer YA, no cuando llegue la cotización nueva.
                     cwCctpUi.gen++; cwCctpUi.q = null; cwCctpUi.confirmar = false;
                     const go = document.getElementById('cctpGo');
                     go.disabled = true; go.textContent = t('cctp_review');
-                    clearTimeout(espera); espera = setTimeout(cwCctpRecotizar, 400);
+                    clearTimeout(espera); espera = setTimeout(cwCctpRecotizar, 500);
                 });
-                document.getElementById('cctpMax').addEventListener('click', () => {
-                    const s = cwCctpUi.saldos[document.getElementById('cctpFrom').value];
+                document.getElementById('cctpMax').addEventListener('click', async () => {
+                    let s = cwCctpUi.saldos[cwPase.src]?.[cwPase.coinIn];
                     if (!s) return;
-                    document.getElementById('cctpAmount').value = ethers.formatUnits(s, 6);
+                    if (cwPase.coinIn === 'ETH') {
+                        // Con ETH se deja lo del gas, con el mismo margen que pide la cotización (1,5×).
+                        try {
+                            const ruta = cwPaseRuta(cwPase);
+                            const fd = await (await cwCctpProv(cwPase.src)).getFeeData();
+                            const g = cwCctpPrecioGas(fd) * (ruta === 'oficial' ? CW_PASE_GAS.oficial : ruta === 'uni' ? CW_PASE_GAS.uni : CW_PASE_GAS.across) * 3n / 2n * 11n / 10n;
+                            s = s > g ? s - g : 0n;
+                        } catch (e) { return; }
+                        // Redondeado a 6 decimales para abajo, que se lea bien en el campo.
+                        s = s / 10n ** 12n * 10n ** 12n;
+                    }
+                    document.getElementById('cctpAmount').value = ethers.formatUnits(s, cwPaseDec(cwPase.coinIn));
                     cwCctpRecotizar();
                 });
                 document.querySelectorAll('[data-cctp-vel]').forEach(b => b.addEventListener('click', () => { cwCctpSetModo('vel', b.dataset.cctpVel); cwCctpRecotizar(); }));
@@ -21789,22 +22250,35 @@
                     if (!q) return;
                     if (!cwCctpUi.confirmar) {
                         cwCctpUi.confirmar = true;
-                        go.textContent = t('cctp_confirm', { n: cwCctpFmt(q.monto), red: CW_CCTP_REDES[q.dst].nombre });
+                        go.textContent = q.ruta === 'cctp'
+                            ? t('cctp_confirm', { n: cwCctpFmt(q.monto), red: CW_CCTP_REDES[q.dst].nombre })
+                            : t('pase_confirm', { a: cwPaseFmt(q.monto, q.coinIn), b: `${cwPaseFmt(q.recibe, q.coinOut)} · ${CW_CCTP_REDES[q.dst].nombre}` });
                         return;
                     }
                     cwCctpUi.q = null; cwCctpUi.confirmar = false;
                     go.disabled = true;
                     go.textContent = t('cctp_sending');
                     document.getElementById('cctpAmount').value = '';
-                    await cwCctpEjecutar(q);
+                    if (q.ruta === 'cctp') await cwCctpEjecutar(q);
+                    else await cwPaseEjecutar(q);
                     go.textContent = t('cctp_review');
-                    cwCctpLeerSaldos().then(cwCctpPintarSelects);
+                    cwCctpLeerSaldos().then(cwPasePintar);
                 });
                 document.getElementById('cctpPend').addEventListener('click', e => {
-                    const r = e.target.closest('.cctp-retry');
-                    if (r) { const x = cwCctpLista().find(i => i.id === r.dataset.id); if (x) { x.estado = 'atestando'; delete x.err; cwCctpGuardar(x); cwCctpSeguir(x); } return; }
-                    const h = e.target.closest('.cctp-hide');
-                    if (h) { const x = cwCctpLista().find(i => i.id === h.dataset.id); if (x) { x.estado = 'archivado'; cwCctpGuardar(x); } }
+                    const r = e.target.closest('.cctp-retry'), h = e.target.closest('.cctp-hide');
+                    const b = r || h;
+                    if (!b) return;
+                    const pase = b.dataset.tipo === 'pase';
+                    const x = (pase ? cwPaseLista() : cwCctpLista()).find(i => i.id === b.dataset.id);
+                    if (!x) return;
+                    if (r) {
+                        delete x.err;
+                        if (pase) { x.estado = 'saliendo'; cwPaseGuardar(x); cwPaseSeguir(x); }
+                        else { x.estado = 'atestando'; cwCctpGuardar(x); cwCctpSeguir(x); }
+                    } else {
+                        x.estado = 'archivado';
+                        pase ? cwPaseGuardar(x) : cwCctpGuardar(x);
+                    }
                 });
             })();
 
@@ -27469,8 +27943,8 @@
                     "settings_archive_identity": "Mi identidad",
                     "settings_archive_adopted_note": "Estás usando el chat de otra wallet. Tu identidad y tus chats vuelven solos cuando esa wallet te quite el acceso.",
                     "pay_qr_title": "QR de pago",
-                    "cctp_open": "Pasar USDC a otra red",
-                    "cctp_title": "Pasar USDC a otra red",
+                    "cctp_open": "Pasar a otra red",
+                    "cctp_title": "Pasar a otra red",
                     "cctp_intro": "Circle quema tu USDC en una red y lo emite en la otra, 1 a 1, a tu misma dirección. Sin pools ni intermediarios que lo custodien.",
                     "cctp_from": "Desde",
                     "cctp_to": "Hacia",
@@ -27527,6 +28001,45 @@
                     "cctp_link_out": "salida en {red}",
                     "cctp_link_in": "llegada en {red}",
                     "cctp_badge": "{n} en curso",
+                    "pase_from": "SALE DE",
+                    "pase_to": "LLEGA A",
+                    "pase_self": "tu misma dirección",
+                    "pase_saldo": "Saldo {n} · Todo",
+                    "pase_cambio": "Con cambio de moneda: {a} → {b}",
+                    "pase_enter_amount": "Poné cuánto querés pasar.",
+                    "pase_via_cctp": "Circle quema tu USDC en {src} y lo emite en {dst}, 1 a 1. Sin pools ni intermediarios.",
+                    "pase_via_oficial": "Puente oficial de Base: el contrato de Base en Ethereum acredita lo mismo que mandás. Sin terceros.",
+                    "pase_via_across": "Across: alguien te adelanta los fondos en {dst} en segundos y cobra por eso. Si nadie lo completa, te devuelve lo tuyo en {src}.",
+                    "pase_via_uni": "Uniswap: cambiás en {src} contra el pool más profundo. Si el precio se mueve más de 0,5 %, no se hace y no perdés nada.",
+                    "pase_ruta_cctp": "Circle",
+                    "pase_ruta_oficial": "puente oficial",
+                    "pase_ruta_across": "Across",
+                    "pase_ruta_uni": "Uniswap",
+                    "pase_ruta_across_uni": "Across + Uniswap",
+                    "pase_t_oficial": "1 a 3 minutos",
+                    "pase_t_seg": "~{n} segundos",
+                    "pase_t_uni": "segundos",
+                    "pase_q_cw": "Comisión ChatWallet (0,25 %)",
+                    "pase_q_total": "Costo total",
+                    "pase_q_fee": "Comisión",
+                    "pase_warn_cost": "Ojo: el costo es el {n} % de lo que pasás. Con montos chicos conviene juntar más.",
+                    "pase_err_balance": "No alcanza: tenés {n} en {red}.",
+                    "pase_err_router": "Across devolvió una transacción que no reconocemos: no se firma.",
+                    "pase_err_moved": "el precio cambió desde que lo revisaste; revisalo de nuevo",
+                    "pase_err_same": "Elegí otra red de llegada o cambiá de moneda.",
+                    "pase_err_noroute": "No hay ruta para esto.",
+                    "pase_err_swap": "el cambio no se hizo (el precio se movió); no perdiste nada salvo el gas",
+                    "pase_err_slow": "todavía no vimos la llegada",
+                    "pase_confirm": "Confirmar: {a} → {b}",
+                    "pase_st_approve": "Aprobando el {c}…",
+                    "pase_st_send": "1/2 · Firmando en {red}…",
+                    "pase_st_wait": "1/2 · Esperando que {red} confirme…",
+                    "pase_st_swap": "Cambiando en {red}…",
+                    "pase_st_coming": "2/2 · Llegando a {red}…",
+                    "pase_done": "✓ Llegaron {n} a {red}.",
+                    "pase_done_title": "Llegó",
+                    "pase_st_refund": "Nadie lo completó: Across te devuelve {n} en {red}.",
+                    "pase_st_error_sent": "Lo enviado no se pierde: tocá Reintentar para volver a mirar.",
                     "pay_qr_soon": "Reconocimos un QR de {esquema} ({pais}), pero el plugin para pagarlo todavía no está disponible.",
                     "ars_qr_merchant": "Comercio",
                     "ars_qr_amount": "Monto",
@@ -28382,8 +28895,8 @@
                     "settings_archive_identity": "My identity",
                     "settings_archive_adopted_note": "You are using another wallet\u2019s chat. Your identity and your chats come back on their own once that wallet removes your access.",
                     "pay_qr_title": "Payment QR",
-                    "cctp_open": "Move USDC to another network",
-                    "cctp_title": "Move USDC to another network",
+                    "cctp_open": "Move to another network",
+                    "cctp_title": "Move to another network",
                     "cctp_intro": "Circle burns your USDC on one network and mints it on the other, 1 to 1, to your same address. No pools, no middlemen holding it.",
                     "cctp_from": "From",
                     "cctp_to": "To",
@@ -28440,6 +28953,45 @@
                     "cctp_link_out": "out on {red}",
                     "cctp_link_in": "in on {red}",
                     "cctp_badge": "{n} in progress",
+                    "pase_from": "FROM",
+                    "pase_to": "TO",
+                    "pase_self": "your same address",
+                    "pase_saldo": "Balance {n} · Max",
+                    "pase_cambio": "With currency swap: {a} → {b}",
+                    "pase_enter_amount": "Enter how much you want to move.",
+                    "pase_via_cctp": "Circle burns your USDC on {src} and mints it on {dst}, 1 to 1. No pools or intermediaries.",
+                    "pase_via_oficial": "Official Base bridge: Base's contract on Ethereum credits exactly what you send. No third parties.",
+                    "pase_via_across": "Across: someone fronts you the funds on {dst} in seconds and charges for it. If nobody fills it, you get yours back on {src}.",
+                    "pase_via_uni": "Uniswap: you swap on {src} against the deepest pool. If the price moves more than 0.5%, it doesn't go through and you lose nothing.",
+                    "pase_ruta_cctp": "Circle",
+                    "pase_ruta_oficial": "official bridge",
+                    "pase_ruta_across": "Across",
+                    "pase_ruta_uni": "Uniswap",
+                    "pase_ruta_across_uni": "Across + Uniswap",
+                    "pase_t_oficial": "1 to 3 minutes",
+                    "pase_t_seg": "~{n} seconds",
+                    "pase_t_uni": "seconds",
+                    "pase_q_cw": "ChatWallet fee (0.25%)",
+                    "pase_q_total": "Total cost",
+                    "pase_q_fee": "Fee",
+                    "pase_warn_cost": "Heads up: the cost is {n}% of what you move. With small amounts it's better to wait and move more.",
+                    "pase_err_balance": "Not enough: you have {n} on {red}.",
+                    "pase_err_router": "Across returned a transaction we don't recognize: it won't be signed.",
+                    "pase_err_moved": "the price changed since you reviewed it; review it again",
+                    "pase_err_same": "Pick another destination network or switch currency.",
+                    "pase_err_noroute": "There's no route for this.",
+                    "pase_err_swap": "the swap didn't go through (the price moved); you lost nothing but gas",
+                    "pase_err_slow": "we haven't seen it arrive yet",
+                    "pase_confirm": "Confirm: {a} → {b}",
+                    "pase_st_approve": "Approving the {c}…",
+                    "pase_st_send": "1/2 · Signing on {red}…",
+                    "pase_st_wait": "1/2 · Waiting for {red} to confirm…",
+                    "pase_st_swap": "Swapping on {red}…",
+                    "pase_st_coming": "2/2 · Arriving on {red}…",
+                    "pase_done": "✓ {n} arrived on {red}.",
+                    "pase_done_title": "Arrived",
+                    "pase_st_refund": "Nobody filled it: Across returns {n} to you on {red}.",
+                    "pase_st_error_sent": "What you sent isn't lost: tap Retry to check again.",
                     "pay_qr_soon": "We recognised a {esquema} QR ({pais}), but the plugin to pay it is not available yet.",
                     "ars_qr_merchant": "Merchant",
                     "ars_qr_amount": "Amount",
@@ -29295,8 +29847,8 @@
                     "settings_archive_identity": "Mon identité",
                     "settings_archive_adopted_note": "Vous utilisez le chat d\u2019un autre portefeuille. Votre identité et vos discussions reviendront d\u2019elles-mêmes lorsque ce portefeuille vous retirera l\u2019accès.",
                     "pay_qr_title": "QR de paiement",
-                    "cctp_open": "Passer des USDC sur un autre réseau",
-                    "cctp_title": "Passer des USDC sur un autre réseau",
+                    "cctp_open": "Passer sur un autre réseau",
+                    "cctp_title": "Passer sur un autre réseau",
                     "cctp_intro": "Circle brûle tes USDC sur un réseau et les émet sur l'autre, 1 pour 1, à ta même adresse. Sans pools ni intermédiaires qui les gardent.",
                     "cctp_from": "Depuis",
                     "cctp_to": "Vers",
@@ -29353,6 +29905,45 @@
                     "cctp_link_out": "sortie sur {red}",
                     "cctp_link_in": "arrivée sur {red}",
                     "cctp_badge": "{n} en cours",
+                    "pase_from": "PART DE",
+                    "pase_to": "ARRIVE SUR",
+                    "pase_self": "ta même adresse",
+                    "pase_saldo": "Solde {n} · Tout",
+                    "pase_cambio": "Avec change de monnaie : {a} → {b}",
+                    "pase_enter_amount": "Indique combien tu veux passer.",
+                    "pase_via_cctp": "Circle brûle tes USDC sur {src} et les émet sur {dst}, 1 pour 1. Sans pools ni intermédiaires.",
+                    "pase_via_oficial": "Pont officiel de Base : le contrat de Base sur Ethereum crédite exactement ce que tu envoies. Sans tiers.",
+                    "pase_via_across": "Across : quelqu'un t'avance les fonds sur {dst} en quelques secondes et se fait payer. Si personne ne le fait, tu récupères les tiens sur {src}.",
+                    "pase_via_uni": "Uniswap : tu échanges sur {src} contre le pool le plus profond. Si le prix bouge de plus de 0,5 %, rien ne se fait et tu ne perds rien.",
+                    "pase_ruta_cctp": "Circle",
+                    "pase_ruta_oficial": "pont officiel",
+                    "pase_ruta_across": "Across",
+                    "pase_ruta_uni": "Uniswap",
+                    "pase_ruta_across_uni": "Across + Uniswap",
+                    "pase_t_oficial": "1 à 3 minutes",
+                    "pase_t_seg": "~{n} secondes",
+                    "pase_t_uni": "secondes",
+                    "pase_q_cw": "Commission ChatWallet (0,25 %)",
+                    "pase_q_total": "Coût total",
+                    "pase_q_fee": "Commission",
+                    "pase_warn_cost": "Attention : le coût est de {n} % de ce que tu passes. Avec de petits montants, mieux vaut en regrouper davantage.",
+                    "pase_err_balance": "Pas assez : tu as {n} sur {red}.",
+                    "pase_err_router": "Across a renvoyé une transaction que nous ne reconnaissons pas : elle ne sera pas signée.",
+                    "pase_err_moved": "le prix a changé depuis ta vérification ; vérifie à nouveau",
+                    "pase_err_same": "Choisis un autre réseau d'arrivée ou change de monnaie.",
+                    "pase_err_noroute": "Il n'y a pas de route pour cela.",
+                    "pase_err_swap": "l'échange ne s'est pas fait (le prix a bougé) ; tu n'as perdu que le gas",
+                    "pase_err_slow": "nous n'avons pas encore vu l'arrivée",
+                    "pase_confirm": "Confirmer : {a} → {b}",
+                    "pase_st_approve": "Approbation des {c}…",
+                    "pase_st_send": "1/2 · Signature sur {red}…",
+                    "pase_st_wait": "1/2 · En attente de confirmation sur {red}…",
+                    "pase_st_swap": "Échange sur {red}…",
+                    "pase_st_coming": "2/2 · Arrivée sur {red}…",
+                    "pase_done": "✓ {n} sont arrivés sur {red}.",
+                    "pase_done_title": "Arrivé",
+                    "pase_st_refund": "Personne ne l'a complété : Across te rend {n} sur {red}.",
+                    "pase_st_error_sent": "Ce que tu as envoyé n'est pas perdu : touche Réessayer pour vérifier à nouveau.",
                     "pay_qr_soon": "Nous avons reconnu un QR {esquema} ({pais}), mais le plugin pour le payer n'est pas encore disponible.",
                     "ars_qr_merchant": "Commerce",
                     "ars_qr_amount": "Montant",

@@ -136,7 +136,7 @@ window.fetch = (url, opts) => {
 class Dev {
     constructor(port) { this.port = port; this.id = 0; this.pending = new Map(); }
     async launch() {
-        this.dir = fs.mkdtempSync(os.tmpdir() + '/cw-cctp-');
+        this.dir = this.dir || fs.mkdtempSync(os.tmpdir() + '/cw-cctp-');   // al relanzar, el mismo perfil
         this.proc = spawn(CHROME, ['--headless=new', '--disable-gpu', '--no-first-run', '--no-default-browser-check',
             `--remote-debugging-port=${this.port}`, `--user-data-dir=${this.dir}`, '--window-size=420,900', 'about:blank'], { stdio: 'ignore' });
         for (let i = 0; i < 60; i++) {
@@ -166,7 +166,23 @@ class Dev {
             };
         });
     }
-    rpc(method, params = {}) { const id = ++this.id; return new Promise(res => { this.pending.set(id, res); this.ws.send(JSON.stringify({ id, method, params })); }); }
+    // Si Chrome se muere, lo pendiente falla en vez de colgar el test para siempre.
+    rpc(method, params = {}) {
+        const id = ++this.id;
+        return new Promise((res, rej) => {
+            const tm = setTimeout(() => { this.pending.delete(id); rej(new Error('CDP sin respuesta: ' + method)); }, 15000);
+            this.pending.set(id, m => { clearTimeout(tm); res(m); });
+            try { this.ws.send(JSON.stringify({ id, method, params })); } catch (e) { clearTimeout(tm); this.pending.delete(id); rej(e); }
+        });
+    }
+    // Chrome headless (159) a veces se cierra solo: se levanta otro sobre el mismo perfil.
+    async vivo() {
+        if (await this.eval('1').then(() => true).catch(() => false)) return;
+        console.log('  (Chrome se cerró; se levanta otro sobre el mismo perfil)');
+        try { this.proc.kill('SIGKILL'); } catch { }
+        await sleep(1500);
+        await this.launch();
+    }
     async eval(expr) {
         const r = await this.rpc('Runtime.evaluate', { expression: expr, awaitPromise: true, returnByValue: true });
         if (r.result?.exceptionDetails) throw new Error(JSON.stringify(r.result.exceptionDetails).slice(0, 400));
@@ -183,8 +199,9 @@ class Dev {
 const ficha = `(() => {
     const el = id => document.getElementById(id), visto = id => !!el(id) && !el(id).classList.contains('hidden');
     const on = sel => [...document.querySelectorAll(sel)].find(b => b.getAttribute('aria-pressed') === 'true')?.getAttribute(sel.slice(1, -1)) || '';
-    return { abierta: visto('cctpModal'), desde: el('cctpFrom').value, hacia: el('cctpTo').value,
-        desdeTxt: el('cctpFrom').selectedOptions[0]?.textContent || '', cotiz: el('cctpQuote').textContent.replace(/\\s+/g, ' ').trim(),
+    // Desde 5/12/2026 la ficha es «Pasar a otra red»: redes en botones y el saldo arriba a la derecha.
+    return { abierta: visto('cctpModal'), desde: cwPase.src, hacia: cwPase.dst, moneda: cwPase.coinIn + '>' + cwPase.coinOut,
+        desdeTxt: el('cctpMax').textContent, cotiz: el('cctpQuote').textContent.replace(/\\s+/g, ' ').trim(),
         err: visto('cctpErr') ? el('cctpErr').textContent : '', go: el('cctpGo').textContent, goOff: el('cctpGo').disabled,
         entrega: on('[data-cctp-ent]'), nota: el('cctpDeliveryNote').textContent,
         items: [...document.querySelectorAll('#cctpPend .cctp-item')].map(i => ({ estado: i.dataset.estado, txt: i.textContent.replace(/\\s+/g, ' ').trim() })),
@@ -207,8 +224,8 @@ try {
     // Con USDC en las dos redes la ficha abre donde hay más: acá se elige Base a mano.
     const elegirBase = async n => {
         for (const t0 = Date.now(); Date.now() - t0 < 40000; await sleep(300))
-            if (await dev.eval(`[...document.getElementById('cctpFrom').options].some(o => o.value === '8453' && /${n}$/.test(o.textContent))`)) break;
-        await dev.eval(`(() => { const s = document.getElementById('cctpFrom'); s.value = '8453'; s.dispatchEvent(new Event('change')); })()`);
+            if (await dev.eval(`cwCctpUi.saldos['8453']?.USDC != null && cwCctpFmt(cwCctpUi.saldos['8453'].USDC) === '${n}'`)) break;
+        await dev.eval(`document.querySelector('[data-pase-src="8453"]').click()`);
     };
     const hasta = async (cond, tope = 90000) => { let f; for (const t0 = Date.now(); Date.now() - t0 < tope; await sleep(300)) { f = await dev.eval(ficha); if (cond(f)) return f; } return f; };
 
@@ -217,8 +234,8 @@ try {
         ok(await dev.eval(`!!document.getElementById('cctpOpenBtn') && !!document.getElementById('balCctpBtn')`), 'el botón está en la billetera y en Balances');
         await tocar('cctpOpenBtn');
         const f = await hasta(x => /15,00/.test(x.desdeTxt), 40000);
-        ok(f.abierta && f.desde === '8453' && f.hacia === '1', 'Base → Ethereum por defecto', `${f.desde}→${f.hacia}`);
-        ok(/Base · 15,00$/.test(f.desdeTxt), 'el selector muestra el saldo de USDC', f.desdeTxt);
+        ok(f.abierta && f.desde === '8453' && f.hacia === '1' && f.moneda === 'USDC>USDC', 'USDC de Base → Ethereum por defecto', `${f.moneda} ${f.desde}→${f.hacia}`);
+        ok(/^Saldo 15,00 USDC · Todo$/.test(f.desdeTxt), 'muestra el saldo de USDC de la red de salida', f.desdeTxt);
         ok(/Poné cuánto/.test(f.cotiz) && f.goOff, 'sin monto no deja seguir');
     }
 
@@ -285,7 +302,10 @@ try {
         iris.retener = false;
         const t0 = Date.now();
         let b;
-        for (; Date.now() - t0 < 90000; await sleep(1000)) { b = await usdcE.balanceOf(wallet.address); if (b > 14_011_126n) break; }
+        for (; Date.now() - t0 < 90000; await sleep(1000)) {
+            b = await usdcE.balanceOf(wallet.address); if (b > 14_011_126n) break;
+            if ((Date.now() - t0) % 5000 < 1000) { const antes = dev.proc; await dev.vivo(); if (dev.proc !== antes) await arrancar(); }
+        }
         ok(b === 17_011_126n, 'sin abrir la ficha, la app lo recibió sola al volver', String(b));
         await tocar('cctpOpenBtn');
         f = await hasta(x => x.items[0]?.estado === 'listo', 10000);
