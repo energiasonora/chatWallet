@@ -17,6 +17,8 @@ Las versiones anteriores a la 3.00 están en los
 
 ## Sin publicar
 
+## 3.137 — 2026-12-05
+
 - **En «Pasar a otra red» ya podés escribir lo que querés que te llegue.** Por ejemplo, para recibir
   10 USDC a cambio de ETH, escribís 10 abajo y la app calcula cuánto ETH sale, contando las
   comisiones: llega lo pedido o apenas más, nunca menos. El aviso de abajo sobraba y ya no está.

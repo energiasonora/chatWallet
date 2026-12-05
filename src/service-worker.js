@@ -1,4 +1,4 @@
-const CACHE_NAME = 'chatwallet-cache-3.136';
+const CACHE_NAME = 'chatwallet-cache-3.137';
 const urlsToCache = [
   '/',
   '/dapp.html',
