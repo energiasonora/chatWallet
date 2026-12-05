@@ -17,6 +17,8 @@ Las versiones anteriores a la 3.00 están en los
 
 ## Sin publicar
 
+## 3.134 — 2026-12-05
+
 - **Ethereum ya viene en la lista de redes**, con su USDC. Si la habías agregado a mano, no
   aparece repetida: tu fila se reemplaza en el mismo lugar.
 - **«Pasar USDC a otra red» ahora es «Pasar a otra red», y también mueve ETH.** Arriba elegís
