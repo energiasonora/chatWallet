@@ -17,6 +17,10 @@ Las versiones anteriores a la 3.00 están en los
 
 ## Sin publicar
 
+- **«Pasar a otra red» ya no confunde con el recuadro de abajo.** Sin monto mostraba «Poné cuánto
+  querés pasar.» en un recuadro que parecía un campo para escribir, y no lo era. Ahora indica que el
+  monto va arriba, en «SALE DE», y al tocarlo te lleva ahí y abre el teclado.
+
 ## 3.135 — 2026-12-05
 
 - **Los nombres .eth nuevos ya se reconocen.** Desde fines de octubre ENS funciona con su versión 2 y

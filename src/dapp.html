@@ -22091,7 +22091,13 @@
                 go.textContent = t('cctp_review');
                 llega.textContent = '≈ 0';
                 if (!ruta) { quote.innerHTML = ''; err.textContent = t('pase_err_same'); err.classList.remove('hidden'); return; }
-                if (!monto) { quote.innerHTML = `<p class="text-gray-400">${escHtml(t('pase_enter_amount'))}</p>`; return; }
+                // No es un campo: señala el monto de «SALE DE» y, tocado, lleva ahí (parecía un
+                // casillero para escribir y no se entendía, 5/12/2026).
+                if (!monto) {
+                    quote.innerHTML = `<button type="button" class="w-full text-left text-gray-400">↑ ${escHtml(t('pase_enter_amount'))}</button>`;
+                    quote.querySelector('button').onclick = () => { const a = document.getElementById('cctpAmount'); if (a) { a.scrollIntoView({ block: 'center' }); a.focus(); } };
+                    return;
+                }
                 quote.innerHTML = `<p class="text-gray-400">${escHtml(t('cctp_quoting'))}</p>`;
                 const S = CW_CCTP_REDES[p.src], D = CW_CCTP_REDES[p.dst];
                 let q;
@@ -28012,7 +28018,7 @@
                     "pase_self": "tu misma dirección",
                     "pase_saldo": "Saldo {n} · Todo",
                     "pase_cambio": "Con cambio de moneda: {a} → {b}",
-                    "pase_enter_amount": "Poné cuánto querés pasar.",
+                    "pase_enter_amount": "Escribí el monto arriba, en «SALE DE» (tocá acá).",
                     "pase_via_cctp": "Circle quema tu USDC en {src} y lo emite en {dst}, 1 a 1. Sin pools ni intermediarios.",
                     "pase_via_oficial": "Puente oficial de Base: el contrato de Base en Ethereum acredita lo mismo que mandás. Sin terceros.",
                     "pase_via_across": "Across: alguien te adelanta los fondos en {dst} en segundos y cobra por eso. Si nadie lo completa, te devuelve lo tuyo en {src}.",
@@ -28964,7 +28970,7 @@
                     "pase_self": "your same address",
                     "pase_saldo": "Balance {n} · Max",
                     "pase_cambio": "With currency swap: {a} → {b}",
-                    "pase_enter_amount": "Enter how much you want to move.",
+                    "pase_enter_amount": "Type the amount above, under «FROM» (tap here).",
                     "pase_via_cctp": "Circle burns your USDC on {src} and mints it on {dst}, 1 to 1. No pools or intermediaries.",
                     "pase_via_oficial": "Official Base bridge: Base's contract on Ethereum credits exactly what you send. No third parties.",
                     "pase_via_across": "Across: someone fronts you the funds on {dst} in seconds and charges for it. If nobody fills it, you get yours back on {src}.",
@@ -29916,7 +29922,7 @@
                     "pase_self": "ta même adresse",
                     "pase_saldo": "Solde {n} · Tout",
                     "pase_cambio": "Avec change de monnaie : {a} → {b}",
-                    "pase_enter_amount": "Indique combien tu veux passer.",
+                    "pase_enter_amount": "Écris le montant en haut, dans «PART DE» (touche ici).",
                     "pase_via_cctp": "Circle brûle tes USDC sur {src} et les émet sur {dst}, 1 pour 1. Sans pools ni intermédiaires.",
                     "pase_via_oficial": "Pont officiel de Base : le contrat de Base sur Ethereum crédite exactement ce que tu envoies. Sans tiers.",
                     "pase_via_across": "Across : quelqu'un t'avance les fonds sur {dst} en quelques secondes et se fait payer. Si personne ne le fait, tu récupères les tiens sur {src}.",
