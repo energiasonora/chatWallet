@@ -17,8 +17,17 @@ Las versiones anteriores a la 3.00 están en los
 
 ## Sin publicar
 
+## 3.139 — 2026-12-08
+
+- **Archivar chats.** En el **+** de un chat o grupo, «📦 Archivar chat» lo saca de la lista sin
+  borrar nada. Los archivados quedan en «📦 Archivados», al pie de la lista, y vuelven solos si te
+  escriben. Para devolver uno antes, abrilo y tocá «Desarchivar» en el mismo menú.
+- **Salir de un grupo ahora te saca de verdad.** Si no eras quien lo administraba, la app lo sacaba
+  de tu lista pero seguías siendo miembro y los demás no se enteraban. Ahora pide la baja y el grupo
+  te da de baja.
 - **Las herramientas (`chatwallet.org/tools`) se visten con los colores de ChatWallet**, en
-  claro y en oscuro, con el gato ninja arriba.
+  claro y en oscuro, con el gato ninja arriba. Y ahora se llega desde la app: tocá **CHATWALLET**
+  arriba y está el botón **Herramientas**, junto a Novedades.
 
 ## 3.138 — 2026-12-05
 
