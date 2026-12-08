@@ -3135,6 +3135,12 @@
                                     <span class="w-5 text-center text-lg leading-none">📡</span>
                                     <span class="font-semibold" data-i18n-key="radio_menu">Radio sin internet</span>
                                 </button>
+                                <!-- Archivar: el chat sale de la lista sin borrar nada; vuelve solo si te escriben. -->
+                                <button id="archiveChatMenuBtn" type="button"
+                                    class="hidden w-full text-left p-3 hover:bg-gray-600/50 flex items-center space-x-3 rounded-b-xl transition-colors border-t border-gray-600/50">
+                                    <span class="w-5 text-center text-lg leading-none">📦</span>
+                                    <span id="archiveChatMenuLabel" class="font-semibold" data-i18n-key="chat_archive">Archivar chat</span>
+                                </button>
                                 <input type="file" id="chatAttachInput" class="hidden">
                             </div>
                         </div>
@@ -5545,6 +5551,7 @@
             var currentWallet = null;
             var currentConversation = null;
             var currentChatContact = null;   // contacto del chat abierto (para recargar el hilo)
+            var verArchivados = false;       // la agenda muestra los chats archivados en vez de los demás
             var chatOpenToken = 0;           // invalida cargas de chats que ya no están en pantalla
             var chatNewestSeenTs = 0;        // ts del mensaje más nuevo mostrado en el chat abierto (marca de lectura)
             var userAddress = null;
@@ -10665,6 +10672,7 @@
                     // intentaba un DM contra la cadena "group:…" y explotaba.
                     isGroup: c.isGroup || undefined,
                     groupId: c.groupId || undefined,
+                    archivedAt: c.archivedAt || undefined,
                 }));
             }
 
@@ -10698,6 +10706,7 @@
                             // al sincronizar, la instalación nueva recupera la conversación sola.
                             isGroup: bcIsGroup || undefined,
                             groupId: bcIsGroup ? bc.groupId : undefined,
+                            archivedAt: bc.archivedAt || undefined,
                         });
                         contactsChanged = true;
                     } else {
@@ -10706,6 +10715,11 @@
                         if ((bc.lastMessageTimestamp || 0) > (contacts[idx].lastMessageTimestamp || 0) && !esVistaPreviaDeSistema(bc.lastMessage)) {
                             contacts[idx].lastMessage = bc.lastMessage;
                             contacts[idx].lastMessageTimestamp = bc.lastMessageTimestamp;
+                            contactsChanged = true;
+                        }
+                        // Archivado en otro dispositivo, sin mensajes nuevos acá desde entonces.
+                        if (bc.archivedAt && !contacts[idx].archivedAt && bc.archivedAt >= (contacts[idx].lastMessageTimestamp || 0)) {
+                            contacts[idx].archivedAt = bc.archivedAt;
                             contactsChanged = true;
                         }
                         if (bc.pubKey && !contacts[idx].pubKey) {
@@ -11553,9 +11567,19 @@
                     const conv = await chatwalletxmtp?.conversations.getConversationById(contact.groupId);
                     if (conv) {
                         // Un admin/superadmin puede sacarse a sí mismo; el resto pide la baja.
-                        try { await conv.removeMembers([chatwalletxmtp.inboxId]); }
-                        catch (e) {
+                        // OJO: en el SDK 6, removeMembers([yo]) de un no-admin NO tira error y
+                        // no hace nada: seguías en el grupo y nadie se enteraba de la salida
+                        // (medido 8/12/2026). Por eso se mira si de verdad salí y, si no, se pide.
+                        let sali = false;
+                        try {
+                            await conv.removeMembers([chatwalletxmtp.inboxId]);
+                            try { await conv.sync(); } catch (e) { }
+                            const miembros = await conv.members();
+                            sali = !miembros.some(m => String(m.inboxId).toLowerCase() === String(chatwalletxmtp.inboxId).toLowerCase());
+                        } catch (e) {
                             console.warn('removeMembers(self) falló, pidiendo baja:', e);
+                        }
+                        if (!sali) {
                             try { await conv.requestRemoval(); } catch (e2) { console.warn('requestRemoval:', e2); }
                         }
                     }
@@ -11783,14 +11807,41 @@
             function renderContacts() {
                 contacts.sort((a, b) => (b.lastMessageTimestamp || 0) - (a.lastMessageTimestamp || 0));
 
+                // Archivado = fuera de la lista, sin borrar nada. Si te escriben después de
+                // archivarlo, vuelve solo (no leídos > 0 y mensaje posterior). Se mira acá y no en
+                // cada vía de entrada (stream, resync, radio, modo frío…): todas terminan acá.
+                let desarchivados = 0;
+                for (const c of contacts) {
+                    if (c.archivedAt && (c.unreadCount || 0) > 0 && (c.lastMessageTimestamp || 0) > c.archivedAt) {
+                        delete c.archivedAt;
+                        desarchivados++;
+                    }
+                }
+                if (desarchivados) saveContacts();
+                const archivados = contacts.filter(c => c.archivedAt);
+                if (!archivados.length) verArchivados = false;
+                const visibles = contacts.filter(c => !!c.archivedAt === verArchivados);
+
                 contactsListSidebar.innerHTML = '';
                 let totalUnread = 0;
                 const ultimoChat = ultimoChatDireccion();
 
-                if (contacts.length === 0) {
-                    contactsListSidebar.innerHTML = `<p class="text-center text-gray-500 mt-8">No tienes contactos. <br>¡Añade uno para empezar a chatear!</p>`;
+                if (verArchivados) {
+                    const cab = document.createElement('button');
+                    cab.type = 'button';
+                    cab.id = 'archivadosVolver';
+                    cab.className = 'w-full flex items-center gap-2 px-3 py-2 mb-2 text-left text-sm text-gray-300 rounded-lg bg-gray-700/40 hover:bg-gray-700/70';
+                    cab.innerHTML = `<span>←</span><span class="flex-grow font-semibold">📦 ${escHtml(t('chat_archived_title'))}</span>`;
+                    cab.addEventListener('click', (e) => { e.stopPropagation(); verArchivados = false; renderContacts(); });
+                    contactsListSidebar.appendChild(cab);
+                }
+
+                if (visibles.length === 0 && !verArchivados) {
+                    contactsListSidebar.insertAdjacentHTML('beforeend', contacts.length === 0
+                        ? `<p class="text-center text-gray-500 mt-8">No tienes contactos. <br>¡Añade uno para empezar a chatear!</p>`
+                        : `<p class="text-center text-gray-500 mt-8">${escHtml(t('chat_all_archived'))}</p>`);
                 } else {
-                    contacts.forEach((contact) => {
+                    visibles.forEach((contact) => {
                         const unreadCount = contact.unreadCount || 0;
                         totalUnread += unreadCount;
 
@@ -11956,6 +12007,16 @@
                         }
                     });
                 });
+
+                if (archivados.length && !verArchivados) {
+                    const filaArch = document.createElement('button');
+                    filaArch.type = 'button';
+                    filaArch.id = 'archivadosRow';
+                    filaArch.className = 'w-full flex items-center gap-2 px-3 py-2 mt-1 text-left text-xs text-gray-400 rounded-lg border border-dashed border-gray-700 hover:bg-gray-700/40';
+                    filaArch.innerHTML = `<span>📦</span><span class="flex-grow">${escHtml(t('chat_archived_row', { n: archivados.length }))}</span><span class="text-gray-600">›</span>`;
+                    filaArch.addEventListener('click', (e) => { e.stopPropagation(); verArchivados = true; renderContacts(); });
+                    contactsListSidebar.appendChild(filaArch);
+                }
 
                 // Las apps vinculadas no son chats: una sola fila al final las nombra y lleva a
                 // Configuración → Apps conectadas (cw-connect/SPEC.md §8).
@@ -26277,8 +26338,48 @@
 
             // (el cierre por tocar afuera lo maneja el propio overlay, arriba)
 
+            // El contacto (o grupo) del chat abierto, tal como está en la agenda.
+            function contactoArchivable() {
+                const c = currentChatContact;
+                if (!c || !c.address) return null;
+                const a = String(c.address).toLowerCase();
+                return contacts.find(x => x.address && x.address.toLowerCase() === a) || null;
+            }
+            function actualizarItemArchivar() {
+                const btn = document.getElementById('archiveChatMenuBtn');
+                if (!btn) return;
+                const c = contactoArchivable();
+                btn.classList.toggle('hidden', !c);
+                const label = document.getElementById('archiveChatMenuLabel');
+                if (c && label) label.textContent = t(c.archivedAt ? 'chat_unarchive' : 'chat_archive');
+            }
+            document.getElementById('archiveChatMenuBtn')?.addEventListener('click', async (e) => {
+                e.stopPropagation();
+                chatActionsContainer.classList.add('hidden');
+                chatActionsToggle.querySelector('svg').style.transform = 'rotate(0deg)';
+                const c = contactoArchivable();
+                if (!c) return;
+                const nombre = escHtml(c.isGroup ? (c.name || 'Grupo') : contactOwnName(c));
+                if (c.archivedAt) {
+                    delete c.archivedAt;
+                    await saveContacts();
+                    verArchivados = false;
+                    renderContacts();
+                    showToast(t('chat_unarchived_toast', { nombre }), 'success');
+                    return;
+                }
+                c.archivedAt = Date.now();
+                c.unreadCount = 0;
+                await saveContacts();
+                verArchivados = false;
+                volverDelChat();
+                renderContacts();
+                showToast(t('chat_archived_toast', { nombre }), 'success', 5000);
+            });
+
             chatActionsToggle.addEventListener('click', (e) => {
                 e.stopPropagation();
+                actualizarItemArchivar();
                 const isHidden = chatActionsContainer.classList.toggle('hidden');
                 chatActionsToggle.querySelector('svg').style.transform = isHidden ? 'rotate(0deg)' : 'rotate(45deg)';
             });
@@ -27807,6 +27908,13 @@
                     "adj_archivo": "Archivo",
                     "chat_attach": "Adjuntar",
                     "radio_menu": "Radio sin internet",
+                    "chat_archive": "Archivar chat",
+                    "chat_unarchive": "Desarchivar",
+                    "chat_archived_title": "Archivados",
+                    "chat_archived_row": "Archivados ({n})",
+                    "chat_all_archived": "Todos tus chats están archivados.",
+                    "chat_archived_toast": "«{nombre}» archivado. Vuelve solo si te escriben; mientras, está en «Archivados», al pie de la lista.",
+                    "chat_unarchived_toast": "«{nombre}» volvió a la lista.",
                     "adj_tocar_abrir": "tocá para abrir",
                     "adj_sin_app": "No hay una app para abrir este archivo.",
                     "adj_guardar_btn": "Guardar",
@@ -28759,6 +28867,13 @@
                     "adj_archivo": "File",
                     "chat_attach": "Attach",
                     "radio_menu": "Radio (no internet)",
+                    "chat_archive": "Archive chat",
+                    "chat_unarchive": "Unarchive",
+                    "chat_archived_title": "Archived",
+                    "chat_archived_row": "Archived ({n})",
+                    "chat_all_archived": "All your chats are archived.",
+                    "chat_archived_toast": "“{nombre}” archived. It comes back if they write; meanwhile it's under “Archived”, at the bottom of the list.",
+                    "chat_unarchived_toast": "“{nombre}” is back in the list.",
                     "adj_tocar_abrir": "tap to open",
                     "adj_sin_app": "No app can open this file.",
                     "adj_guardar_btn": "Save",
@@ -29711,6 +29826,13 @@
                     "adj_archivo": "Fichier",
                     "chat_attach": "Joindre",
                     "radio_menu": "Radio sans internet",
+                    "chat_archive": "Archiver la discussion",
+                    "chat_unarchive": "Désarchiver",
+                    "chat_archived_title": "Archivées",
+                    "chat_archived_row": "Archivées ({n})",
+                    "chat_all_archived": "Toutes tes discussions sont archivées.",
+                    "chat_archived_toast": "« {nombre} » archivée. Elle revient si on t'écrit ; en attendant, elle est dans « Archivées », en bas de la liste.",
+                    "chat_unarchived_toast": "« {nombre} » est de retour dans la liste.",
                     "adj_tocar_abrir": "touchez pour ouvrir",
                     "adj_sin_app": "Aucune application ne peut ouvrir ce fichier.",
                     "adj_guardar_btn": "Enregistrer",
