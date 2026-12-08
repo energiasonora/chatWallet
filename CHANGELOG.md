@@ -17,6 +17,9 @@ Las versiones anteriores a la 3.00 están en los
 
 ## Sin publicar
 
+- **Las herramientas (`chatwallet.org/tools`) se visten con los colores de ChatWallet**, en
+  claro y en oscuro, con el gato ninja arriba.
+
 ## 3.138 — 2026-12-05
 
 - **«USDC on Ethereum» aparece en «Elegí la red».** Venía de fábrica desde la 3.134, pero si usás

@@ -53,7 +53,7 @@ check(await tema() === 'dark', 'el botón pasa a oscuro');
 check(await ev(`document.querySelector('button.tema').title`) === 'Pasar a tema claro', 'rótulo en español');
 check(await ev(`document.querySelector('[data-lang=fr]').click(); new Promise(r => setTimeout(() => r(document.querySelector('button.tema').title), 100))`) === 'Passer au thème clair', 'rótulo sigue al idioma');
 check(await ev(`document.querySelector('[data-lang=fr].active') !== null && document.querySelector('h1').textContent`) === 'Outils', 'el botón no rompe el idioma');
-for (const p of ['index', 'sign', 'bip39', 'token']) for (const t of ['dark', 'light']) {
+for (const p of ['index', 'sign', 'bip39', 'token', 'ens']) for (const t of ['dark', 'light']) {
   await ev(`localStorage.setItem('cw-tools-tema', '${t}')`); await ancho(900); await ir(p);
   check(await tema() === t, `${p}: conserva ${t} con el sistema en claro`);
   await foto(`${p}-${t}`);
@@ -71,7 +71,7 @@ for (const p of ['index', 'sign', 'bip39', 'token']) for (const t of ['dark', 'l
   }
   for (const w of [360, 900]) { await ancho(w); await ev(`document.querySelectorAll('.langs button').forEach(b => b)`);
     const pisa = await ev(`(() => { const l = document.querySelector('.langs').getBoundingClientRect();
-      return [...document.querySelectorAll('header h1, header .back')].filter(e => { const r = document.createRange(); r.selectNodeContents(e); return [...r.getClientRects()].some(b => b.right > l.left && b.left < l.right && b.bottom > l.top && b.top < l.bottom); }).length + (document.documentElement.scrollWidth > innerWidth ? ' +desborde' : ''); })()`);
+      return [...document.querySelectorAll('header h1, header .back, header .marca')].filter(e => { const r = document.createRange(); r.selectNodeContents(e); return [...r.getClientRects()].some(b => b.right > l.left && b.left < l.right && b.bottom > l.top && b.top < l.bottom); }).length + (document.documentElement.scrollWidth > innerWidth ? ' +desborde' : ''); })()`);
     if (t === 'dark') check(pisa === '0', `${p} a ${w}px: los botones no pisan el título` + (pisa === '0' ? '' : ' → ' + pisa)); }
 }
 check(!errores.length, 'sin excepciones' + (errores.length ? ': ' + errores.join(' | ') : ''));

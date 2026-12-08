@@ -4,10 +4,11 @@
   var CLAVE = 'cw-tools-tema', raiz = document.documentElement;
   var sistema = matchMedia('(prefers-color-scheme: dark)');
   var TXT = {
-    es: { dark: 'Pasar a tema claro', light: 'Pasar a tema oscuro' },
-    en: { dark: 'Switch to light theme', light: 'Switch to dark theme' },
-    fr: { dark: 'Passer au thème clair', light: 'Passer au thème sombre' }
+    es: { dark: 'Pasar a tema claro', light: 'Pasar a tema oscuro', firma: 'hecho por' },
+    en: { dark: 'Switch to light theme', light: 'Switch to dark theme', firma: 'made by' },
+    fr: { dark: 'Passer au thème clair', light: 'Passer au thème sombre', firma: 'fait par' }
   };
+  var firma = null;
   var boton = null, enMemoria = null;
   function guardado() {
     var v = enMemoria;
@@ -15,6 +16,7 @@
     return v === 'dark' || v === 'light' ? v : null;
   }
   function rotular() {
+    if (firma) firma.firstChild.textContent = (TXT[raiz.lang] || TXT.es).firma + ' ';
     if (!boton) return;
     var txt = (TXT[raiz.lang] || TXT.es)[raiz.dataset.theme];
     boton.title = txt; boton.setAttribute('aria-label', txt);
@@ -28,8 +30,27 @@
   addEventListener('storage', aplicar);
   addEventListener('pageshow', aplicar);
   document.addEventListener('DOMContentLoaded', function () {
+    // Marca: el gato ninja de ChatWallet junto al «volver»; en el índice, arriba y hacia la app.
+    var gato = document.createElement('img');
+    gato.src = 'gato.png'; gato.alt = ''; gato.width = 22; gato.height = 22;
+    var back = document.querySelector('header .back'), header = document.querySelector('header');
+    if (back) back.insertBefore(gato, back.firstChild);
+    else if (header) {
+      var marca = document.createElement('a');
+      marca.className = 'marca'; marca.href = '/';
+      marca.append(gato, 'chatwallet.org');
+      header.insertBefore(marca, header.firstChild);
+    }
+    var wrap = document.querySelector('.wrap');
+    if (wrap) {
+      firma = document.createElement('p'); firma.className = 'firma';
+      var a = document.createElement('a');
+      a.href = 'https://energiasonora.org'; a.target = '_blank'; a.rel = 'noopener'; a.textContent = 'EnergíaSonora ↗';
+      firma.append(document.createTextNode(''), a);
+      wrap.appendChild(firma);
+    }
     var langs = document.querySelector('.langs');
-    if (!langs) return;
+    if (!langs) { rotular(); return; }
     boton = document.createElement('button');
     boton.type = 'button'; boton.className = 'tema';
     boton.innerHTML =
