@@ -25,6 +25,8 @@
   header{margin-bottom:2.5rem; position:relative}
   h1{font-size:1.7rem; letter-spacing:-.02em; line-height:1.2; padding-right:9rem}
   header p{color:var(--muted); margin-top:.5rem; max-width:60ch}
+  .back{font:600 .78rem/1 var(--mono); color:var(--muted); text-decoration:none; display:inline-block; margin-bottom:1rem}
+  .back:hover{color:var(--ink)}
   .langs{position:absolute; top:0; right:0; display:flex; gap:.3rem}
   .langs button{
     font:600 .72rem/1 var(--mono); padding:.45rem .6rem; border-radius:6px;
@@ -91,6 +93,7 @@
 <div class="wrap">
 
 <header>
+  <a class="back" href="./" data-i18n="back"></a>
   <div class="langs" role="group" aria-label="Language">
     <button data-lang="es" class="active">ES</button>
     <button data-lang="en">EN</button>
@@ -172,6 +175,7 @@ const $ = id => document.getElementById(id);
 const I18N = {
   es: {
     title: 'Firma ECDSA · cómo se recupera la clave pública',
+    back: '← Herramientas',
     h1: 'Firmar un hash y recuperar la clave pública',
     intro: 'Demo con <strong>ethers v6</strong> y secp256k1 (la curva de Ethereum/Bitcoin). Todo corre en tu navegador: generás una clave, firmás, y después —usando solo el hash y la firma— se deduce la clave pública del firmante y su dirección.',
     tag1: 'PASO 1 · IDENTIDAD',
@@ -215,6 +219,7 @@ const I18N = {
   },
   en: {
     title: 'ECDSA Signature · how the public key is recovered',
+    back: '← Tools',
     h1: 'Sign a hash and recover the public key',
     intro: 'Demo using <strong>ethers v6</strong> and secp256k1 (the Ethereum/Bitcoin curve). Everything runs in your browser: generate a key, sign, and then —using only the hash and the signature— the signer’s public key and address are deduced.',
     tag1: 'STEP 1 · IDENTITY',
@@ -258,6 +263,7 @@ const I18N = {
   },
   fr: {
     title: 'Signature ECDSA · comment retrouver la clé publique',
+    back: '← Outils',
     h1: 'Signer un hash et retrouver la clé publique',
     intro: 'Démo avec <strong>ethers v6</strong> et secp256k1 (la courbe d’Ethereum/Bitcoin). Tout s’exécute dans votre navigateur : générez une clé, signez, puis —avec seulement le hash et la signature— on déduit la clé publique du signataire et son adresse.',
     tag1: 'ÉTAPE 1 · IDENTITÉ',

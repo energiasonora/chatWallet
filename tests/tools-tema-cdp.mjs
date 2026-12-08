@@ -74,5 +74,15 @@ for (const p of ['index', 'sign', 'bip39', 'token', 'ens']) for (const t of ['da
       return [...document.querySelectorAll('header h1, header .back, header .marca')].filter(e => { const r = document.createRange(); r.selectNodeContents(e); return [...r.getClientRects()].some(b => b.right > l.left && b.left < l.right && b.bottom > l.top && b.top < l.bottom); }).length + (document.documentElement.scrollWidth > innerWidth ? ' +desborde' : ''); })()`);
     if (t === 'dark') check(pisa === '0', `${p} a ${w}px: los botones no pisan el título` + (pisa === '0' ? '' : ' → ' + pisa)); }
 }
+for (const p of ['sign', 'bip39', 'token', 'ens']) {
+  await ancho(900); await ir(p);
+  const r = await ev(`(async () => { const b = document.querySelector('header .back'); if (!b) return 'falta';
+    const out = [new URL(b.href).pathname];
+    document.querySelector('[data-lang=es]').click(); await new Promise(r => setTimeout(r, 100)); out.push(b.textContent.trim());
+    document.querySelector('[data-lang=en]').click(); await new Promise(r => setTimeout(r, 100));
+    out.push(b.textContent.trim(), !!b.querySelector('img')); document.querySelector('[data-lang=es]').click();
+    return JSON.stringify(out); })()`);
+  check(r === '["/tools/","← Herramientas","← Tools",true]', `${p}: enlace para volver a /tools (con gato tras cambiar de idioma) ${r}`);
+}
 check(!errores.length, 'sin excepciones' + (errores.length ? ': ' + errores.join(' | ') : ''));
 console.log(`${ok} ✔  ${bad} ✘`); process.exit(bad ? 1 : 0);

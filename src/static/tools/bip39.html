@@ -25,6 +25,8 @@
   header{margin-bottom:2.5rem; position:relative}
   h1{font-size:1.7rem; letter-spacing:-.02em; line-height:1.2; padding-right:9rem}
   header p{color:var(--muted); margin-top:.5rem; max-width:66ch}
+  .back{font:600 .78rem/1 var(--mono); color:var(--muted); text-decoration:none; display:inline-block; margin-bottom:1rem}
+  .back:hover{color:var(--ink)}
   .langs{position:absolute; top:0; right:0; display:flex; gap:.3rem}
   .langs button{
     font:600 .72rem/1 var(--mono); padding:.45rem .6rem; border-radius:6px;
@@ -101,6 +103,7 @@
 <div class="wrap">
 
 <header>
+  <a class="back" href="./" data-i18n="back"></a>
   <div class="langs" role="group" aria-label="Language">
     <button data-lang="es" class="active">ES</button>
     <button data-lang="en">EN</button>
@@ -212,6 +215,7 @@ const $ = id => document.getElementById(id);
 const I18N = {
   es: {
     title: 'BIP39 · de la mnemónica a la dirección',
+    back: '← Herramientas',
     h1: 'De la mnemónica a la dirección',
     intro: 'El viaje completo que hace tu wallet, con <strong>ethers v6</strong>: palabras (BIP39) → seed → clave maestra (BIP32) → derivación por ruta (BIP44) → clave privada → clave pública → dirección. La misma semilla genera Ethereum y Bitcoin a la vez. Todo corre en tu navegador.',
     tag1: 'PASO 1 · MNEMÓNICA (BIP39)',
@@ -253,6 +257,7 @@ const I18N = {
   },
   en: {
     title: 'BIP39 · from mnemonic to address',
+    back: '← Tools',
     h1: 'From mnemonic to address',
     intro: 'The full journey your wallet performs, with <strong>ethers v6</strong>: words (BIP39) → seed → master key (BIP32) → path derivation (BIP44) → private key → public key → address. The same seed yields Ethereum and Bitcoin at once. Everything runs in your browser.',
     tag1: 'STEP 1 · MNEMONIC (BIP39)',
@@ -294,6 +299,7 @@ const I18N = {
   },
   fr: {
     title: 'BIP39 · de la mnémonique à l’adresse',
+    back: '← Outils',
     h1: 'De la mnémonique à l’adresse',
     intro: 'Le parcours complet effectué par votre wallet, avec <strong>ethers v6</strong> : mots (BIP39) → seed → clé maîtresse (BIP32) → dérivation par chemin (BIP44) → clé privée → clé publique → adresse. La même graine produit Ethereum et Bitcoin à la fois. Tout s’exécute dans votre navigateur.',
     tag1: 'ÉTAPE 1 · MNÉMONIQUE (BIP39)',

@@ -34,7 +34,14 @@
     var gato = document.createElement('img');
     gato.src = 'gato.png'; gato.alt = ''; gato.width = 22; gato.height = 22;
     var back = document.querySelector('header .back'), header = document.querySelector('header');
-    if (back) back.insertBefore(gato, back.firstChild);
+    if (back) {
+      // El cambio de idioma reescribe el texto con textContent: el rótulo va en su propio span
+      // para que no se lleve puesto al gato.
+      var rot = document.createElement('span');
+      if (back.dataset.i18n) { rot.dataset.i18n = back.dataset.i18n; back.removeAttribute('data-i18n'); }
+      rot.textContent = back.textContent; back.textContent = '';
+      back.append(gato, rot);
+    }
     else if (header) {
       var marca = document.createElement('a');
       marca.className = 'marca'; marca.href = '/';
