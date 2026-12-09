@@ -17,6 +17,8 @@ Las versiones anteriores a la 3.00 están en los
 
 ## Sin publicar
 
+## 3.141 — 2026-12-09
+
 - **La radio sin internet ahora también anda con nodos Meshtastic.** En el Modo frío, en
   📡 Radio sin internet, está el botón **Conectar nodo Meshtastic**. Tus mensajes viajan
   cifrados igual que siempre, pero además los repiten los nodos de la red comunitaria, así que
