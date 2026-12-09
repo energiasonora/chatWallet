@@ -1,0 +1,623 @@
+<!doctype html><html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>ChatWallet radio — panel del dongle</title><meta name="robots" content="noindex"><link rel="icon" href="/radio/gato.png"><style>
+:root{color-scheme:dark;
+ --bg:#080b0f;--s:#0f141a;--s2:#141b23;--line:#1f2a35;--t:#e6edf3;--t2:#8b98a5;--t3:#5b6875;
+ --acc:#3ef0a6;--acc2:#5ee6ff;--bueno:#2fd06a;--justo:#e0a020;--limite:#eb6263;
+ --mensaje:#338ced;--posicion:#e76624;--presentacion:#00a888;--telemetria:#d28e05;--cifrado:#e24d8b;--otros:#5b6875;
+ --mono:ui-monospace,"SF Mono","JetBrains Mono",Menlo,Consolas,monospace}
+*{box-sizing:border-box}
+body{margin:0;min-height:100vh;color:var(--t);font:14px/1.5 var(--mono);background:var(--bg);
+ background-image:linear-gradient(var(--line) 1px,transparent 1px),linear-gradient(90deg,var(--line) 1px,transparent 1px);background-size:32px 32px;background-position:-1px -1px}
+body::before{content:"";position:fixed;inset:0;pointer-events:none;background:radial-gradient(ellipse at 50% -10%,rgba(62,240,166,.10),transparent 60%),radial-gradient(ellipse at 50% 120%,var(--bg) 30%,transparent 80%)}
+body::after{content:"";position:fixed;inset:0;pointer-events:none;background:repeating-linear-gradient(0deg,rgba(255,255,255,.018) 0 1px,transparent 1px 3px)}
+main{position:relative;max-width:1180px;margin:auto;padding:22px 16px 40px}
+header{display:flex;flex-wrap:wrap;align-items:center;gap:10px 14px;margin-bottom:18px}
+.logo{font-weight:700;font-size:18px;letter-spacing:.04em;margin:0;display:flex;align-items:center;gap:8px}
+.logo img{display:block;filter:drop-shadow(0 0 8px rgba(62,240,166,.45))}.logo b{color:var(--acc);text-shadow:0 0 12px rgba(62,240,166,.55)}
+.pill[hidden]{display:none}.pill{display:inline-flex;align-items:center;gap:7px;padding:3px 10px;border:1px solid var(--line);border-radius:99px;background:var(--s);color:var(--t2);font-size:12px}
+.dot{width:8px;height:8px;border-radius:9px;background:var(--limite)}.on .dot{background:var(--acc);animation:pulso 2s infinite}.on{color:var(--t)}.medio .dot{background:var(--justo)}
+@keyframes pulso{0%{box-shadow:0 0 0 0 rgba(62,240,166,.6)}80%,100%{box-shadow:0 0 0 7px rgba(62,240,166,0)}}
+.der{margin-left:auto;display:flex;gap:8px}
+button,select,input{font:inherit;color:var(--t);background:var(--s);border:1px solid var(--line);border-radius:8px;padding:7px 12px}
+button{cursor:pointer}button:hover:not(:disabled){border-color:var(--acc2)}button:disabled,select:disabled,input:disabled{opacity:.45;cursor:not-allowed}
+button.pri{background:var(--acc);color:#04140c;border-color:var(--acc);font-weight:700}button.pri:hover:not(:disabled){box-shadow:0 0 16px rgba(62,240,166,.45)}
+button.mal{border-color:rgba(235,98,99,.6);color:var(--limite)}button.mal.seguro{background:var(--limite);color:#140404}
+.card{position:relative;background:linear-gradient(180deg,var(--s2),var(--s));border:1px solid var(--line);border-radius:12px;padding:14px 16px;min-width:0}
+.card::before{content:"";position:absolute;inset:-1px;border-radius:12px;padding:1px;background:linear-gradient(135deg,rgba(62,240,166,.35),transparent 35%,transparent 70%,rgba(94,230,255,.25));-webkit-mask:linear-gradient(#000 0 0) content-box,linear-gradient(#000 0 0);-webkit-mask-composite:xor;mask-composite:exclude;pointer-events:none}
+h2{font-size:11px;font-weight:600;letter-spacing:.14em;text-transform:uppercase;color:var(--t2);margin:0 0 12px}h2::before{content:"// ";color:var(--acc)}
+.fila{display:grid;gap:12px;margin-bottom:12px}.f2{grid-template-columns:repeat(2,minmax(0,1fr))}.f3{grid-template-columns:2fr 1fr}
+.kpis{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:12px;margin-bottom:12px}
+.v{font-size:26px;font-weight:700;line-height:1.15;font-variant-numeric:tabular-nums}.v small{font-size:.5em;color:var(--t2);margin-left:4px}.l{color:var(--t2);font-size:12px}
+.bueno{color:var(--bueno)}.justo{color:var(--justo)}.limite{color:var(--limite)}
+svg{display:block;width:100%}svg text{fill:var(--t3);font:11px var(--mono)}
+.leg{display:flex;flex-wrap:wrap;gap:6px 14px;margin-top:8px;font-size:12px;color:var(--t2)}.leg span{display:inline-flex;align-items:center;gap:6px}.sw{width:10px;height:10px;border-radius:3px;display:inline-block}
+.sc{overflow-x:auto}table{border-collapse:collapse;width:100%;font-size:13px}
+th{font-weight:500;color:var(--t3);text-align:left;font-size:11px;letter-spacing:.08em;text-transform:uppercase}
+th,td{padding:7px 14px 7px 0;border-bottom:1px solid var(--line);white-space:nowrap}tr:last-child td{border-bottom:0}td.n,th.n{text-align:right;font-variant-numeric:tabular-nums}
+.id{color:var(--acc2)}.m{color:var(--t2)}.nota{color:var(--t3);font-size:12px;margin:8px 0 0}.vacio{color:var(--t3);padding:8px 0}
+.ctl{display:grid;grid-template-columns:150px minmax(0,1fr);gap:10px 12px;align-items:center}.ctl label{color:var(--t2);font-size:12px}
+.botones{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}
+.sep{border-top:1px solid var(--line);margin:14px 0}
+.res{margin-top:10px;font-size:13px;color:var(--t2);min-height:1.5em}.res .ok{color:var(--bueno)}.res .no{color:var(--limite)}
+.ruta{display:flex;flex-wrap:wrap;gap:4px 6px;align-items:center}.ruta i{font-style:normal;color:var(--t3)}
+.feed{display:flex;flex-direction:column;gap:2px;max-height:460px;overflow:auto}
+.ln{display:grid;grid-template-columns:70px minmax(110px,190px) 110px 1fr auto;gap:10px;align-items:center;padding:5px 8px;border-radius:6px;font-size:13px}
+.ln .h{color:var(--t3);font-variant-numeric:tabular-nums}.ln .q{color:var(--t2);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.ln .r{color:var(--t2);font-size:12px;text-align:right;white-space:nowrap}
+.ln.msg{background:rgba(51,140,237,.10);border-left:2px solid var(--mensaje)}.ln.msg .q{color:var(--t);white-space:normal}
+.aviso[hidden]{display:none}.aviso{margin-bottom:12px;padding:12px 16px;border:1px solid var(--justo);border-radius:12px;background:rgba(224,160,32,.08)}
+.aviso b{color:var(--justo)}
+#toast{position:fixed;left:50%;bottom:22px;transform:translateX(-50%);background:#000;border:1px solid var(--acc);padding:8px 14px;border-radius:8px;font-size:13px;display:none;z-index:9;box-shadow:0 0 18px rgba(62,240,166,.25);max-width:90vw}
+body.off .datos{opacity:.55;filter:saturate(.5)}
+.pie{display:flex;flex-wrap:wrap;justify-content:space-between;gap:8px;margin-top:22px;padding-top:14px;border-top:1px solid var(--line);color:var(--t3);font-size:12px}.pie a{color:var(--t2);text-decoration:none}.pie a:hover{color:var(--acc)}.pie a b{color:var(--acc)}
+#mapa{height:440px;border-radius:8px;border:1px solid var(--line);background:#0b0f14;z-index:0}
+.leaflet-container{font:12px var(--mono)}#mapa svg{width:auto;display:inline}#mapa .leaflet-tile-pane{filter:invert(1) hue-rotate(180deg) brightness(.8) contrast(.9) saturate(.35)}.leaflet-popup-content-wrapper,.leaflet-popup-tip{background:#0f141a;color:var(--t);border:1px solid var(--line);box-shadow:0 0 18px rgba(62,240,166,.15)}
+.leaflet-popup-content{margin:10px 12px;line-height:1.5}.leaflet-popup-content b{color:var(--t)}.leaflet-container a.leaflet-popup-close-button{color:var(--t2)}
+.leaflet-control-attribution{background:rgba(8,11,15,.75)!important;color:var(--t3)!important}.leaflet-control-attribution a{color:var(--t2)!important}
+.leaflet-bar a{background:#0f141a!important;color:var(--t)!important;border-color:var(--line)!important}
+@media(max-width:980px){.kpis{grid-template-columns:repeat(3,minmax(0,1fr))}.f2,.f3{grid-template-columns:1fr}}
+@media(max-width:600px){.kpis{grid-template-columns:repeat(2,minmax(0,1fr))}.ctl{grid-template-columns:1fr}.ln{grid-template-columns:60px minmax(0,1fr) auto}.ln .q{grid-column:2}.ln .r{grid-column:3}.ln .tp{display:none}}
+@media(prefers-reduced-motion:reduce){.on .dot{animation:none}}
+</style></head><body class="off"><main>
+<header>
+ <h1 class="logo"><img src="/radio/gato.png" alt="" width="38" height="38"><span>ChatWallet</span><b>radio</b></h1>
+ <span class="pill" id="est"><i class="dot"></i><span>desconectado</span></span>
+ <span class="pill" id="cfg" hidden></span>
+ <span class="der"><button class="pri" id="bConectar">Conectar dongle</button><button id="bSoltar" hidden>Desconectar</button></span>
+</header>
+
+<div class="aviso" id="sinBle" hidden><b>Este navegador no tiene Bluetooth web.</b> Abrí esta página en Chrome o Edge, en la compu o en Android. En iPhone no hay forma por ahora. Abajo se ve el último registro guardado en este navegador.</div>
+<div class="aviso" id="ayuda"><b>Para conectar:</b> el dongle tiene que estar prendido y cerca, y ninguna otra app conectada a él (la app de Meshtastic, el panel local): el dongle atiende a una sola por vez. La primera vez el sistema pide el PIN de Bluetooth del dongle.</div>
+
+<div class="datos">
+<div class="kpis" id="kpis"></div>
+
+<div class="fila f3">
+ <section class="card"><h2>Lo que se oye</h2><div id="gTipos"></div><div class="leg" id="legTipos"></div></section>
+ <section class="card"><h2>Calidad de la señal</h2><div id="gSnr"></div><p class="nota" id="nSnr"></p></section>
+</div>
+
+<div class="fila f2">
+ <section class="card"><h2>Control</h2>
+  <div class="ctl">
+   <label>Radio</label><div><button id="bTx" disabled>—</button> <span class="m" id="txNota"></span></div>
+  </div>
+  <div class="sep"></div>
+  <div class="ctl">
+   <label for="sPreset">Perfil</label><select id="sPreset" disabled></select>
+   <label for="sRegion">Región</label><select id="sRegion" disabled></select>
+   <label for="sSaltos">Saltos</label><select id="sSaltos" disabled></select>
+   <label for="sPot">Potencia (dBm)</label><select id="sPot" disabled></select>
+   <label for="sRol">Rol</label><select id="sRol" disabled></select>
+  </div>
+  <div class="botones"><button class="pri" id="bGuardar" disabled>Guardar cambios</button></div>
+  <p class="nota">Guardar reinicia el dongle; la página se vuelve a conectar sola. Para hablar con la red del AMBA: ANZ y MEDIUM_FAST.</p>
+  <div class="sep"></div>
+  <div class="botones"><button id="bReiniciar" disabled>Reiniciar</button><button class="mal" id="bApagar" disabled>Apagar</button></div>
+  <p class="nota">Apagado, se vuelve a prender sólo con su botón o desenchufándolo y enchufándolo. Para dejarlo callado sin apagarlo, usá «Silenciar radio».</p>
+ </section>
+
+ <section class="card"><h2>Probar si lo que mando llega</h2>
+  <div class="ctl">
+   <label for="iTexto">Mensaje al canal público</label><input id="iTexto" maxlength="200" placeholder="hola desde ChatWallet" disabled>
+  </div>
+  <div class="botones"><button id="bTexto" disabled>Mandar</button></div>
+  <p class="nota">Lo lee cualquiera en la red. Si otro nodo lo repite, el dongle lo escucha y lo marca como acuse.</p>
+  <div class="res" id="rTexto"></div>
+  <div class="sep"></div>
+  <div class="ctl">
+   <label for="sDestino">Trazar ruta hasta</label><select id="sDestino" disabled></select>
+  </div>
+  <div class="botones"><button id="bTraza" disabled>Trazar</button></div>
+  <p class="nota">Pide al nodo elegido que conteste mostrando por dónde pasó el paquete, ida y vuelta, con la señal de cada tramo.</p>
+  <div class="res" id="rTraza"></div>
+ </section>
+</div>
+
+<div class="fila f2">
+ <section class="card"><h2>Saltos recorridos</h2><div id="gSaltos"></div></section>
+ <section class="card"><h2>Por dónde nos llega</h2><div id="tRep"></div><p class="nota">Último byte del nodo que repitió cada paquete. Si casi todo llega por uno solo, dependemos de él.</p></section>
+</div>
+
+<section class="card" style="margin-bottom:12px"><h2>Mapa</h2><div id="mapa"></div>
+ <div class="leg"><span><i class="sw" style="background:#3ef0a6"></i>oído directo</span><span><i class="sw" style="background:#5ee6ff"></i>1–2 saltos</span><span><i class="sw" style="background:#338ced"></i>3 o más</span><span><i class="sw" style="background:#8b98a5"></i>sin dato</span><span>· relleno fuerte = oído en la última hora · círculo punteado = posición aproximada a propósito</span></div>
+ <div class="botones"><button id="bYo">Usar mi ubicación</button><button id="bEncuadrar">Ver todos</button></div>
+ <p class="nota" id="nMapa"></p></section>
+<section class="card" style="margin-bottom:12px"><h2>Nodos</h2><div class="sc" id="tNodos"></div></section>
+<section class="card"><h2>Últimos paquetes</h2><div class="feed" id="feed"></div>
+ <div class="botones"><button id="bExportar">Exportar registro (.jsonl)</button><button id="bBorrar">Borrar registro</button></div>
+ <p class="nota" id="nReg"></p></section>
+</div>
+
+<footer class="pie"><span>Radio sin internet · todo pasa entre este navegador y el dongle, sin servidor</span><a href="https://energiasonora.org" target="_blank" rel="noopener">hecho por <b>EnergíaSonora</b> ↗</a></footer>
+</main><div id="toast" role="status"></div>
+
+<script type="module">
+import * as P from './pb.js';
+
+const SVC = '6ba1b218-15a8-461f-9fa8-5dcae273eafd', TORADIO = 'f75c76d2-129e-4dad-a1dd-7866124401e7',
+      FROMRADIO = '2c55e69e-4993-11ed-b878-0242ac120002', FROMNUM = 'ed9da18c-a800-4f66-a670-aa7547e34453';
+const TODOS = 0xffffffff;
+const PRESET = ['LONG_FAST','LONG_SLOW','VERY_LONG_SLOW','MEDIUM_SLOW','MEDIUM_FAST','SHORT_SLOW','SHORT_FAST','LONG_MODERATE','SHORT_TURBO','LONG_TURBO','LITE_FAST','LITE_SLOW','NARROW_FAST','NARROW_SLOW'];
+const PRESET_SF = {0:11,1:12,2:12,3:10,4:9,5:8,6:7,7:11,8:7,9:11};
+const SNR_MIN = {7:-7.5,8:-10,9:-12.5,10:-15,11:-17.5,12:-20};
+const REGION = ['UNSET','US','EU_433','EU_868','CN','JP','ANZ','KR','TW','RU','IN','NZ_865','TH','LORA_24','UA_433','UA_868','MY_433','MY_919','SG_923','PH_433','PH_868','PH_915','ANZ_433','KZ_433','KZ_863','NP_865','BR_902'];
+const ROL = ['CLIENT','CLIENT_MUTE','ROUTER','ROUTER_CLIENT','REPEATER','TRACKER','SENSOR','TAK','CLIENT_HIDDEN','LOST_AND_FOUND','TAK_TRACKER','ROUTER_LATE','CLIENT_BASE'];
+const ROL_OFRECIDO = [0, 1, 2, 11, 12];
+const ERR = {0:'NONE',1:'NO_ROUTE',2:'GOT_NAK',3:'TIMEOUT',4:'NO_INTERFACE',5:'MAX_RETRANSMIT',6:'NO_CHANNEL',7:'TOO_LARGE',8:'NO_RESPONSE',9:'DUTY_CYCLE_LIMIT',32:'BAD_REQUEST',33:'NOT_AUTHORIZED',34:'PKI_FAILED',35:'PKI_UNKNOWN_PUBKEY',36:'ADMIN_BAD_SESSION_KEY',37:'ADMIN_PUBLIC_KEY_UNAUTHORIZED',38:'RATE_LIMIT_EXCEEDED'};
+const ERR_ES = {1:'no hay ruta',2:'el destino lo rechazó',3:'se agotó el tiempo',5:'nadie lo repitió',8:'no contestó',9:'el dongle llegó al límite de aire permitido',36:'clave de sesión vencida: reconectá',38:'demasiados pedidos seguidos'};
+const TIPO = {1:'mensaje',3:'posición',4:'presentación',67:'telemetría',5:'ruteo',70:'traza',71:'vecinos',73:'mapa',8:'punto',65:'buzón'};
+const SERIES = ['mensaje','posición','presentación','telemetría','cifrado','otros'];
+const COLOR = {mensaje:'var(--mensaje)',posición:'var(--posicion)',presentación:'var(--presentacion)',telemetría:'var(--telemetria)',cifrado:'var(--cifrado)',otros:'var(--otros)'};
+const HW = {"0":"UNSET","1":"TLORA_V2","2":"TLORA_V1","3":"TLORA_V2_1_1P6","4":"TBEAM","5":"HELTEC_V2_0","6":"TBEAM_V0P7","7":"T_ECHO","8":"TLORA_V1_1P3","9":"RAK4631","10":"HELTEC_V2_1","11":"HELTEC_V1","12":"LILYGO_TBEAM_S3_CORE","13":"RAK11200","14":"NANO_G1","15":"TLORA_V2_1_1P8","16":"TLORA_T3_S3","17":"NANO_G1_EXPLORER","18":"NANO_G2_ULTRA","19":"LORA_TYPE","20":"WIPHONE","21":"WIO_WM1110","22":"RAK2560","23":"HELTEC_HRU_3601","24":"HELTEC_WIRELESS_BRIDGE","25":"STATION_G1","26":"RAK11310","27":"SENSELORA_RP2040","28":"SENSELORA_S3","29":"CANARYONE","30":"RP2040_LORA","31":"STATION_G2","32":"LORA_RELAY_V1","33":"T_ECHO_PLUS","34":"PPR","35":"GENIEBLOCKS","36":"NRF52_UNKNOWN","37":"PORTDUINO","38":"ANDROID_SIM","39":"DIY_V1","40":"NRF52840_PCA10059","41":"DR_DEV","42":"M5STACK","43":"HELTEC_V3","44":"HELTEC_WSL_V3","45":"BETAFPV_2400_TX","46":"BETAFPV_900_NANO_TX","47":"RPI_PICO","48":"HELTEC_WIRELESS_TRACKER","49":"HELTEC_WIRELESS_PAPER","50":"T_DECK","51":"T_WATCH_S3","52":"PICOMPUTER_S3","53":"HELTEC_HT62","54":"EBYTE_ESP32_S3","55":"ESP32_S3_PICO","56":"CHATTER_2","57":"HELTEC_WIRELESS_PAPER_V1_0","58":"HELTEC_WIRELESS_TRACKER_V1_0","59":"UNPHONE","60":"TD_LORAC","61":"CDEBYTE_EORA_S3","62":"TWC_MESH_V4","63":"NRF52_PROMICRO_DIY","64":"RADIOMASTER_900_BANDIT_NANO","65":"HELTEC_CAPSULE_SENSOR_V3","66":"HELTEC_VISION_MASTER_T190","67":"HELTEC_VISION_MASTER_E213","68":"HELTEC_VISION_MASTER_E290","69":"HELTEC_MESH_NODE_T114","70":"SENSECAP_INDICATOR","71":"TRACKER_T1000_E","72":"RAK3172","73":"WIO_E5","74":"RADIOMASTER_900_BANDIT","75":"ME25LS01_4Y10TD","76":"RP2040_FEATHER_RFM95","77":"M5STACK_COREBASIC","78":"M5STACK_CORE2","79":"RPI_PICO2","80":"M5STACK_CORES3","81":"SEEED_XIAO_S3","82":"MS24SF1","83":"TLORA_C6","84":"WISMESH_TAP","85":"ROUTASTIC","86":"MESH_TAB","87":"MESHLINK","88":"XIAO_NRF52_KIT","89":"THINKNODE_M1","90":"THINKNODE_M2","91":"T_ETH_ELITE","92":"HELTEC_SENSOR_HUB","93":"MUZI_BASE","94":"HELTEC_MESH_POCKET","95":"SEEED_SOLAR_NODE","96":"NOMADSTAR_METEOR_PRO","97":"CROWPANEL","98":"LINK_32","99":"SEEED_WIO_TRACKER_L1","100":"SEEED_WIO_TRACKER_L1_EINK","101":"MUZI_R1_NEO","102":"T_DECK_PRO","103":"T_LORA_PAGER","104":"M5STACK_RESERVED","105":"WISMESH_TAG","106":"RAK3312","107":"THINKNODE_M5","108":"HELTEC_MESH_SOLAR","109":"T_ECHO_LITE","110":"HELTEC_V4","111":"M5STACK_C6L","112":"M5STACK_CARDPUTER_ADV","113":"HELTEC_WIRELESS_TRACKER_V2","114":"T_WATCH_ULTRA","115":"THINKNODE_M3","116":"WISMESH_TAP_V2","117":"RAK3401","118":"RAK6421","119":"THINKNODE_M4","120":"THINKNODE_M6","121":"MESHSTICK_1262","122":"TBEAM_1_WATT","123":"T5_S3_EPAPER_PRO","124":"TBEAM_BPF","125":"MINI_EPAPER_S3","126":"TDISPLAY_S3_PRO","127":"HELTEC_MESH_NODE_T096","128":"TRACKER_T1000_E_PRO","129":"THINKNODE_M7","130":"THINKNODE_M8","131":"THINKNODE_M9","132":"HELTEC_V4_R8","133":"HELTEC_MESH_NODE_T1","134":"STATION_G3","135":"T_IMPULSE_PLUS","136":"T_ECHO_CARD","137":"SEEED_WIO_TRACKER_L2","138":"CROWPANEL_P4","139":"HELTEC_MESH_TOWER_V2","140":"MESHNOLOGY_W10","255":"PRIVATE_HW"};
+const te = new TextEncoder(), td = new TextDecoder();
+
+const $ = id => document.getElementById(id);
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const hex = n => '!' + (n >>> 0).toString(16).padStart(8, '0');
+const rnd = () => (crypto.getRandomValues(new Uint32Array(1))[0] >>> 0) || 1;
+const ahora = () => Date.now() / 1000;
+const hace = t => { if (!t) return '—'; const s = Math.max(0, ahora() - t); return s < 60 ? Math.round(s) + ' s' : s < 3600 ? Math.round(s / 60) + ' min' : s < 86400 ? (s / 3600).toFixed(1).replace('.', ',') + ' h' : Math.round(s / 86400) + ' d'; };
+const num = (v, d = 1) => v == null ? '—' : Number(v).toFixed(d).replace('.', ',');
+const hora = t => new Date(t * 1000).toLocaleTimeString('es-AR', {hour: '2-digit', minute: '2-digit', second: '2-digit', hourCycle: 'h23'});
+function toast(t) { const e = $('toast'); e.textContent = t; e.style.display = 'block'; clearTimeout(toast.h); toast.h = setTimeout(() => e.style.display = 'none', 5000); }
+
+// ---------------------------------------------------------------- estado
+const S = { dev: null, ch: {}, yo: null, nodos: new Map(), lora: null, device: null, meta: {}, stats: {}, metr: {},
+            passkey: null, listo: false, estado: 'desconectado', pend: new Map(), hist: [], soltado: false, apagado: false };
+const nombre = n => { const x = S.nodos.get(n); return x?.largo || x?.corto || hex(n); };
+
+// ---------------------------------------------------------------- registro guardado en el navegador
+const CLAVE = n => 'cw-radio:' + hex(n);
+function cargarHist(n) {
+    try { S.hist = JSON.parse(localStorage.getItem(CLAVE(n)) || '[]'); } catch { S.hist = []; }
+    try { for (const x of JSON.parse(localStorage.getItem('cw-radio-nodos:' + hex(n)) || '[]')) if (!S.nodos.has(x.num)) S.nodos.set(x.num, x); } catch {}
+}
+let guardarH = null;
+function guardarHist() {
+    if (!S.yo || guardarH) return;
+    guardarH = setTimeout(() => { guardarH = null; try {
+        if (S.hist.length > 5000) S.hist = S.hist.slice(-5000);
+        localStorage.setItem(CLAVE(S.yo), JSON.stringify(S.hist)); localStorage.setItem('cw-radio:ultimo', String(S.yo));
+        localStorage.setItem('cw-radio-nodos:' + hex(S.yo), JSON.stringify([...S.nodos.values()].map(({ num, largo, corto, hw, rol, saltos, snr, visto, pos, metr }) => ({ num, largo, corto, hw, rol, saltos, snr, visto, pos, metr }))));
+    } catch (e) { console.warn(e); } }, 3000);
+}
+
+// ---------------------------------------------------------------- Bluetooth: una operación GATT por vez
+let cola = Promise.resolve();
+function enCola(fn) { const p = cola.then(fn); cola = p.catch(() => {}); return p; }
+let drenando = false, otraVez = false;
+async function drenar() {
+    if (!S.ch.from) return;
+    if (drenando) { otraVez = true; return; }
+    drenando = true;
+    try {
+        do {
+            otraVez = false;
+            for (let i = 0; i < 500; i++) {
+                const v = await enCola(() => S.ch.from.readValue());
+                if (!v.byteLength) break;
+                try { recibir(new Uint8Array(v.buffer, v.byteOffset, v.byteLength).slice()); } catch (e) { console.warn('paquete ilegible', e); }
+            }
+        } while (otraVez);
+    } catch (e) { if (S.estado === 'conectado') console.warn('lectura', e); }
+    finally { drenando = false; pintarPronto(); }
+}
+async function escribir(b) {
+    if (!S.ch.to) throw new Error('sin conexión');
+    await enCola(() => S.ch.to.writeValueWithResponse ? S.ch.to.writeValueWithResponse(b) : S.ch.to.writeValue(b));
+    setTimeout(drenar, 150);
+}
+async function enviar({ to, port, payload, ack = false, resp = false }) {
+    const id = rnd();
+    const data = P.armar([[1, 'v', port], [2, 'b', payload], resp && [3, 'v', 1]]);
+    const mp = P.armar([[2, 'f32', to], [4, 'b', data], [6, 'f32', id], ack && [10, 'v', 1]]);
+    await escribir(P.armar([[1, 'b', mp]]));
+    return id;
+}
+const admin = campos => enviar({ to: S.yo, port: 6, resp: true,
+    payload: P.armar([...campos, S.passkey && [101, 'b', S.passkey]]) });
+
+function ponerEstado(e, txt) {
+    S.estado = e;
+    const p = $('est'); p.className = 'pill' + (e === 'conectado' ? ' on' : e === 'conectando' ? ' medio' : '');
+    p.querySelector('span').textContent = txt || e;
+    document.body.classList.toggle('off', e !== 'conectado');
+    $('bConectar').hidden = e === 'conectado' || e === 'conectando';
+    $('bSoltar').hidden = !(e === 'conectado' || e === 'conectando');
+    $('ayuda').hidden = e === 'conectado';
+    habilitar();
+}
+
+async function conectar(elegir, callado) {
+    if (!navigator.bluetooth) { $('sinBle').hidden = false; return; }
+    S.soltado = false; S.apagado = false;
+    try {
+        if (elegir || !S.dev) {
+            const d = await navigator.bluetooth.requestDevice({ filters: [{ services: [SVC] }], optionalServices: [SVC] });
+            if (S.dev !== d) { S.dev = d; d.addEventListener('gattserverdisconnected', alCaer); }
+        }
+        ponerEstado('conectando', 'conectando a ' + (S.dev.name || 'dongle') + '…');
+        const g = await S.dev.gatt.connect();
+        const s = await g.getPrimaryService(SVC);
+        S.ch.to = await s.getCharacteristic(TORADIO);
+        S.ch.from = await s.getCharacteristic(FROMRADIO);
+        S.ch.num = await s.getCharacteristic(FROMNUM);
+        await S.ch.num.startNotifications();
+        if (!S.ch.num._cw) { S.ch.num.addEventListener('characteristicvaluechanged', drenar); S.ch.num._cw = 1; }
+        S.listo = false; S.passkey = null;
+        await escribir(P.armar([[3, 'v', rnd()]]));     // want_config_id: el dongle manda todo lo que sabe
+        await drenar();
+        ponerEstado('conectado', 'conectado · ' + (S.dev.name || hex(S.yo)));
+    } catch (e) {
+        console.warn(e);
+        if (e.name === 'NotFoundError' && /cancel/i.test(e.message)) { ponerEstado('desconectado'); return; }
+        ponerEstado('desconectado', 'no conecta');
+        if (!callado) toast(e.name === 'NetworkError' ? 'El dongle no respondió. ¿Está prendido, cerca y sin otra app conectada?' : 'No se pudo conectar: ' + e.message);
+        throw e;
+    }
+}
+async function alCaer() {
+    S.ch = {}; S.listo = false;
+    if (S.soltado) { ponerEstado('desconectado'); return; }
+    if (S.apagado) { ponerEstado('desconectado', 'apagado'); return; }
+    ponerEstado('conectando', 'se cortó · reconectando…');
+    for (let i = 0; i < 36 && !S.soltado && S.dev; i++) {          // ~3 min: alcanza para un reinicio
+        await new Promise(r => setTimeout(r, 5000));
+        try { await conectar(false, true); return; } catch {}
+        if (!S.soltado) ponerEstado('conectando', 'se cortó · reconectando…');
+    }
+    if (!S.soltado) ponerEstado('desconectado', 'sin conexión');
+}
+function soltar() { S.soltado = true; try { S.dev?.gatt.disconnect(); } catch {} ponerEstado('desconectado'); }
+setInterval(() => { if (S.estado === 'conectado') drenar(); }, 5000);   // por si se pierde un aviso
+
+// ---------------------------------------------------------------- lo que manda el dongle
+function recibir(buf) {
+    const fr = P.leer(buf);
+    if (P.hay(fr, 3)) { const n = P.u32(P.msg(fr, 3), 1); if (n !== S.yo) { S.yo = n; cargarHist(n); } }
+    if (P.hay(fr, 4)) nodoInfo(P.msg(fr, 4));
+    if (P.hay(fr, 5)) config(P.msg(fr, 5));
+    if (P.hay(fr, 13)) { const m = P.msg(fr, 13); S.meta = { fw: P.str(m, 1), apagable: P.bool(m, 3), hw: P.u32(m, 9) }; }
+    if (P.hay(fr, 2)) paquete(P.msg(fr, 2));
+    if (P.hay(fr, 7)) { S.listo = true; guardarHist(); admin([[5, 'v', 5]]).catch(() => {}); habilitar(); }   // pide LoRa: trae la clave de sesión
+    if (P.hay(fr, 8)) toast('El dongle se reinició');
+    if (P.hay(fr, 16)) { const t = P.str(P.msg(fr, 16), 4); if (t) toast('Dongle: ' + t); }
+}
+function config(c) {
+    if (P.hay(c, 6)) S.lora = P.msg(c, 6);
+    if (P.hay(c, 1)) S.device = P.msg(c, 1);
+    pintarControles();
+}
+function metricas(m) { return { bat: P.hay(m, 1) ? P.u32(m, 1) : null, volt: P.flt(m, 2), canal: P.flt(m, 3), aire: P.flt(m, 4), uptime: P.hay(m, 5) ? P.u32(m, 5) : null }; }
+function posicion(fs) {
+    if (!fs || !P.hay(fs, 1) || !P.hay(fs, 2)) return null;
+    const lat = P.i32(fs, 1) / 1e7, lon = P.i32(fs, 2) / 1e7, pb = P.u32(fs, 23);
+    if (!lat && !lon) return null;
+    // los nodos pueden achicar la precisión a propósito: con 13 bits la posición es una celda de ~2,9 km
+    return { lat, lon, alt: P.hay(fs, 3) ? P.i32(fs, 3) : null, prec: pb && pb < 32 ? 23905787.925 / 2 ** pb : 0, t: P.u32(fs, 4) || P.u32(fs, 7) || null };
+}
+function nodoInfo(ni) {
+    const n = P.u32(ni, 1), x = S.nodos.get(n) || { num: n };
+    const u = P.msg(ni, 2);
+    if (u) Object.assign(x, { largo: P.str(u, 2), corto: P.str(u, 3), hw: P.u32(u, 5), rol: P.u32(u, 7) });
+    if (P.hay(ni, 4)) x.snr = P.flt(ni, 4);
+    if (P.hay(ni, 5)) x.visto = Math.max(x.visto || 0, P.u32(ni, 5));
+    if (P.hay(ni, 6)) x.metr = metricas(P.msg(ni, 6));
+    if (P.hay(ni, 9)) x.saltos = P.u32(ni, 9);
+    if (P.hay(ni, 3)) { const ps = posicion(P.msg(ni, 3)); if (ps) x.pos = ps; }
+    x.mqtt = P.bool(ni, 8);
+    S.nodos.set(n, x);
+    if (n === S.yo && x.metr) S.metr = x.metr;
+}
+function paquete(p) {
+    const de = P.u32(p, 1), id = P.u32(p, 6), d = P.msg(p, 4), cifrado = P.hay(p, 5);
+    const port = d ? P.u32(d, 1) : -1, pay = d ? (P.bytes(d, 2) || new Uint8Array()) : null, req = d ? P.u32(d, 6) : 0;
+    if (port === 6 && de === S.yo) {                       // respuesta de administración del propio dongle
+        const a = P.leer(pay);
+        if (P.hay(a, 101)) S.passkey = P.bytes(a, 101);
+        if (P.hay(a, 6)) config(P.msg(a, 6));
+        return;
+    }
+    if (port === 5 && req) ruteo(de, req, P.leer(pay));
+    if (port === 70 && req) traza(de, req, P.leer(pay));
+    if (port === 67) {
+        const t = P.leer(pay);
+        if (de === S.yo) {
+            if (P.hay(t, 6)) { const l = P.msg(t, 6); S.stats = { uptime: P.u32(l, 1), canal: P.flt(l, 2), aire: P.flt(l, 3), tx: P.u32(l, 4), rx: P.u32(l, 5), malos: P.u32(l, 6), enLinea: P.u32(l, 7), total: P.u32(l, 8), dup: P.u32(l, 9), repetidos: P.u32(l, 10), ruido: P.hay(l, 15) ? P.flt(l, 15) : null }; }
+            if (P.hay(t, 2)) S.metr = metricas(P.msg(t, 2));
+        } else if (P.hay(t, 2)) { const x = S.nodos.get(de) || { num: de }; x.metr = metricas(P.msg(t, 2)); S.nodos.set(de, x); }
+    }
+    if (port === 3 && pay) {
+        const ps = posicion(P.leer(pay));
+        if (ps) { const x = S.nodos.get(de) || { num: de }; x.pos = { ...ps, t: ps.t || ahora() }; S.nodos.set(de, x); }
+    }
+    if (port === 4 && de !== S.yo) {
+        const u = P.leer(pay), x = S.nodos.get(de) || { num: de };
+        Object.assign(x, { largo: P.str(u, 2), corto: P.str(u, 3), hw: P.u32(u, 5), rol: P.u32(u, 7) }); S.nodos.set(de, x);
+    }
+    if (de === S.yo || !de) return;
+    const hs = P.u32(p, 15), hl = P.u32(p, 9), relay = P.u32(p, 19), mqtt = P.bool(p, 14);
+    const r = { t: ahora(), de: hex(de), tipo: cifrado ? 'cifrado' : (TIPO[port] || 'otros'),
+                snr: P.flt(p, 8), rssi: P.hay(p, 12) ? P.i32(p, 12) : null,
+                saltos: hs ? hs - hl : null, rep: relay ? (relay & 255).toString(16).padStart(2, '0') : null, mqtt,
+                txt: port === 1 ? td.decode(pay) : null };
+    if (r.snr === 0 && r.rssi === null) r.snr = null;
+    S.hist.push(r); guardarHist();
+    const x = S.nodos.get(de) || { num: de };
+    x.visto = r.t; if (r.saltos != null) x.saltos = r.saltos; if (r.snr != null && r.saltos === 0) x.snr = r.snr;
+    S.nodos.set(de, x);
+}
+
+// ---------------------------------------------------------------- pruebas: texto con acuse y traza
+function ruteo(de, req, r) {
+    const p = S.pend.get(req); if (!p) return;
+    const err = P.u32(r, 3), el = $(p.el);
+    if (p.tipo === 'texto') {
+        if (err === 0) el.innerHTML = de === S.yo
+            ? `<span class="ok">✓ Salió y otro nodo lo repitió</span> · ${Math.round(ahora() - p.t0)} s`
+            : `<span class="ok">✓ Acusado por ${esc(nombre(de))}</span>`;
+        else el.innerHTML = `<span class="no">✗ ${esc(ERR_ES[err] || ERR[err] || 'error ' + err)}</span>`;
+        S.pend.delete(req);
+    } else if (p.tipo === 'traza') {
+        if (err === 0 && de === S.yo) el.innerHTML = 'Salió y otro nodo lo repitió · esperando la respuesta…';
+        else if (err) { el.innerHTML = `<span class="no">✗ ${esc(ERR_ES[err] || ERR[err] || 'error ' + err)}</span>`; S.pend.delete(req); }
+    }
+}
+function traza(de, req, rd) {
+    const p = S.pend.get(req); if (!p || p.tipo !== 'traza') return;
+    const ida = P.fixed32s(rd, 1), snrIda = P.int32s(rd, 2), vuelta = P.fixed32s(rd, 3), snrVuelta = P.int32s(rd, 4);
+    const tramo = (nodos, snrs, desde, hasta) => {
+        const ns = [desde, ...nodos, hasta];
+        return ns.map((n, i) => (i ? `<i>→ ${snrs.at(i - 1) != null && snrs.at(i - 1) !== -128 ? num(snrs.at(i - 1) / 4) + ' dB' : '?'} →</i> ` : '') + `<span class="id">${esc(nombre(n))}</span>`).join(' ');
+    };
+    $(p.el).innerHTML = `<span class="ok">✓ Contestó en ${Math.round(ahora() - p.t0)} s</span>
+      <div class="ruta">ida: ${tramo(ida, snrIda, S.yo, de)}</div>
+      <div class="ruta">vuelta: ${tramo(vuelta, snrVuelta, de, S.yo)}</div>`;
+    S.pend.delete(req);
+}
+function esperar(id, tipo, el, seg) {
+    S.pend.set(id, { tipo, el, t0: ahora() });
+    setTimeout(() => { if (S.pend.has(id)) { $(el).innerHTML = `<span class="no">✗ Sin noticias en ${seg} s</span>`; S.pend.delete(id); } }, seg * 1000);
+}
+
+// ---------------------------------------------------------------- controles
+function habilitar() {
+    const ok = S.estado === 'conectado' && S.listo;
+    for (const id of ['bTx', 'sPreset', 'sRegion', 'sSaltos', 'sPot', 'sRol', 'bGuardar', 'bReiniciar', 'bApagar', 'iTexto', 'bTexto', 'sDestino', 'bTraza'])
+        $(id).disabled = !ok || ((id === 'bTx' || id.startsWith('s') && id !== 'sDestino' || id === 'bGuardar') && !S.lora);
+}
+const opciones = (sel, lista, actual) => { sel.innerHTML = lista.map(([v, t]) => `<option value="${v}"${v === actual ? ' selected' : ''}>${esc(t)}</option>`).join(''); };
+function pintarControles() {
+    const l = S.lora;
+    if (l) {
+        const tx = P.bool(l, 9);
+        $('bTx').textContent = tx ? 'Silenciar radio' : 'Activar radio';
+        $('bTx').className = tx ? 'mal' : 'pri';
+        $('txNota').textContent = tx ? 'transmite' : 'callado: escucha pero no transmite';
+        if (document.activeElement?.tagName !== 'SELECT') {
+            opciones($('sPreset'), PRESET.map((n, i) => [i, n]), P.u32(l, 2));
+            opciones($('sRegion'), REGION.map((n, i) => [i, n]), P.u32(l, 7));
+            opciones($('sSaltos'), [1, 2, 3, 4, 5, 6, 7].map(n => [n, String(n)]), P.u32(l, 8) || 3);
+            opciones($('sPot'), [[0, 'máxima legal (por defecto)'], ...[2, 5, 8, 10, 12, 14, 17, 20, 22].map(n => [n, n + ' dBm'])], P.i32(l, 10));
+        }
+        const c = $('cfg'); c.hidden = false;
+        c.textContent = `${REGION[P.u32(l, 7)] || '?'} · ${PRESET[P.u32(l, 2)] || '?'} · ${P.u32(l, 8) || 3} saltos · ${tx ? 'transmite' : 'silenciado'}`;
+    }
+    if (S.device && document.activeElement?.tagName !== 'SELECT') {
+        const r = P.u32(S.device, 1);
+        opciones($('sRol'), [...new Set([...ROL_OFRECIDO, r])].map(i => [i, ROL[i] || String(i)]), r);
+    }
+    habilitar();
+}
+async function setLora(cambios) {
+    let l = S.lora;
+    for (const [n, t, v] of cambios) l = P.poner(l, n, t, v);
+    await admin([[34, 'b', P.armar([[6, 'b', P.rearmar(l)]])]]);
+    S.lora = l;
+}
+$('bTx').onclick = async () => {
+    const tx = P.bool(S.lora, 9);
+    try { await setLora([[9, 'v', !tx]]); toast(tx ? 'Radio silenciada: el dongle sólo escucha' : 'Radio activada'); pintarControles(); }
+    catch (e) { toast('No se pudo: ' + e.message); }
+};
+$('bGuardar').onclick = async () => {
+    try {
+        await admin([[64, 'v', 1]]);                                         // begin_edit_settings: un solo reinicio
+        await setLora([[1, 'v', 1], [2, 'v', +$('sPreset').value], [7, 'v', +$('sRegion').value], [8, 'v', +$('sSaltos').value], [10, 'v', +$('sPot').value]]);
+        if (S.device && +$('sRol').value !== P.u32(S.device, 1)) {
+            const d = P.poner(S.device, 1, 'v', +$('sRol').value);
+            await admin([[34, 'b', P.armar([[1, 'b', P.rearmar(d)]])]]); S.device = d;
+        }
+        await admin([[65, 'v', 1]]);                                         // commit_edit_settings
+        toast('Guardado. El dongle se reinicia y la página se reconecta sola.');
+    } catch (e) { toast('No se pudo guardar: ' + e.message); }
+};
+function dosToques(btn, txt, accion) {
+    btn.onclick = async () => {
+        if (!btn.classList.contains('seguro')) {
+            btn.classList.add('seguro'); const antes = btn.textContent; btn.textContent = txt;
+            setTimeout(() => { btn.classList.remove('seguro'); btn.textContent = antes; }, 4000); return;
+        }
+        btn.classList.remove('seguro'); await accion();
+    };
+}
+$('bReiniciar').onclick = async () => { try { await admin([[97, 'v', 3]]); toast('Reiniciando en 3 s…'); } catch (e) { toast(e.message); } };
+dosToques($('bApagar'), '¿Apagar? Tocá de nuevo', async () => {
+    try { S.apagado = true; await admin([[98, 'v', 3]]); toast(S.meta.apagable === false ? 'Pedido enviado, pero este modelo puede no saber apagarse solo' : 'Apagando en 3 s…'); }
+    catch (e) { S.apagado = false; toast(e.message); }
+});
+$('bTexto').onclick = async () => {
+    const t = $('iTexto').value.trim(); if (!t) return;
+    try { const id = await enviar({ to: TODOS, port: 1, payload: te.encode(t), ack: true }); $('rTexto').textContent = 'Enviado · esperando que alguien lo repita…'; esperar(id, 'texto', 'rTexto', 60); $('iTexto').value = ''; }
+    catch (e) { toast(e.message); }
+};
+$('iTexto').onkeydown = e => { if (e.key === 'Enter') $('bTexto').click(); };
+$('bTraza').onclick = async () => {
+    const n = Number($('sDestino').value); if (!n) return;
+    try { const id = await enviar({ to: n, port: 70, payload: new Uint8Array(), resp: true }); $('rTraza').textContent = 'Trazando hasta ' + nombre(n) + '…'; esperar(id, 'traza', 'rTraza', 120); }
+    catch (e) { toast(e.message); }
+};
+$('bConectar').onclick = () => conectar(true).catch(() => {});
+$('bSoltar').onclick = soltar;
+$('bExportar').onclick = () => {
+    const b = new Blob([S.hist.map(r => JSON.stringify(r)).join('\n') + '\n'], { type: 'application/x-ndjson' });
+    const a = document.createElement('a'); a.href = URL.createObjectURL(b);
+    a.download = `radio-${S.yo ? hex(S.yo).slice(1) : 'registro'}-${new Date().toISOString().slice(0, 10)}.jsonl`; a.click();
+};
+dosToques($('bBorrar'), '¿Borrar todo? Tocá de nuevo', async () => { S.hist = []; if (S.yo) localStorage.removeItem(CLAVE(S.yo)); pintar(); });
+
+// ---------------------------------------------------------------- pintar
+let pint = null;
+function pintarPronto() { if (!pint) pint = setTimeout(() => { pint = null; pintar(); }, 400); }
+const mediana = a => { const b = a.filter(x => x != null).sort((x, y) => x - y); return b.length ? b[Math.floor(b.length / 2)] : null; };
+function pintar() {
+    const h = S.hist, dia = h.filter(r => r.t > ahora() - 86400);
+    const st = S.stats, m = S.metr || {};
+    const sf = S.lora ? (PRESET_SF[P.u32(S.lora, 2)] || 9) : 9, lim = SNR_MIN[sf];
+    const snrMed = mediana(h.slice(-30).map(r => r.snr)), rssiMed = mediana(h.slice(-30).map(r => r.rssi));
+    const calidad = snrMed == null ? '' : snrMed >= lim + 7.5 ? 'bueno' : snrMed >= lim ? 'justo' : 'limite';
+    const bat = m.bat == null ? '—' : m.bat > 100 ? 'enchufado' : m.bat + '<small>%</small>';
+    const k = [
+        [bat, 'batería' + (m.volt ? ' · ' + num(m.volt, 2) + ' V' : '')],
+        [snrMed == null ? '—' : `<span class="${calidad}">${num(snrMed)}</span><small>dB</small>`, 'señal/ruido (mediana)' + (rssiMed != null ? ' · ' + rssiMed + ' dBm' : '')],
+        [(st.canal ?? m.canal) == null ? '—' : num(st.canal ?? m.canal) + '<small>%</small>', 'canal ocupado'],
+        [(st.aire ?? m.aire) == null ? '—' : num(st.aire ?? m.aire, 2) + '<small>%</small>', 'aire usado por el dongle'],
+        [st.rx == null ? dia.length : st.rx, st.rx == null ? 'paquetes oídos (24 h)' : `recibidos · ${st.malos || 0} malos`],
+        [new Set(dia.map(r => r.de)).size, 'nodos oídos (24 h)' + (st.tx != null ? ` · ${st.tx} enviados, ${st.repetidos} repetidos` : '')],
+    ];
+    $('kpis').innerHTML = k.map(([v, l]) => `<div class="card"><div class="v">${v}</div><div class="l">${esc(l)}</div></div>`).join('');
+
+    // paquetes cada 10 min, últimas 6 h, apilados por tipo
+    const A = 600, fin = Math.ceil(ahora() / A) * A, N = 36, W = 760, H = 200, x0 = 34, y0 = 12, yb = 170;
+    const caj = Array.from({ length: N }, () => ({}));
+    for (const r of h) { const i = N - 1 - Math.floor((fin - r.t) / A); if (i >= 0 && i < N) { const s = SERIES.includes(r.tipo) ? r.tipo : 'otros'; caj[i][s] = (caj[i][s] || 0) + 1; } }
+    const tot = caj.map(c => Object.values(c).reduce((a, b) => a + b, 0)), mx = Math.max(4, ...tot), bw = (W - x0 - 8) / N;
+    let g = `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Paquetes oídos cada 10 minutos, últimas 6 horas">`;
+    for (const v of [0, Math.round(mx / 2), mx]) { const y = yb - v / mx * (yb - y0); g += `<line x1="${x0}" x2="${W}" y1="${y}" y2="${y}" stroke="var(--line)"/><text x="${x0 - 6}" y="${y + 4}" text-anchor="end">${v}</text>`; }
+    caj.forEach((c, i) => {
+        let y = yb;
+        for (const s of SERIES) if (c[s]) { const hh = c[s] / mx * (yb - y0); y -= hh; g += `<rect x="${x0 + i * bw + 1}" y="${y}" width="${bw - 2}" height="${hh}" fill="${COLOR[s]}" rx="1"><title>${s}: ${c[s]}</title></rect>`; }
+        if (i % 6 === 0) g += `<text x="${x0 + i * bw}" y="${yb + 18}">${new Date((fin - (N - i) * A) * 1000).toLocaleTimeString('es-AR', { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' })}</text>`;
+    });
+    $('gTipos').innerHTML = g + `<text x="${W}" y="${yb + 18}" text-anchor="end">ahora</text></svg>`;
+    $('legTipos').innerHTML = SERIES.map(s => `<span><i class="sw" style="background:${COLOR[s]}"></i>${s}</span>`).join('');
+
+    // SNR de los últimos 120 paquetes oídos directo o por repetidor, con la línea donde LoRa deja de decodificar
+    const pts = h.filter(r => r.snr != null && !r.mqtt).slice(-120), W2 = 380, H2 = 200, a0 = 34, b0 = 170, top = 10, lo = -22, hi = 12;
+    const Y = v => b0 - (Math.max(lo, Math.min(hi, v)) - lo) / (hi - lo) * (b0 - top);
+    let s2 = `<svg viewBox="0 0 ${W2} ${H2}" role="img" aria-label="Señal sobre ruido de los últimos paquetes">`;
+    for (const v of [10, 0, -10, -20]) s2 += `<line x1="${a0}" x2="${W2}" y1="${Y(v)}" y2="${Y(v)}" stroke="var(--line)"/><text x="${a0 - 6}" y="${Y(v) + 4}" text-anchor="end">${v}</text>`;
+    s2 += `<line x1="${a0}" x2="${W2}" y1="${Y(lim)}" y2="${Y(lim)}" stroke="var(--limite)" stroke-dasharray="4 4"/><text x="${W2 - 4}" y="${Y(lim) - 5}" text-anchor="end" style="fill:var(--limite)">límite SF${sf}: ${num(lim)} dB</text>`;
+    pts.forEach((r, i) => { const c = r.snr >= lim + 7.5 ? 'var(--bueno)' : r.snr >= lim ? 'var(--justo)' : 'var(--limite)'; s2 += `<circle cx="${a0 + 4 + i / Math.max(1, pts.length - 1) * (W2 - a0 - 8)}" cy="${Y(r.snr)}" r="3" fill="${c}"><title>${esc(r.de)} · ${num(r.snr)} dB${r.rssi != null ? ' · ' + r.rssi + ' dBm' : ''}</title></circle>`; });
+    $('gSnr').innerHTML = s2 + `<text x="${a0}" y="${b0 + 18}">más viejo</text><text x="${W2}" y="${b0 + 18}" text-anchor="end">más nuevo</text></svg>`;
+    $('nSnr').textContent = pts.length ? `${pts.length} paquetes · por debajo de la línea roja el dongle casi no puede decodificar` : 'Todavía no se oyó nada.';
+
+    // saltos
+    const sal = [0, 1, 2, 3, 4, 5, 6, 7].map(s => dia.filter(r => r.saltos === s).length), ms = Math.max(1, ...sal), W3 = 380, b3 = 150;
+    let s3 = `<svg viewBox="0 0 ${W3} 180" role="img" aria-label="Paquetes por saltos recorridos, últimas 24 horas">`;
+    sal.forEach((n, i) => { const bw3 = (W3 - 20) / 8, hh = n / ms * 120; s3 += `<rect x="${10 + i * bw3 + 4}" y="${b3 - hh}" width="${bw3 - 8}" height="${hh}" rx="2" fill="${i < 2 ? 'var(--t3)' : 'var(--acc2)'}"><title>${i} saltos: ${n}</title></rect><text x="${10 + i * bw3 + bw3 / 2}" y="${b3 - hh - 5}" text-anchor="middle" style="fill:var(--t)">${n || ''}</text><text x="${10 + i * bw3 + bw3 / 2}" y="${b3 + 16}" text-anchor="middle">${i}</text>`; });
+    $('gSaltos').innerHTML = dia.length ? s3 + '</svg><p class="nota">Últimas 24 h. 0 = lo oímos directo.</p>' : '<div class="vacio">Sin paquetes en las últimas 24 h.</div>';
+
+    // repetidores
+    const rep = {}; for (const r of dia) if (r.rep) rep[r.rep] = (rep[r.rep] || 0) + 1;
+    const directos = dia.filter(r => r.saltos === 0).length, rl = Object.entries(rep).sort((a, b) => b[1] - a[1]).slice(0, 8);
+    const quien = b => { const c = [...S.nodos.values()].filter(x => (x.num & 255).toString(16).padStart(2, '0') === b); return c.length === 1 ? esc(c[0].largo || hex(c[0].num)) : c.length ? c.length + ' nodos posibles' : '—'; };
+    $('tRep').innerHTML = rl.length || directos ? `<table><thead><tr><th>Repetidor</th><th>Posible nodo</th><th class="n">Paquetes</th><th class="n">%</th></tr></thead><tbody>
+      ${directos ? `<tr><td>directo</td><td class="m">sin repetidor</td><td class="n">${directos}</td><td class="n">${Math.round(directos / dia.length * 100)}</td></tr>` : ''}
+      ${rl.map(([b, n]) => `<tr><td class="id">…${esc(b)}</td><td>${quien(b)}</td><td class="n">${n}</td><td class="n">${Math.round(n / dia.length * 100)}</td></tr>`).join('')}</tbody></table>` : '<div class="vacio">Sin datos.</div>';
+
+    pintarMapa();
+
+    // nodos
+    const cuenta = {}; for (const r of dia) cuenta[r.de] = (cuenta[r.de] || 0) + 1;
+    const ns = [...S.nodos.values()].filter(x => x.num !== S.yo).sort((a, b) => (b.visto || 0) - (a.visto || 0));
+    $('tNodos').innerHTML = ns.length ? `<table><thead><tr><th>Nombre</th><th>Id</th><th>Equipo</th><th class="n">Saltos</th><th class="n">SNR</th><th class="n">Batería</th><th class="n">Paquetes 24 h</th><th class="n">Distancia</th><th>Oído hace</th></tr></thead><tbody>
+      ${ns.slice(0, 80).map(x => `<tr><td>${esc(x.largo || '—')}</td><td class="id">${hex(x.num)}</td><td class="m">${esc(HW[x.hw] || (x.hw ?? '—'))}</td><td class="n">${x.saltos ?? '—'}</td><td class="n">${x.snr != null ? num(x.snr) : '—'}</td><td class="n">${x.metr?.bat == null ? '—' : x.metr.bat > 100 ? 'enchuf.' : x.metr.bat + '%'}</td><td class="n">${cuenta[hex(x.num)] || ''}</td><td class="n">${distTxt(x)}</td><td class="m">${hace(x.visto)}</td></tr>`).join('')}</tbody></table>` : '<div class="vacio">Se completa al conectar el dongle.</div>';
+
+    // destino de la traza: los oídos más recientemente
+    if (document.activeElement !== $('sDestino')) {
+        const prev = $('sDestino').value;
+        opciones($('sDestino'), ns.filter(x => x.visto).slice(0, 40).map(x => [String(x.num), `${x.largo || hex(x.num)} · ${x.saltos ?? '?'} saltos · hace ${hace(x.visto)}`]), prev);
+    }
+
+    // últimos paquetes
+    $('feed').innerHTML = h.length ? h.slice(-80).reverse().map(r => {
+        const de = S.nodos.get(parseInt(r.de.slice(1), 16));
+        return `<div class="ln${r.tipo === 'mensaje' ? ' msg' : ''}"><span class="h">${hora(r.t)}</span><span class="id">${esc(de?.largo || r.de)}</span><span class="tp" style="color:${COLOR[r.tipo] || 'var(--t2)'}">${esc(r.tipo)}</span><span class="q">${esc(r.txt || '')}</span><span class="r">${r.saltos ?? '?'} saltos${r.rep ? ' · …' + esc(r.rep) : ''}${r.snr != null ? ' · ' + num(r.snr) + ' dB' : ''}${r.rssi != null ? ' · ' + r.rssi + ' dBm' : ''}</span></div>`;
+    }).join('') : '<div class="vacio">Todavía no hay paquetes.</div>';
+    $('nReg').textContent = h.length ? `${h.length} paquetes guardados en este navegador desde ${new Date(h[0].t * 1000).toLocaleString('es-AR')}.` : '';
+}
+
+// ---------------------------------------------------------------- mapa
+let yoPos = null; try { yoPos = JSON.parse(localStorage.getItem('cw-radio:mi-pos') || 'null'); } catch {}
+const miPos = () => yoPos || S.nodos.get(S.yo)?.pos || null;
+function distancia(a, b) {
+    const r = Math.PI / 180, dLat = (b.lat - a.lat) * r, dLon = (b.lon - a.lon) * r;
+    const h = Math.sin(dLat / 2) ** 2 + Math.cos(a.lat * r) * Math.cos(b.lat * r) * Math.sin(dLon / 2) ** 2;
+    return 2 * 6371000 * Math.asin(Math.sqrt(h));
+}
+const metros = m => m < 1000 ? Math.round(m) + ' m' : num(m / 1000, m < 10000 ? 1 : 0) + ' km';
+function distTxt(x) { const m = miPos(); return m && x.pos ? (x.pos.prec > 500 ? '~' : '') + metros(distancia(m, x.pos)) : '—'; }
+const colorSaltos = s => s === 0 ? '#3ef0a6' : s == null ? '#8b98a5' : s <= 2 ? '#5ee6ff' : '#338ced';
+let mapa = null, capas = null, encuadrado = false, popupAbierto = false;
+function cargarLeaflet() {
+    return new Promise((ok, mal) => {
+        if (window.L) return ok();
+        let faltan = 2; const listo = () => { if (!--faltan) ok(); };
+        const c = document.createElement('link'); c.rel = 'stylesheet'; c.href = '/radio/leaflet/leaflet.css'; c.onload = listo; c.onerror = mal; document.head.append(c);
+        const s = document.createElement('script'); s.src = '/radio/leaflet/leaflet.js'; s.onload = listo; s.onerror = mal; document.head.append(s);
+    });
+}
+function puntos() { const m = miPos(); return [...[...S.nodos.values()].filter(x => x.pos && x.num !== S.yo).map(x => [x.pos.lat, x.pos.lon]), ...(m ? [[m.lat, m.lon]] : [])]; }
+function encuadrar() { const p = puntos(); if (mapa && p.length) { mapa.fitBounds(L.latLngBounds(p).pad(0.15), { maxZoom: 14 }); encuadrado = true; } }
+async function pintarMapa() {
+    if (popupAbierto) return;                 // no borrar el globito que alguien está leyendo
+    try { await cargarLeaflet(); } catch { $('nMapa').textContent = 'No se pudo cargar el mapa.'; return; }
+    if (!mapa) {
+        mapa = L.map('mapa', { worldCopyJump: true }).setView([-34.6, -58.45], 10);
+        L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19,
+            attribution: '© <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>' }).addTo(mapa);
+        capas = L.layerGroup().addTo(mapa); window.__radioCapas = capas;
+        mapa.on('popupopen', () => popupAbierto = true); mapa.on('popupclose', () => { popupAbierto = false; });
+    }
+    capas.clearLayers();
+    const m = miPos(), con = [...S.nodos.values()].filter(x => x.pos && x.num !== S.yo);
+    for (const x of con) {
+        const c = colorSaltos(x.saltos), ll = [x.pos.lat, x.pos.lon], reciente = x.visto && ahora() - x.visto < 3600;
+        if (x.pos.prec > 50) L.circle(ll, { radius: x.pos.prec, color: c, weight: 1, opacity: 0.45, fillOpacity: 0.04, dashArray: '3 5', interactive: false }).addTo(capas);
+        if (m && x.saltos === 0) L.polyline([[m.lat, m.lon], ll], { color: '#3ef0a6', weight: 1, opacity: 0.45, interactive: false }).addTo(capas);
+        const html = `<b>${esc(x.largo || hex(x.num))}</b><br><span class="id">${hex(x.num)}</span> · ${esc(HW[x.hw] || 'equipo ?')}<br>` +
+            `${x.saltos == null ? 'saltos ?' : x.saltos === 0 ? 'oído directo' : x.saltos + ' saltos'}${x.snr != null ? ' · ' + num(x.snr) + ' dB' : ''}<br>` +
+            `oído hace ${hace(x.visto)}${x.pos.t ? ' · posición de hace ' + hace(x.pos.t) : ''}<br>` +
+            `${x.pos.prec > 50 ? 'posición aproximada ±' + metros(x.pos.prec) : 'posición exacta'}${m ? ' · a ' + metros(distancia(m, x.pos)) : ''}${x.pos.alt != null ? ' · ' + x.pos.alt + ' m de altura' : ''}`;
+        L.circleMarker(ll, { radius: reciente ? 7 : 5, color: c, weight: 2, fillColor: c, fillOpacity: reciente ? 0.85 : 0.25 }).bindPopup(html).addTo(capas);
+    }
+    if (m) L.circleMarker([m.lat, m.lon], { radius: 8, color: '#ffffff', weight: 2, fillColor: '#3ef0a6', fillOpacity: 1 })
+        .bindPopup(`<b>${yoPos ? 'Vos (ubicación del navegador)' : 'Tu dongle'}</b>`).addTo(capas);
+    if (!encuadrado && (con.length || m)) encuadrar();
+    const directos = con.filter(x => x.saltos === 0 && m), lejos = directos.length ? Math.max(...directos.map(x => distancia(m, x.pos))) : null;
+    $('nMapa').textContent = `${con.length} de ${[...S.nodos.keys()].filter(n => n !== S.yo).length} nodos publican posición.` +
+        (lejos ? ` El más lejano oído directo está a ${metros(lejos)}.` : '') +
+        ' El fondo del mapa se baja de OpenStreetMap; las posiciones no salen de este navegador.';
+}
+$('bYo').onclick = () => {
+    if (!navigator.geolocation) return toast('Este navegador no da la ubicación');
+    navigator.geolocation.getCurrentPosition(p => {
+        yoPos = { lat: p.coords.latitude, lon: p.coords.longitude, prec: p.coords.accuracy };
+        localStorage.setItem('cw-radio:mi-pos', JSON.stringify(yoPos)); encuadrado = false; pintar();
+    }, e => toast('No se pudo obtener la ubicación: ' + e.message), { enableHighAccuracy: true, timeout: 15000 });
+};
+$('bEncuadrar').onclick = encuadrar;
+
+// ---------------------------------------------------------------- arranque
+if (!navigator.bluetooth) { $('sinBle').hidden = false; $('bConectar').disabled = true; }
+const ultimo = Number(localStorage.getItem('cw-radio:ultimo') || 0);
+if (ultimo) cargarHist(ultimo);
+ponerEstado('desconectado');
+pintar();
+setInterval(pintar, 15000);
+// si el navegador ya tiene permiso para el dongle, ofrecer reconectar sin elegir de nuevo
+navigator.bluetooth?.getDevices?.().then(ds => { if (ds.length === 1) { S.dev = ds[0]; S.dev.addEventListener('gattserverdisconnected', alCaer); $('bConectar').textContent = 'Conectar ' + (ds[0].name || 'dongle'); $('bConectar').onclick = () => conectar(false).catch(() => conectar(true).catch(() => {})); } });
+window.__radio = S;   // para depurar desde la consola
+</script>
+</body></html>

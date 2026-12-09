@@ -17,6 +17,13 @@ Las versiones anteriores a la 3.00 están en los
 
 ## Sin publicar
 
+- **Panel de la radio en `chatwallet.org/radio`.** Desde Chrome o Edge (compu o Android) te
+  conectás por Bluetooth a tu dongle Meshtastic y ves qué oye: nodos, señal, saltos, por qué
+  repetidor llega cada cosa y un **mapa** con los nodos que publican su posición. Podés silenciar
+  la radio, cambiar perfil, región, potencia y rol, reiniciarlo o apagarlo, y probar si lo que
+  mandás llega: un mensaje al canal público con acuse, o la ruta hasta un nodo con la señal de
+  cada tramo. No pasa por ningún servidor: todo queda entre el navegador y el dongle.
+
 ## 3.139 — 2026-12-08
 
 - **Archivar chats.** En el **+** de un chat o grupo, «📦 Archivar chat» lo saca de la lista sin
