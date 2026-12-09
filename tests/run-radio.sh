@@ -26,4 +26,7 @@ python3 -m http.server "$WEB_PORT" --bind 127.0.0.1 --directory "$BUILD" > /tmp/
 WEB_PID=$!
 sleep 1
 
-BASE="http://127.0.0.1:${WEB_PORT}/dapp.html" "$NODE_BIN" tests/radio-e2e.mjs
+BASE="http://127.0.0.1:${WEB_PORT}/dapp.html" "$NODE_BIN" tests/radio-e2e.mjs; R1=$?
+pkill -f "remote-debugging-port=944[12]" 2>/dev/null; sleep 1
+MODO=mesh BASE="http://127.0.0.1:${WEB_PORT}/dapp.html" "$NODE_BIN" tests/radio-e2e.mjs; R2=$?
+exit $(( R1 || R2 ))

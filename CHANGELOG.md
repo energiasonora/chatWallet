@@ -17,6 +17,12 @@ Las versiones anteriores a la 3.00 están en los
 
 ## Sin publicar
 
+- **La radio sin internet ahora también anda con nodos Meshtastic.** En el Modo frío, en
+  📡 Radio sin internet, está el botón **Conectar nodo Meshtastic**. Tus mensajes viajan
+  cifrados igual que siempre, pero además los repiten los nodos de la red comunitaria, así que
+  pueden llegar mucho más lejos que de un dongle a otro. Las apps de Meshtastic de los demás no
+  los muestran. Si el nodo tiene la radio silenciada, la app te avisa.
+
 ## 3.140 — 2026-12-09
 
 - **Panel de la radio en `chatwallet.org/radio`.** Desde Chrome o Edge (compu o Android) te

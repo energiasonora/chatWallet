@@ -3910,10 +3910,13 @@
                 </div>
                 <p class="text-sm text-gray-400">Con un dongle FlyLog los mensajes viajan por radio de un
                     teléfono a otro, cifrados con tu billetera: sin internet, sin señal de celular y sin
-                    ningún servidor en el medio.</p>
+                    ningún servidor en el medio. Con un nodo Meshtastic, además, los repiten los nodos de
+                    la red comunitaria y llegan más lejos.</p>
                 <div id="radioStatus" class="text-sm text-gray-300"></div>
                 <button type="button" id="radioConnectBtn"
-                    class="w-full px-4 py-2 rounded-lg bg-cyan-600 hover:bg-cyan-500 font-semibold">Conectar dongle</button>
+                    class="w-full px-4 py-2 rounded-lg bg-cyan-600 hover:bg-cyan-500 font-semibold">Conectar dongle FlyLog</button>
+                <button type="button" id="radioMeshBtn"
+                    class="w-full px-4 py-2 rounded-lg bg-gray-700 hover:bg-gray-600 font-semibold">Conectar nodo Meshtastic</button>
                 <div>
                     <h4 class="text-sm font-semibold text-gray-300 mb-2">Cerca por radio</h4>
                     <div id="radioNearby" class="space-y-2"></div>
@@ -12723,12 +12726,71 @@
                 rx: '6e400002-b5a3-f393-e0a9-e50e24dcca9e',   // el teléfono escribe
                 tx: '6e400003-b5a3-f393-e0a9-e50e24dcca9e',   // el teléfono recibe (notify)
             };
+            // Meshtastic: el mismo dongle con el firmware comunitario. La línea CWR1 viaja tal cual
+            // como paquete PRIVATE_APP (puerto 256) por el canal principal: las apps de Meshtastic no
+            // lo muestran, pero los nodos de la red lo repiten. UUIDs y números de campo verificados
+            // contra los protobuf oficiales (ver src/static/radio/pb.js y tests/radio-panel-cdp.mjs).
+            const RADIO_MESH = {
+                service: '6ba1b218-15a8-461f-9fa8-5dcae273eafd',
+                to: 'f75c76d2-129e-4dad-a1dd-7866124401e7',     // ToRadio (escribir)
+                from: '2c55e69e-4993-11ed-b878-0242ac120002',   // FromRadio (leer hasta vacío)
+                num: 'ed9da18c-a800-4f66-a670-aa7547e34453',    // FromNum (aviso de que hay para leer)
+            };
+            const MESH_PORT = 256;                  // PRIVATE_APP
+            const MESH_HELLO_SALTOS = 2;            // el «acá estoy» no recorre toda la red
+            const MESH_PRESETS = ['LONG_FAST', 'LONG_SLOW', 'VERY_LONG_SLOW', 'MEDIUM_SLOW', 'MEDIUM_FAST', 'SHORT_SLOW', 'SHORT_FAST', 'LONG_MODERATE', 'SHORT_TURBO'];
+            // Protobuf mínimo (sin BigInt): copia reducida de src/static/radio/pb.js.
+            const MPB = (() => {
+                const vi = (b, i) => {
+                    let v = 0, sh = 0;
+                    for (;;) {
+                        if (i >= b.length) throw new Error('varint cortado');
+                        const x = b[i++];
+                        if (sh < 35) v += (x & 0x7f) * 2 ** sh;
+                        sh += 7;
+                        if (!(x & 0x80)) return [v % 4294967296, i];   // nos alcanzan los 32 bits bajos
+                    }
+                };
+                const leer = (b) => {
+                    const o = []; let i = 0;
+                    while (i < b.length) {
+                        let t; [t, i] = vi(b, i);
+                        const n = Math.floor(t / 8), w = t % 8; let v;
+                        if (w === 0) [v, i] = vi(b, i);
+                        else if (w === 1) { v = b.slice(i, i + 8); i += 8; }
+                        else if (w === 5) { v = b.slice(i, i + 4); i += 4; }
+                        else if (w === 2) { let l; [l, i] = vi(b, i); v = b.slice(i, i + l); i += l; }
+                        else throw new Error('tipo ' + w);
+                        if (i > b.length) throw new Error('cortado');
+                        o.push({ n, w, v });
+                    }
+                    return o;
+                };
+                const f = (fs, n) => { let r; for (const x of fs) if (x.n === n) r = x; return r; };
+                const u32 = (fs, n) => { const x = f(fs, n); return !x ? 0 : x.w === 5 ? new DataView(x.v.buffer).getUint32(0, true) : x.w === 0 ? x.v : 0; };
+                const bytes = (fs, n) => { const x = f(fs, n); return x && x.w === 2 ? x.v : null; };
+                const pv = (o, v) => { while (v > 127) { o.push((v % 128) | 0x80); v = Math.floor(v / 128); } o.push(v); };
+                const armar = (cs) => {
+                    const o = [];
+                    for (const c of cs) {
+                        if (!c) continue;
+                        const [n, t, x] = c;
+                        if (t === 'v') { pv(o, n * 8); pv(o, x); }
+                        else if (t === 'f32') { pv(o, n * 8 + 5); const d = new DataView(new ArrayBuffer(4)); d.setUint32(0, x >>> 0, true); o.push(...new Uint8Array(d.buffer)); }
+                        else { pv(o, n * 8 + 2); pv(o, x.length); o.push(...x); }
+                    }
+                    return new Uint8Array(o);
+                };
+                return { leer, armar, u32, i32: (fs, n) => u32(fs, n) | 0, bytes, msg: (fs, n) => { const b = bytes(fs, n); return b ? leer(b) : null; }, hay: (fs, n) => !!f(fs, n) };
+            })();
             const RADIO_HELLO_MS = 60000;        // cada cuánto decimos "acá estoy" (~0,6 s de aire)
+            const RADIO_HELLO_MESH_MS = 10 * 60000;   // en una red compartida, mucho menos seguido
             const RADIO_ACK_WAIT_MS = 7000;      // sin acuse en este tiempo, se reintenta
             const RADIO_TRIES = 3;
             const RADIO_MAX_PARTES = 5;          // un texto largo sale en varios mensajes
             const radio = {
                 dev: null, id: null, air: null, buf: '', busy: false, wanted: false,
+                kind: null, kindQuerido: 'nus', meshTx: true,   // 'nus' = firmware lora_bridge · 'mesh' = Meshtastic
                 retry: 0, retryTimer: null, helloTimer: null, lastHelloReply: 0,
                 nearby: {},                      // addrLower → { address, pub, alias, ts, rssi }
                 pending: {},                     // id → { addr, line, tries, timer }
@@ -12749,11 +12811,13 @@
                 const cerca = Object.values(radio.nearby).filter(n => Date.now() - n.ts < 10 * 60000).length;
                 if (status) {
                     status.textContent = radio.dev
-                        ? `✅ Enlazado con ${radio.dev.name || 'el dongle'}${radio.air ? ' · ' + (radio.air === 'LORA' ? 'LoRa' : radio.air === 'ESPNOW' ? 'ESP-NOW' : radio.air) : ''} · ${cerca} cerca`
+                        ? `✅ Enlazado con ${radio.dev.name || 'el dongle'}${radio.kind === 'mesh' ? ' · Meshtastic' : ''}${radio.air ? ' · ' + (radio.air === 'LORA' ? 'LoRa' : radio.air === 'ESPNOW' ? 'ESP-NOW' : radio.air) : ''} · ${cerca} cerca${radio.kind === 'mesh' && !radio.meshTx ? ' · ⚠️ radio silenciada' : ''}`
                         : radio.retryTimer ? '⏳ Se cortó: reintentando la conexión sola…'
                         : radio.busy ? '⏳ Buscando el dongle…' : 'Sin dongle conectado.';
                 }
-                if (btn) btn.textContent = radio.dev ? 'Soltar dongle' : 'Conectar dongle';
+                if (btn) btn.textContent = radio.dev ? 'Soltar dongle' : 'Conectar dongle FlyLog';
+                const mbtn = document.getElementById('radioMeshBtn');
+                if (mbtn) mbtn.classList.toggle('hidden', !!radio.dev);
                 const hb = document.getElementById('radioHeaderBtn');
                 if (hb) hb.title = 'Radio: ' + (status ? status.textContent : st);
                 radioPintarCerca();
@@ -12847,6 +12911,11 @@
             async function radioWrite(line) {
                 const ble = radioBle();
                 if (!radio.dev || !ble) return false;
+                if (radio.kind === 'mesh') {
+                    if (line.startsWith('.')) return true;   // comandos del firmware propio: acá no van
+                    try { await meshEscribir(meshPaquete(line)); return true; }
+                    catch (e) { console.warn('[radio] meshtastic: no se pudo escribir', e); return false; }
+                }
                 try {
                     const bytes = new TextEncoder().encode(line + '\n');
                     await ble.writeWithoutResponse(radio.dev.deviceId, RADIO_NUS.service, RADIO_NUS.rx, new DataView(bytes.buffer));
@@ -12867,6 +12936,79 @@
                         await new Promise(r => setTimeout(r, radio.air === 'ESPNOW' ? 250 : 1300));
                     }
                 } finally { radio.enviando = false; }
+            }
+
+            // --- Meshtastic: una operación GATT por vez; FromRadio se lee hasta que vuelve vacío
+            let meshCola = Promise.resolve(), meshDrenando = false, meshOtra = false;
+            const meshOp = (fn) => { const p = meshCola.then(fn); meshCola = p.catch(() => { }); return p; };
+            const meshId = () => (crypto.getRandomValues(new Uint32Array(1))[0] >>> 0) || 1;
+            function meshPaquete(line) {
+                let hello = false;
+                try { hello = (CWR.parse(line) || {}).type === 'hello'; } catch (e) { }
+                const data = MPB.armar([[1, 'v', MESH_PORT], [2, 'b', new TextEncoder().encode(line)]]);
+                const mp = MPB.armar([[2, 'f32', 0xffffffff], [4, 'b', data], [6, 'f32', meshId()], hello && [9, 'v', MESH_HELLO_SALTOS]]);
+                return MPB.armar([[1, 'b', mp]]);
+            }
+            async function meshEscribir(bytes) {
+                const dev = radio.dev;
+                await meshOp(() => radioBle().write(dev.deviceId, RADIO_MESH.service, RADIO_MESH.to, new DataView(bytes.buffer)));
+                setTimeout(meshDrenar, 200);
+            }
+            async function meshDrenar() {
+                if (!radio.dev || radio.kind !== 'mesh') return;
+                if (meshDrenando) { meshOtra = true; return; }
+                meshDrenando = true;
+                try {
+                    do {
+                        meshOtra = false;
+                        for (let i = 0; i < 300 && radio.dev; i++) {
+                            const dev = radio.dev;
+                            const dv = await meshOp(() => radioBle().read(dev.deviceId, RADIO_MESH.service, RADIO_MESH.from));
+                            if (!dv || !dv.byteLength) break;
+                            meshRecibir(new Uint8Array(dv.buffer, dv.byteOffset, dv.byteLength).slice());
+                        }
+                    } while (meshOtra && radio.dev);
+                } catch (e) { if (radio.dev) console.warn('[radio] meshtastic: lectura', e); }
+                finally { meshDrenando = false; }
+            }
+            function meshRecibir(b) {
+                let fr;
+                try { fr = MPB.leer(b); } catch (e) { return; }
+                if (MPB.hay(fr, 3)) radio.id = '!' + MPB.u32(MPB.msg(fr, 3), 1).toString(16).padStart(8, '0');
+                const cfg = MPB.msg(fr, 5), lora = cfg && MPB.msg(cfg, 6);
+                if (lora) {
+                    radio.air = MESH_PRESETS[MPB.u32(lora, 2)] || 'preset ' + MPB.u32(lora, 2);
+                    const tx = !!MPB.u32(lora, 9);
+                    if (!tx && radio.meshTx) showToast('📡 El nodo tiene la radio silenciada: escucha pero no transmite. Activala en chatwallet.org/radio.', 'error', 8000);
+                    radio.meshTx = tx;
+                    radioPintar();
+                }
+                const p = MPB.msg(fr, 2), d = p && MPB.msg(p, 4);
+                if (!d || MPB.u32(d, 1) !== MESH_PORT) return;
+                const pay = MPB.bytes(d, 2);
+                if (!pay) return;
+                const line = new TextDecoder().decode(pay);
+                if (!/^CWR1[A-Za-z0-9_-]+$/.test(line)) return;
+                radioFrame(line, MPB.hay(p, 12) ? MPB.i32(p, 12) : null).catch(e => console.warn('[radio]', e));
+            }
+
+            // Enlaza un dongle ya elegido, con el firmware que corresponda.
+            async function radioEnlazar(dev, kind, alCortar) {
+                const ble = radioBle();
+                await ble.connect(dev.deviceId, alCortar);
+                if (kind === 'mesh') {
+                    radio.dev = dev; radio.kind = 'mesh'; radio.meshTx = true;
+                    await ble.startNotifications(dev.deviceId, RADIO_MESH.service, RADIO_MESH.num, () => meshDrenar());
+                    await meshEscribir(MPB.armar([[3, 'v', meshId()]]));   // want_config: el nodo cuenta quién es y su config
+                    await meshDrenar();
+                } else {
+                    await ble.startNotifications(dev.deviceId, RADIO_NUS.service, RADIO_NUS.tx, radioOnChunk);
+                    radio.dev = dev; radio.kind = 'nus';
+                }
+                radio.kindQuerido = kind; radio.buf = ''; radio.retry = 0;
+                radioPintar();
+                if (kind !== 'mesh') await radioWrite('.stat');
+                radioArrancarHello();
             }
 
             function radioOnChunk(dv) {
@@ -12987,7 +13129,7 @@
             function radioArrancarHello() {
                 clearInterval(radio.helloTimer);
                 radioHello();
-                radio.helloTimer = setInterval(radioHello, RADIO_HELLO_MS);
+                radio.helloTimer = setInterval(radioHello, radio.kind === 'mesh' ? RADIO_HELLO_MESH_MS : RADIO_HELLO_MS);
             }
 
             // Parte un texto largo en pedazos que entren en un mensaje, por palabras.
@@ -13057,7 +13199,7 @@
             function radioSeFue(silencioso) {
                 const dev = radio.dev;
                 clearInterval(radio.helloTimer);
-                radio.dev = null; radio.id = null; radio.air = null; radio.buf = ''; radio.busy = false; radio.cola = [];
+                radio.dev = null; radio.kind = null; radio.id = null; radio.air = null; radio.buf = ''; radio.busy = false; radio.cola = [];
                 radioPintar();
                 if (!silencioso) showToast('📡 El dongle se desconectó — reintentando.', 'info');
                 if (radio.wanted && dev) radioReintentar(dev);
@@ -13070,20 +13212,14 @@
                     radio.retryTimer = null;
                     if (!radio.wanted || radio.dev) return;
                     try {
-                        const ble = radioBle();
-                        await ble.connect(dev.deviceId, () => radioSeFue(true));
-                        await ble.startNotifications(dev.deviceId, RADIO_NUS.service, RADIO_NUS.tx, radioOnChunk);
-                        radio.dev = dev; radio.buf = ''; radio.retry = 0;
-                        radioPintar();
-                        await radioWrite('.stat');
-                        radioArrancarHello();
+                        await radioEnlazar(dev, radio.kindQuerido, () => radioSeFue(true));
                         showToast('📡 Dongle de vuelta.', 'success');
                     } catch (e) { radioReintentar(dev); }
                 }, espera);
                 radioPintar();
             }
 
-            async function radioConectar() {
+            async function radioConectar(kind = 'nus') {
                 const ble = radioBle();
                 if (!ble) { showToast('El Bluetooth todavía no cargó. Probá de nuevo en un segundo.', 'error'); return; }
                 if (!currentWallet) { showToast('Cargá tu billetera primero.', 'error'); return; }
@@ -13092,16 +13228,15 @@
                     // neverForLocation: en Android 12+ no pide ubicación (el manifest declara
                     // BLUETOOTH_SCAN con ese flag). En Android ≤ 11 el sistema la exige igual.
                     await ble.initialize({ androidNeverForLocation: true });
-                    const dev = await ble.requestDevice({ namePrefix: 'FLYLOG-', optionalServices: [RADIO_NUS.service] });
-                    await ble.connect(dev.deviceId, () => radioSeFue());
-                    await ble.startNotifications(dev.deviceId, RADIO_NUS.service, RADIO_NUS.tx, radioOnChunk);
-                    radio.dev = dev; radio.busy = false; radio.buf = ''; radio.wanted = true; radio.retry = 0;
-                    radioPintar();
-                    await radioWrite('.stat');
-                    radioArrancarHello();
-                    showToast('📡 Dongle enlazado. Ya podés chatear por radio.', 'success');
-                } catch (e) {
+                    const dev = kind === 'mesh'
+                        ? await ble.requestDevice({ services: [RADIO_MESH.service], optionalServices: [RADIO_MESH.service] })
+                        : await ble.requestDevice({ namePrefix: 'FLYLOG-', optionalServices: [RADIO_NUS.service] });
+                    radio.wanted = true;
+                    await radioEnlazar(dev, kind, () => radioSeFue());
                     radio.busy = false; radioPintar();
+                    showToast(kind === 'mesh' ? '📡 Nodo Meshtastic enlazado. Ya podés chatear por radio, también a través de la red.' : '📡 Dongle enlazado. Ya podés chatear por radio.', 'success');
+                } catch (e) {
+                    radio.busy = false; radio.wanted = false; radio.dev = null; radio.kind = null; radioPintar();
                     const msg = String((e && e.message) || e);
                     if (/cancel|User cancelled|abort/i.test(msg)) return;
                     console.warn('[radio]', e);
@@ -13127,9 +13262,10 @@
             });
             document.getElementById('closeRadioModal')?.addEventListener('click', radioCerrarModal);
             document.getElementById('radioModal')?.addEventListener('click', (e) => { if (e.target.id === 'radioModal') radioCerrarModal(); });
-            document.getElementById('radioConnectBtn')?.addEventListener('click', () => radio.dev ? radioSoltar() : radioConectar());
+            document.getElementById('radioConnectBtn')?.addEventListener('click', () => radio.dev ? radioSoltar() : radioConectar('nus'));
+            document.getElementById('radioMeshBtn')?.addEventListener('click', () => { if (!radio.dev) radioConectar('mesh'); });
             // Para las pruebas (tests/radio-e2e.mjs): entrar líneas como si vinieran del dongle.
-            window.cwRadio = { radio, radioLinea, radioConectar, radioSoltar, radioPartir };
+            window.cwRadio = { radio, radioLinea, radioConectar, radioSoltar, radioPartir, MPB };
 
             const inboxAddressCache = new Map();
             const inboxAddressPending = new Map();
