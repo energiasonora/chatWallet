@@ -17,6 +17,8 @@ Las versiones anteriores a la 3.00 están en los
 
 ## Sin publicar
 
+## 3.140 — 2026-12-09
+
 - **Panel de la radio en `chatwallet.org/radio`.** Desde Chrome o Edge (compu o Android) te
   conectás por Bluetooth a tu dongle Meshtastic y ves qué oye: nodos, señal, saltos, por qué
   repetidor llega cada cosa y un **mapa** con los nodos que publican su posición. Podés silenciar
