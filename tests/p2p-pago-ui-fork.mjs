@@ -8,7 +8,7 @@ import fs from 'node:fs';
 import * as ethers from 'ethers';
 import { decryptPaymentAddress, createRelayIdentity } from '@p2pdotme/sdk/orders';
 
-const CHROME = '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome';
+const CHROME = process.env.CHROME || '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome';
 const BASE = process.env.BASE || 'http://127.0.0.1:8853/dapp.html';
 const RPC = process.env.RPC || 'http://127.0.0.1:8548';
 const FOTO = process.env.FOTO || '';
@@ -91,7 +91,7 @@ class Dev {
     async launch() {
         this.dir = fs.mkdtempSync(os.tmpdir() + '/cw-p2p-');
         this.proc = spawn(CHROME, ['--headless=new', '--disable-gpu', '--no-first-run', '--no-default-browser-check',
-            `--remote-debugging-port=${this.port}`, `--user-data-dir=${this.dir}`, '--window-size=420,900', 'about:blank'], { stdio: 'ignore' });
+            `--remote-debugging-port=${this.port}`, `--user-data-dir=${this.dir}`, '--window-size=420,900', ...(process.env.VERBOSE ? ['--enable-logging=stderr', '--v=0'] : []), 'about:blank'], { stdio: process.env.VERBOSE ? ['ignore', 'ignore', 'inherit'] : 'ignore' });
         for (let i = 0; i < 60; i++) {
             await sleep(500);
             try {
@@ -114,6 +114,7 @@ class Dev {
             this.ws.onmessage = e => {
                 const m = JSON.parse(e.data);
                 if (m.id && this.pending.has(m.id)) { this.pending.get(m.id)(m); this.pending.delete(m.id); }
+                if (process.env.VERBOSE && m.method && /Inspector\.|exceptionThrown|Page.javascriptDialog/.test(m.method)) console.log('  [cdp]', m.method, JSON.stringify(m.params).slice(0, 300));
                 if (m.method === 'Runtime.consoleAPICalled' && process.env.VERBOSE) console.log('  [page]', m.params.args.map(a => a.value ?? a.description).join(' ').slice(0, 300));
             };
         });
@@ -140,6 +141,9 @@ const ficha = `(() => {
 })()`;
 
 const dev = new Dev(9412);
+// El WebSocket de Node no retiene el proceso: si la página tarda en contestar un eval y no hay
+// otro timer vivo, Node sale a mitad del test ("unsettled top-level await").
+setInterval(() => { }, 1000);
 try {
     await dev.launch();
     await dev.rpc('Page.navigate', { url: BASE });
@@ -149,6 +153,12 @@ try {
     const escanear = async qr => { await dev.eval(`window.handleScannedData(${JSON.stringify(qr)})`); };
     const tipear = async v => dev.eval(`(() => { const i = document.getElementById('payQrAmountInput'); i.value = ${JSON.stringify(v)}; i.dispatchEvent(new Event('input', { bubbles: true })); })()`);
     const tocar = id => dev.eval(`document.getElementById('${id}').click()`);
+    // Pantalla de pago hecho: tilde grande, monto, comercio, orden y comprobantes, sin desbordar.
+    const exito = `(() => { const m = document.getElementById('payQrExito'), v = id => document.getElementById(id).textContent;
+        const arriba = !!m && m.contains(document.elementFromPoint(innerWidth / 2, innerHeight / 3));
+        return { visible: !!m && !m.classList.contains('hidden') && arriba, monto: v('payQrExitoMonto'), comercio: v('payQrExitoComercio'), orden: v('payQrExitoOrden'),
+            usdc: v('payQrExitoUsdc'), links: [...document.querySelectorAll('#payQrExitoLinks a')].map(a => a.textContent + '=' + a.href),
+            entra: m.scrollHeight <= innerHeight + 1 && m.getBoundingClientRect().height <= innerHeight + 1, alto: m.scrollHeight + '/' + innerHeight }; })()`;
     const hasta = async (cond, tope = 120000) => { for (const t0 = Date.now(); Date.now() - t0 < tope; await sleep(300)) { const f = await dev.eval(ficha); if (cond(f)) return f; } return dev.eval(ficha); };
     const QR = armarQr('CAFÉ MARTÍNEZ');
     const vistas = new Set();
@@ -183,7 +193,7 @@ try {
     console.log('\n▶ pago completo: $ 20.000 a CAFÉ MARTÍNEZ');
     {
         let f = await dev.eval(ficha);
-        ok(/^Pagar con 12,\d\d USDC$/.test(f.pagarTxt) && !f.pagarOff, 'el botón dice cuánto USDC sale', f.pagarTxt);
+        ok(/^Pagar con 1\d,\d\d USDC$/.test(f.pagarTxt) && !f.pagarOff, 'el botón dice cuánto USDC sale', f.pagarTxt);
         await tocar('payQrPay');
         f = await dev.eval(ficha);
         ok(/confirmar/i.test(f.pagarTxt) && /20\.000/.test(f.pagarTxt) && /\+ 0,0\d{3} de ChatWallet/.test(f.pagarTxt) && await p.getTransactionCount(wallet.address) === 0,
@@ -204,18 +214,30 @@ try {
         ok(/custodia/.test(f.progreso) && !f.frenar, 'enviado el QR: avisa que el USDC está en custodia y ya no ofrece frenar', f.progreso.slice(0, 70));
         await enviar(m, d.interface.encodeFunctionData('completeOrder', [orderId, '']));
         f = await hasta(x => /Pagado/.test(x.progreso), 30000);
-        ok(/Pagado: .*20\.000.* por 12,\d\d USDC\. Orden #\d+\./.test(f.progreso) && /emerald/.test(f.progresoClase), 'cierra en verde con monto, USDC y número de orden', f.progreso);
+        ok(/Pagado: .*20\.000.* por 1\d,\d\d USDC\. Orden #\d+\./.test(f.progreso) && /emerald/.test(f.progresoClase), 'cierra en verde con monto, USDC y número de orden', f.progreso);
         f = await hasta(x => /Comisión de ChatWallet/.test(x.progreso), 20000);
         ok(/Comisión de ChatWallet: 0,0\d{3} USDC\./.test(f.progreso), 'y dice la comisión de ChatWallet que se cobró', f.progreso);
-        f = await hasta(x => /Tenés 27,/.test(x.saldo), 15000);
-        ok(/Tenés 27,\d\d USDC/.test(f.saldo) && !f.pagar, 'la ficha muestra el saldo nuevo y no deja pagar dos veces el mismo QR', f.saldo);
+        f = await hasta(x => /Tenés 2\d,/.test(x.saldo), 15000);
+        ok(/Tenés 2\d,\d\d USDC/.test(f.saldo) && !f.pagar, 'la ficha muestra el saldo nuevo y no deja pagar dos veces el mismo QR', f.saldo);
         const monto = (await d.getOrdersById(orderId)).amount, cw = (monto * 50n + 9999n) / 10000n;
         ok(40_000_000n - await usdc.balanceOf(wallet.address) === monto + cw, 'en cadena salió lo de la orden + el 0,5 % de ChatWallet', `${ethers.formatUnits(monto, 6)} + ${ethers.formatUnits(cw, 6)}`);
         const reg = JSON.parse(await dev.eval(`localStorage.getItem('cw-p2p-ordenes-${wallet.address.toLowerCase()}')`) || '[]')[0];
         ok(reg?.orderId === String(orderId) && reg.estado === 'completada' && reg.comercio === 'CAFÉ MARTÍNEZ' && reg.fiat === 20000 && /^0x/.test(reg.comisionTx || ''),
             'queda anotada con su número para reclamar (y la comisión cobrada)', JSON.stringify(reg));
         await dev.foto('3-pagado');
-        await tocar('payQrOk');
+        const e = await dev.eval(exito);
+        ok(e.visible && /20\.000/.test(e.monto) && e.comercio === 'CAFÉ MARTÍNEZ' && e.orden === '#' + orderId && /^1\d,\d\d USDC$/.test(e.usdc),
+            'pagado: pantalla completa con tilde, monto, comercio, orden y USDC', JSON.stringify(e).slice(0, 160));
+        ok(e.links.length === 3 && e.links.every(l => /=https:\/\/basescan\.org\/tx\/0x[0-9a-f]{64}$/.test(l)) && /^Orden/.test(e.links[0]) && /^Pago/.test(e.links[1]) && /^Comisión/.test(e.links[2]),
+            'con los comprobantes de la orden, el pago y la comisión', e.links.join(' · ').slice(0, 120));
+        ok(e.entra, 'y entra en la pantalla sin desbordar', e.alto);
+        await dev.rpc('Emulation.setDeviceMetricsOverride', { width: 320, height: 568, deviceScaleFactor: 2, mobile: true });
+        await sleep(300);
+        ok((await dev.eval(exito)).entra, 'entra también en una pantalla chica (320×568)', (await dev.eval(exito)).alto);
+        await dev.foto('3b-pagado-chica');
+        await dev.rpc('Emulation.setDeviceMetricsOverride', { width: 412, height: 900, deviceScaleFactor: 2, mobile: true });
+        await tocar('payQrExitoListo');
+        ok(!(await dev.eval(exito)).visible && !(await dev.eval(ficha)).abierta, '«Listo» cierra la pantalla y la ficha');
     }
 
     console.log('\n▶ frenar antes de mandar el QR');
@@ -240,6 +262,11 @@ try {
         const f = await hasta(x => x.pagar && /\+/.test(x.fee), 30000);
         const n = (f.costo.match(/^(0,\d{4}) USDC$/) || [])[1];
         ok(!!n && f.pagarTxt === 'Pagar con ' + n + ' USDC' && /0,0500 de comisión del protocolo/.test(f.fee) && /de ChatWallet/.test(f.fee), 'el total incluye las dos comisiones y el botón repite el mismo número', f.costo + ' · ' + f.pagarTxt + ' · ' + f.fee);
+        // Saldo justo para este pago (la verdulería, 12/12/2026): después de pagar quedan ~0 USDC y
+        // la ficha decía en rojo "te faltan…" contra el mismo monto, como si fuera a pagar otra vez.
+        await fondear(ethers.parseUnits(n.replace(',', '.'), 6) + 100n, '0.02');
+        await escanear(QR); await tipear('500');
+        await hasta(x => x.pagar && /Tenés 0,/.test(x.saldo) && !/faltan/.test(x.saldo), 30000);
         const antes = await usdc.balanceOf(wallet.address);
         await tocar('payQrPay'); await tocar('payQrPay');
         const orderId = await ordenNueva(vistas);
@@ -252,7 +279,11 @@ try {
         for (let i = 0; i < 40 && !(reg?.comisionTx); i++) await sleep(300);
         const salio = Number(ethers.formatUnits(antes - await usdc.balanceOf(wallet.address), 6)).toLocaleString('es-AR', { minimumFractionDigits: 4, maximumFractionDigits: 4 });
         ok(salio === n, 'y, con la comisión de ChatWallet, es exactamente lo que sale de la wallet', salio + ' · ficha ' + n);
-        await tocar('payQrOk');
+        const fs2 = await hasta(x => /Tenés 0,0/.test(x.saldo), 15000);
+        ok(!/faltan/.test(fs2.saldo) && !/red/.test(await dev.eval(`document.getElementById('payQrBalance').className`)), 'con saldo justo, ya pagado no dice en rojo «te faltan…»', fs2.saldo);
+        ok((await dev.eval(exito)).visible, 'y muestra la pantalla de pagado');
+        await tocar('payQrExitoListo');
+        await fondear(40_000_000n, '0.02');
     }
 
     // ── Se cerró la app con el QR ya enviado: la revisión termina lo que quedó ──

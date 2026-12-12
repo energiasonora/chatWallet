@@ -1615,6 +1615,14 @@
            en los dos temas: con utilidades sueltas de Tailwind el ámbar claro sobre blanco no se lee. */
         .cw-aviso-ambar { background-color: rgba(245, 158, 11, 0.12); border: 1px solid rgba(245, 158, 11, 0.45); color: #fcd34d; }
         .cw-aviso-rojo { background-color: rgba(239, 68, 68, 0.12); border: 1px solid rgba(239, 68, 68, 0.45); color: #fca5a5; }
+        /* Pantalla de pago hecho (P2P.me): un tilde grande y animado que no se pueda confundir. */
+        @keyframes cwOkPop { 0% { transform: scale(.3); opacity: 0; } 60% { transform: scale(1.08); opacity: 1; } 100% { transform: scale(1); } }
+        @keyframes cwOkTrazo { to { stroke-dashoffset: 0; } }
+        @keyframes cwOkOnda { 0% { transform: scale(.8); opacity: .55; } 100% { transform: scale(1.6); opacity: 0; } }
+        #payQrExito .cw-ok-circulo { animation: cwOkPop .45s cubic-bezier(.2,.9,.3,1.2) both; }
+        #payQrExito .cw-ok-tilde { stroke-dasharray: 60; stroke-dashoffset: 60; animation: cwOkTrazo .4s .35s ease-out forwards; }
+        #payQrExito .cw-ok-onda { animation: cwOkOnda 1.1s .3s ease-out both; }
+        @media (prefers-reduced-motion: reduce) { #payQrExito .cw-ok-circulo, #payQrExito .cw-ok-onda { animation: none; } #payQrExito .cw-ok-tilde { animation: none; stroke-dashoffset: 0; } }
         .cw-aviso-verde { background-color: rgba(16, 185, 129, 0.12); border: 1px solid rgba(16, 185, 129, 0.5); color: #6ee7b7; }
         /* Franjas de la pila de avisos: sugerencias, no alarmas. Fondo apenas teñido, sin rojo. */
         .cw-franja { background-color: rgba(99, 102, 241, 0.10); border-bottom: 1px solid rgba(99, 102, 241, 0.25); color: #e0e7ff; }
@@ -4303,6 +4311,33 @@
                     class="w-full py-2 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-sm font-bold"
                     data-i18n-key="ars_qr_close">Entendido</button>
             </div>
+        </div>
+
+        <!-- Pago hecho: pantalla completa (100dvh, sin scroll) con el tilde grande, el monto y los
+             comprobantes. Antes el "Pagado" era una línea verde al pie de la ficha y la ficha seguía
+             viva: releía el saldo y gritaba en rojo "te faltan…" como si fueras a pagar otra vez
+             (verdulería, 12/12/2026). Ver cwPayQrMostrarExito(). -->
+        <div id="payQrExito" class="fixed inset-0 hidden flex-col items-center justify-between bg-gray-900 z-[85] px-6 py-6 overflow-hidden" style="height:100dvh">
+            <div class="flex-1 min-h-0 w-full max-w-sm flex flex-col items-center justify-center gap-3 text-center">
+                <div class="relative w-[min(42vw,30vh,180px)] aspect-square shrink-0">
+                    <span class="cw-ok-onda absolute inset-0 rounded-full bg-emerald-500"></span>
+                    <svg class="cw-ok-circulo relative w-full h-full drop-shadow-lg" viewBox="0 0 100 100" aria-hidden="true">
+                        <circle cx="50" cy="50" r="48" fill="#16a34a"/>
+                        <path class="cw-ok-tilde" d="M29 52 L44 66 L72 37" fill="none" stroke="#fff" stroke-width="10" stroke-linecap="round" stroke-linejoin="round"/>
+                    </svg>
+                </div>
+                <p class="text-emerald-400 text-xl font-bold" data-i18n-key="pay_ok_titulo">¡Pagado!</p>
+                <p id="payQrExitoMonto" class="text-4xl font-extrabold leading-tight"></p>
+                <p id="payQrExitoComercio" class="text-base text-gray-300 break-words max-w-full"></p>
+                <dl class="w-full bg-gray-800/80 rounded-xl px-4 py-3 text-sm space-y-1.5 text-left">
+                    <div class="flex justify-between gap-3"><dt class="text-gray-400" data-i18n-key="pay_ok_orden">Orden P2P.me</dt><dd id="payQrExitoOrden" class="font-mono font-semibold"></dd></div>
+                    <div class="flex justify-between gap-3"><dt class="text-gray-400" data-i18n-key="pay_ok_usdc">Salieron</dt><dd id="payQrExitoUsdc" class="font-semibold"></dd></div>
+                    <div class="flex justify-between gap-3"><dt class="text-gray-400" data-i18n-key="pay_ok_hora">Hora</dt><dd id="payQrExitoHora"></dd></div>
+                </dl>
+                <div id="payQrExitoLinks" class="w-full flex flex-wrap justify-center gap-x-4 gap-y-1 text-sm"></div>
+            </div>
+            <button type="button" id="payQrExitoListo"
+                class="w-full max-w-sm shrink-0 mt-4 py-3 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-lg font-bold" data-i18n-key="pay_ok_listo">Listo</button>
         </div>
 
         <!-- Aviso de una sola vez antes del primer pago de QR por P2P.me: costos, límites y qué pasa
@@ -23008,6 +23043,8 @@
                         onPaso: (paso, d) => {
                             // El número de orden queda también en el DOM: lo leen los tests y sirve para soporte.
                             if (d?.orderId != null) { reg.orderId = String(d.orderId); if (el('payQrProgress')) el('payQrProgress').dataset.orden = reg.orderId; }
+                            if (d?.tx && paso === 'colocada') reg.txOrden = d.tx;
+                            if (d?.tx && paso === 'enviada') reg.txPago = d.tx;
                             if (paso === 'colocada') { cwP2pAnotarOrden(reg); if (freno) freno.classList.remove('hidden'); }
                             if (paso === 'enviando') { cwPayQrPago.enviado = true; if (freno) freno.classList.add('hidden'); }
                             // Desde acá el USDC está en custodia: si se cierra la app, la revisión lo termina.
@@ -23042,6 +23079,7 @@
                     if (fin.estado === 'completada') {
                         const cwTxt = fin.comisionTx ? ' ' + t('pay_qr_p_comision', { n: u(fin.comision) }) : '';
                         cwPayQrProgreso(t('pay_qr_p_completada', { monto: montoTxt, n: u(fin.usdc), id }) + cwTxt, 'ok'); try { playQRscanned(); } catch (e) { }
+                        cwPayQrMostrarExito({ montoTxt, comercio, id, usdcTxt: u(fin.usdc + (fin.comisionTx ? fin.comision : 0n)), txs: [reg.txOrden, reg.txPago, fin.comisionTx] });
                     }
                     else if (fin.estado === 'pendiente') cwPayQrProgreso(t('pay_qr_p_pendiente', { id }), 'ambar');
                     else if (fin.estado === 'abandonada') cwPayQrProgreso(t(fin.motivo === 'USUARIO' ? 'pay_qr_p_frenada' : 'pay_qr_p_nadie', { id }), 'ambar');
@@ -23059,6 +23097,39 @@
                 pintarBotonPayQr();
             }
             document.getElementById('payQrPay')?.addEventListener('click', cwPayQrPagar);
+
+            // Pantalla completa de pago hecho: tilde animado, monto, comercio, orden y comprobantes.
+            function cwPayQrMostrarExito({ montoTxt, comercio, id, usdcTxt, txs }) {
+                const m = document.getElementById('payQrExito');
+                if (!m) return;
+                const pon = (k, v) => { const e = document.getElementById(k); if (e) e.textContent = v; };
+                pon('payQrExitoMonto', montoTxt);
+                pon('payQrExitoComercio', comercio);
+                pon('payQrExitoOrden', '#' + id);
+                pon('payQrExitoUsdc', usdcTxt + ' USDC');
+                pon('payQrExitoHora', new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }));
+                const links = document.getElementById('payQrExitoLinks');
+                if (links) {
+                    links.innerHTML = '';
+                    const nombres = [t('pay_ok_tx_orden'), t('pay_ok_tx_pago'), t('pay_ok_tx_cw')];
+                    txs.forEach((h, i) => {
+                        if (!h || !/^0x[0-9a-fA-F]{64}$/.test(h)) return;
+                        const a = document.createElement('a');
+                        a.href = 'https://basescan.org/tx/' + h; a.target = '_blank'; a.rel = 'noopener';
+                        a.className = 'text-indigo-400 underline'; a.textContent = nombres[i] + ' ↗';
+                        links.appendChild(a);
+                    });
+                }
+                // Las animaciones CSS corren de nuevo en cada pago: se reinician sacando y poniendo la clase.
+                m.querySelectorAll('.cw-ok-circulo,.cw-ok-tilde,.cw-ok-onda').forEach(e => { const c = e.getAttribute('class'); e.setAttribute('class', ''); void e.getBoundingClientRect(); e.setAttribute('class', c); });
+                m.classList.remove('hidden'); m.classList.add('flex');
+                try { if (typeof vibrar === 'function') vibrar([60, 40, 120]); else navigator.vibrate?.([60, 40, 120]); } catch (e) { }
+            }
+            document.getElementById('payQrExitoListo')?.addEventListener('click', () => {
+                const m = document.getElementById('payQrExito');
+                if (m) { m.classList.add('hidden'); m.classList.remove('flex'); }
+                closePayQrModal();
+            });
             document.getElementById('payQrStop')?.addEventListener('click', () => {
                 if (!cwPayQrPago.corriendo || cwPayQrPago.enviado) return;
                 cwPayQrPago.cortar = true;
@@ -23223,7 +23294,9 @@
                 if (saldo === 'sin') { elSaldo.textContent = ''; return; }
                 if (saldo === undefined) { elSaldo.textContent = t('pay_qr_balance_loading'); elSaldo.className = 'text-xs text-gray-400'; return; }
                 if (saldo === null) { elSaldo.textContent = t('pay_qr_balance_fail'); elSaldo.className = 'text-xs text-gray-400'; return; }
-                const falta = usdc !== null && usdc > saldo ? usdc - saldo : 0;
+                // Ya pagada, la ficha no vuelve a comparar: mostraba "te faltan…" contra el saldo que
+                // quedó DESPUÉS de pagar, como si fueras a pagar otra vez (verdulería, 12/12/2026).
+                const falta = !cwPayQrPago.hecho && usdc !== null && usdc > saldo ? usdc - saldo : 0;
                 elSaldo.textContent = t('pay_qr_balance', { n: fmt(saldo) }) + (falta ? ' · ' + t('pay_qr_balance_short', { n: fmt(falta) }) : '');
                 elSaldo.className = 'text-xs ' + (falta ? 'text-red-400' : 'text-gray-400');
             }
@@ -28528,6 +28601,14 @@
                     "pay_qr_p_enviando": "Un comerciante la tomó. Enviándole el QR cifrado…",
                     "pay_qr_p_enviada": "QR enviado. Tus {n} USDC quedaron en custodia del protocolo y el comerciante está pagando {monto}…",
                     "pay_qr_p_completada": "Pagado: {monto} por {n} USDC. Orden #{id}.",
+                    "pay_ok_titulo": "¡Pagado!",
+                    "pay_ok_orden": "Orden P2P.me",
+                    "pay_ok_usdc": "Salieron",
+                    "pay_ok_hora": "Hora",
+                    "pay_ok_listo": "Listo",
+                    "pay_ok_tx_orden": "Orden",
+                    "pay_ok_tx_pago": "Pago",
+                    "pay_ok_tx_cw": "Comisión ChatWallet",
                     "pay_qr_p_pendiente": "El comerciante todavía no cerró la orden #{id}. Si al comercio no le llegó el pago, reclamá con ese número en t.me/p2pmeargentina.",
                     "pay_qr_p_frenando": "Frenando: no se va a enviar el QR…",
                     "pay_qr_p_frenada": "Frenado. El QR no se envió y tus USDC no se movieron. La orden #{id} vence sola en 3 minutos.",
@@ -29488,6 +29569,14 @@
                     "pay_qr_p_enviando": "A merchant took it. Sending the encrypted QR…",
                     "pay_qr_p_enviada": "QR sent. Your {n} USDC are held by the protocol and the merchant is paying {monto}…",
                     "pay_qr_p_completada": "Paid: {monto} for {n} USDC. Order #{id}.",
+                    "pay_ok_titulo": "Paid!",
+                    "pay_ok_orden": "P2P.me order",
+                    "pay_ok_usdc": "Sent",
+                    "pay_ok_hora": "Time",
+                    "pay_ok_listo": "Done",
+                    "pay_ok_tx_orden": "Order",
+                    "pay_ok_tx_pago": "Payment",
+                    "pay_ok_tx_cw": "ChatWallet fee",
                     "pay_qr_p_pendiente": "The merchant has not closed order #{id} yet. If the shop did not get paid, claim with that number at t.me/p2pmeargentina.",
                     "pay_qr_p_frenando": "Stopping: the QR will not be sent…",
                     "pay_qr_p_frenada": "Stopped. The QR was not sent and your USDC did not move. Order #{id} expires by itself in 3 minutes.",
@@ -30448,6 +30537,14 @@
                     "pay_qr_p_enviando": "Un marchand l'a pris. Envoi du QR chiffré…",
                     "pay_qr_p_enviada": "QR envoyé. Tes {n} USDC sont gardés par le protocole et le marchand paie {monto}…",
                     "pay_qr_p_completada": "Payé : {monto} pour {n} USDC. Ordre #{id}.",
+                    "pay_ok_titulo": "Payé !",
+                    "pay_ok_orden": "Ordre P2P.me",
+                    "pay_ok_usdc": "Envoyé",
+                    "pay_ok_hora": "Heure",
+                    "pay_ok_listo": "Terminé",
+                    "pay_ok_tx_orden": "Ordre",
+                    "pay_ok_tx_pago": "Paiement",
+                    "pay_ok_tx_cw": "Commission ChatWallet",
                     "pay_qr_p_pendiente": "Le marchand n'a pas encore clos l'ordre #{id}. Si le commerce n'a pas été payé, réclame avec ce numéro sur t.me/p2pmeargentina.",
                     "pay_qr_p_frenando": "Arrêt : le QR ne sera pas envoyé…",
                     "pay_qr_p_frenada": "Arrêté. Le QR n'a pas été envoyé et tes USDC n'ont pas bougé. L'ordre #{id} expire tout seul dans 3 minutes.",

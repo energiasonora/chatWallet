@@ -17,6 +17,14 @@ Las versiones anteriores a la 3.00 están en los
 
 ## Sin publicar
 
+- **Pagar un QR con USDC ahora termina en una pantalla de «¡Pagado!» que no deja dudas.** Un
+  tilde verde grande y animado, el monto en pesos, el comercio, el número de orden y los
+  comprobantes en Basescan (la orden, el pago y la comisión), todo en una sola pantalla. Antes
+  el aviso de pago era una línea chica al pie de la ficha.
+- **Arreglado: después de pagar ya no aparece en rojo «te faltan…».** La ficha volvía a
+  comparar tu saldo nuevo con el mismo monto, como si fueras a pagar otra vez. Si tenías justo
+  lo que costaba, parecía que el pago había fallado.
+
 ## 3.141 — 2026-12-09
 
 - **La radio sin internet ahora también anda con nodos Meshtastic.** En el Modo frío, en

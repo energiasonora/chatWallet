@@ -16,6 +16,8 @@ trap cleanup EXIT
 
 if [ "${SKIP_BUILD:-0}" != "1" ]; then
   echo "✦ buildeando la web en ${BUILD}…"
+  # Las clases nuevas de Tailwind (z-[85], w-[…]) sólo existen después de compilar el CSS.
+  PATH="$NODE_DIR:$PATH" ./scripts/tailwind.sh >/dev/null
   PATH="$NODE_DIR:$PATH" PARCEL_WORKERS=0 npx parcel build src/dapp.html \
     --dist-dir "$BUILD" --public-url ./ --cache-dir .parcel-cache-p2p-test > /tmp/build-p2p.log 2>&1 || {
       echo "✗ falló el build — mirá /tmp/build-p2p.log"; tail -20 /tmp/build-p2p.log; exit 1; }
