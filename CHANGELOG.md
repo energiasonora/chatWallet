@@ -17,6 +17,8 @@ Las versiones anteriores a la 3.00 están en los
 
 ## Sin publicar
 
+## 3.142 — 2026-12-12
+
 - **Pagar un QR con USDC ahora termina en una pantalla de «¡Pagado!» que no deja dudas.** Un
   tilde verde grande y animado, el monto en pesos, el comercio, el número de orden y los
   comprobantes en Basescan (la orden, el pago y la comisión), todo en una sola pantalla. Antes
