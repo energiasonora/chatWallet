@@ -1616,6 +1616,43 @@
         .cw-aviso-ambar { background-color: rgba(245, 158, 11, 0.12); border: 1px solid rgba(245, 158, 11, 0.45); color: #fcd34d; }
         .cw-aviso-rojo { background-color: rgba(239, 68, 68, 0.12); border: 1px solid rgba(239, 68, 68, 0.45); color: #fca5a5; }
         /* Pantalla de pago hecho (P2P.me): un tilde grande y animado que no se pueda confundir. */
+
+        /* Historial EVM (histPintar): dos líneas en el teléfono, contraparte en columna en pantalla ancha. */
+        .hx-dia { font-size: 12px; font-weight: 700; color: #9ca3af; padding: 14px 6px 6px; border-bottom: 1px solid #1f2937; }
+        .hx-nota { font-size: 11px; color: #9ca3af; text-align: center; padding: 4px 0; }
+        .hx-fila { display: grid; grid-template-columns: 38px minmax(0, 1fr) auto; grid-template-areas: "ico acc monto" "ico contra fiat" "det det det";
+                   column-gap: 10px; row-gap: 2px; align-items: center; padding: 10px 6px; border-bottom: 1px solid #1f2937; cursor: pointer; }
+        .hx-fila:hover { background: rgba(55, 65, 81, .35); }
+        .hx-alerta { box-shadow: inset 3px 0 0 #f59e0b; }
+        .hx-ico { grid-area: ico; position: relative; width: 36px; height: 36px; border-radius: 9999px; border: 1.5px solid currentColor; display: flex; align-items: center; justify-content: center; }
+        .hx-ico-x { position: absolute; right: -3px; bottom: -3px; background: #7f1d1d; color: #fecaca; font-size: 9px; width: 15px; height: 15px; border-radius: 9999px; display: flex; align-items: center; justify-content: center; }
+        .hx-acc { grid-area: acc; min-width: 0; display: flex; align-items: baseline; gap: 6px; }
+        .hx-rot { font-size: 14px; font-weight: 600; color: #f3f4f6; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+        .hx-hora { font-size: 11px; color: #9ca3af; white-space: nowrap; }
+        .hx-hora2 { display: none; font-size: 11px; color: #9ca3af; white-space: nowrap; flex-shrink: 0; }
+        @media (max-width: 400px) { .hx-acc .hx-hora { display: none; } .hx-hora2 { display: inline; } .hx-contra .hx-rotulo { display: none; } }
+        .hx-monto { grid-area: monto; display: flex; align-items: center; justify-content: flex-end; gap: 6px; font-size: 14px; font-weight: 600; white-space: nowrap; min-width: 0; }
+        .hx-monto span { overflow: hidden; text-overflow: ellipsis; max-width: 42vw; }
+        .hx-fiat { grid-area: fiat; font-size: 11px; color: #9ca3af; text-align: right; white-space: nowrap; }
+        .hx-contra { grid-area: contra; min-width: 0; display: flex; align-items: center; gap: 6px; font-size: 12px; color: #d1d5db; }
+        .hx-rotulo { font-size: 11px; color: #6b7280; flex-shrink: 0; }
+        .hx-quien { display: inline-flex; align-items: center; gap: 6px; min-width: 0; }
+        .hx-nom { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+        .hx-ava, .hx-quien > svg { width: 20px; height: 20px; border-radius: 4px; flex-shrink: 0; object-fit: cover; }
+        .hx-app { width: 20px; height: 20px; border-radius: 5px; flex-shrink: 0; display: inline-flex; align-items: center; justify-content: center; font-size: 9px; font-weight: 800; color: #fff; }
+        .hx-det { grid-area: det; font-size: 11px; color: #9ca3af; word-break: break-all; padding-top: 6px; }
+        .hx-det p { margin: 2px 0; }
+        .hx-ver-ocultas { display: block; width: 100%; margin: 12px 0 4px; padding: 8px; font-size: 12px; color: #9ca3af; background: #1f2937; border-radius: 8px; }
+        @media (min-width: 640px) {
+            .hx-fila { grid-template-columns: 38px minmax(110px, 1fr) minmax(0, 1.2fr) minmax(0, 1fr); grid-template-areas: "ico acc monto contra" "ico acc fiat contra" "det det det det"; }
+            .hx-acc { flex-direction: column; gap: 0; }
+            .hx-monto, .hx-fiat { justify-content: flex-start; text-align: left; }
+            .hx-contra { flex-direction: column; align-items: flex-start; gap: 1px; }
+        }
+        body.theme-light .hx-fila, body.theme-light .hx-dia { border-color: #e5e7eb; }
+        body.theme-light .hx-rot { color: #111827; }
+        body.theme-light .hx-contra { color: #374151; }
+        body.theme-light .hx-ver-ocultas { background: #f3f4f6; color: #4b5563; }
         @keyframes cwOkPop { 0% { transform: scale(.3); opacity: 0; } 60% { transform: scale(1.08); opacity: 1; } 100% { transform: scale(1); } }
         @keyframes cwOkTrazo { 0% { stroke-dashoffset: 100; opacity: 0; } 1% { opacity: 1; } 100% { stroke-dashoffset: 0; opacity: 1; } }
         @keyframes cwOkOnda { 0% { transform: scale(.8); opacity: .55; } 100% { transform: scale(1.6); opacity: 0; } }
@@ -3248,7 +3285,7 @@
                     </div>
                     <div class="flex-grow overflow-y-auto bg-gray-900/50 rounded-lg -mx-4 sm:-mx-6 px-4 sm:px-6">
                         <!-- Encabezados de la tabla -->
-                        <div
+                        <div id="historyHeader"
                             class="sticky top-0 bg-gray-800 grid grid-cols-3 gap-2 p-2 text-xs font-bold text-gray-400 border-b border-gray-700">
                             <div class="text-left">Fecha</div>
                             <div id="historyColMid" class="text-center">Hash</div>
@@ -6488,6 +6525,8 @@
                 const selectedIndex = historyNetworkSelector.value;
                 const colMedio = document.getElementById('historyColMid');
                 if (colMedio) colMedio.textContent = (selectedIndex === 'g1' || selectedIndex === 'xmr') ? t('hist_col_with') : 'Hash';
+                // Las redes EVM usan filas propias (histPintar); Ğ1 y Monero, la tabla de siempre.
+                document.getElementById('historyHeader')?.classList.toggle('hidden', selectedIndex !== 'g1' && selectedIndex !== 'xmr');
                 historialVuelta++;   // una respuesta Ğ1/Monero que llegue tarde ya no pinta
                 if (selectedIndex === 'g1') return historialG1();
                 if (selectedIndex === 'xmr') return historialXmr();
@@ -6544,113 +6583,390 @@
                     return `${explorer.replace(/\/$/, '')}/api`;
                 }
 
-                const chainId = selectedNetwork.TOKEN_CHAINID || selectedNetwork.chainId;
+                const chainId = String(selectedNetwork.TOKEN_CHAINID || selectedNetwork.chainId || '');
                 const apiBase = resolveApiBase(explorerBase, chainId);
                 const addr = currentWallet.address;
+                const vuelta = historialVuelta;
+                const claveCache = `cw-hist-${chainId}-${addr.toLowerCase()}`;
+                const pintar = async (eventos, nota) => {
+                    if (vuelta !== historialVuelta) return;
+                    historyLoader.classList.add('hidden');
+                    await histPintar({ eventos, net: selectedNetwork, chainId, explorerBase, nota });
+                };
+
+                // Primero lo último que se leyó (al instante y sin red), después Blockscout.
+                let cache = null;
+                try { cache = JSON.parse(localStorage.getItem(claveCache) || 'null'); } catch (e) { }
+                if (cache?.eventos?.length) await pintar(cache.eventos, t('h_actualizando'));
 
                 try {
-                    // Determine separator: if apiBase already has '?', use '&'
                     const sep = apiBase.includes('?') ? '&' : '?';
-
-                    // Fetch normal txs AND ERC-20 token transfers in parallel
                     const [normalRes, tokenRes] = await Promise.all([
-                        fetch(`${apiBase}${sep}module=account&action=txlist&address=${addr}&sort=desc&page=1&offset=50`),
-                        fetch(`${apiBase}${sep}module=account&action=tokentx&address=${addr}&sort=desc&page=1&offset=50`)
+                        fetch(`${apiBase}${sep}module=account&action=txlist&address=${addr}&sort=desc&page=1&offset=50`, { signal: AbortSignal.timeout(20000) }),
+                        fetch(`${apiBase}${sep}module=account&action=tokentx&address=${addr}&sort=desc&page=1&offset=50`, { signal: AbortSignal.timeout(20000) }),
                     ]);
-
                     const normalData = await normalRes.json();
                     const tokenData = await tokenRes.json();
-
-                    historyLoader.classList.add('hidden');
-
-                    const processedHashes = new Set();
-                    let allTransactions = [];
-
-                    // --- Normal transactions ---
-                    if (normalData.status === '1' && Array.isArray(normalData.result)) {
-                        normalData.result.forEach(tx => {
-                            if (!tx.hash || processedHashes.has(tx.hash)) return;
-                            processedHashes.add(tx.hash);
-                            if (tx.value === '0') return; // skip zero-value
-                            allTransactions.push({
-                                hash: tx.hash,
-                                timeStamp: parseInt(tx.timeStamp),
-                                from: tx.from,
-                                to: tx.to,
-                                value: tx.value,  // in wei
-                                type: 'normal',
-                                tokenSymbol: null,
-                                tokenDecimal: null
-                            });
-                        });
-                    }
-
-                    // --- Token transfers ---
-                    if (tokenData.status === '1' && Array.isArray(tokenData.result)) {
-                        tokenData.result.forEach(tx => {
-                            if (!tx.hash || processedHashes.has(tx.hash)) return;
-                            processedHashes.add(tx.hash);
-                            allTransactions.push({
-                                hash: tx.hash,
-                                timeStamp: parseInt(tx.timeStamp),
-                                from: tx.from,
-                                to: tx.to,
-                                value: tx.value,   // in raw token units
-                                type: 'token',
-                                tokenSymbol: tx.tokenSymbol,
-                                tokenDecimal: tx.tokenDecimal
-                            });
-                        });
-                    }
-
-                    if (allTransactions.length > 0) {
-                        allTransactions.sort((a, b) => b.timeStamp - a.timeStamp);
-                        const explorerUrl = explorerBase + '/';
-
-                        allTransactions.forEach(tx => {
-                            const txDate = new Date(tx.timeStamp * 1000);
-                            const dateStr = txDate.toLocaleDateString(undefined, { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' });
-                            const isOut = tx.from.toLowerCase() === addr.toLowerCase();
-
-                            let amount, symbol;
-                            if (tx.type === 'token') {
-                                const dec = parseInt(tx.tokenDecimal) || 18;
-                                amount = ethers.formatUnits(tx.value, dec);
-                                symbol = tx.tokenSymbol || '???';
-                            } else {
-                                amount = ethers.formatEther(tx.value);
-                                symbol = selectedNetwork.NATIVE_SYMBOL || 'ETH';
-                            }
-
-                            const sign = isOut ? '-' : '+';
-                            const colorClass = isOut ? 'text-orange-400' : 'text-green-400';
-                            const shortHash = `${tx.hash.slice(0, 6)}...${tx.hash.slice(-4)}`;
-
-                            const txElement = document.createElement('a');
-                            txElement.href = `${explorerUrl}tx/${tx.hash}`;
-                            txElement.target = '_blank';
-                            txElement.rel = 'noopener noreferrer';
-                            txElement.className = 'grid grid-cols-3 gap-2 p-2 text-sm rounded-lg hover:bg-gray-700/50 transition-colors items-center';
-                            txElement.innerHTML = `
-                                            <div class="text-left text-gray-300 text-xs">${dateStr}</div>
-                                            <div class="text-center font-mono text-xs text-indigo-400 truncate" title="${tx.hash}">${shortHash}</div>
-                                            <div class="text-right font-semibold ${colorClass}">${sign}${parseFloat(amount).toFixed(5)} ${symbol}</div>
-                                        `;
-                            transactionList.appendChild(txElement);
-                        });
-                    } else {
-                        // Show a useful error if the API returned an error message
-                        const apiMsg = normalData.message || tokenData.message || '';
-                        noHistoryMessage.textContent = apiMsg && apiMsg !== 'OK'
-                            ? `Sin transacciones: ${apiMsg}`
-                            : 'No se encontraron transacciones en esta red.';
-                        noHistoryMessage.classList.remove('hidden');
-                    }
+                    const normales = normalData.status === '1' && Array.isArray(normalData.result) ? normalData.result : [];
+                    const tokens = tokenData.status === '1' && Array.isArray(tokenData.result) ? tokenData.result : [];
+                    // "No transactions found" llega con status 0: es una lista vacía, no un error.
+                    const sinError = (d) => d.status === '1' || /no (token )?transactions found/i.test(d.message || '');
+                    if (!sinError(normalData) && !sinError(tokenData)) throw new Error(normalData.message || tokenData.message || 'Blockscout no respondió');
+                    const eventos = histArmar(normales, tokens, addr);
+                    try { localStorage.setItem(claveCache, JSON.stringify({ cuando: Date.now(), eventos })); } catch (e) { }
+                    if (eventos.length) await pintar(eventos, '');
+                    else if (vuelta === historialVuelta) historialMensaje('No se encontraron transacciones en esta red.');
                 } catch (error) {
-                    console.error("Error al cargar historial:", error);
-                    historyLoader.classList.add('hidden');
-                    noHistoryMessage.textContent = 'Error al cargar el historial. Revisá la conexión.';
-                    noHistoryMessage.classList.remove('hidden');
+                    console.error('Error al cargar historial:', error);
+                    if (vuelta !== historialVuelta) return;
+                    if (cache?.eventos?.length) await pintar(cache.eventos, t('h_sin_red', { cuando: histHace(cache.cuando) }));
+                    else historialMensaje('Error al cargar el historial. Revisá la conexión.');
+                }
+            }
+
+            // ══ Historial EVM: filas con ícono de acción, token y contraparte ══════════════════
+            // Todo se dibuja acá (SVG propios): sin logos bajados de internet, que avisarían a un
+            // tercero cuándo mirás tu historial, no andan sin red, y un token basura podría poner
+            // cualquier imagen. Lo que manda la cadena (símbolos, nombres) va SIEMPRE por
+            // textContent: un símbolo de token lo elige quien lo crea (era un XSS hasta la 3.143).
+            const H_CERO = '0x0000000000000000000000000000000000000000';
+            const H_SEL = { '0x095ea7b3': 'approve', '0xa9059cbb': 'transfer', '0x23b872dd': 'transferFrom' };
+            function histConocidos() {
+                const k = {};
+                const pon = (a, n, ini, color, tipo) => { if (a) k[String(a).toLowerCase()] = { n, ini, color, tipo }; };
+                pon(CW_P2P_DIAMOND, 'P2P.me', 'P2', '#7c3aed', 'app');
+                pon(CW_CCTP_TM, 'Circle CCTP', 'CC', '#2775ca', 'puente');
+                pon(CW_ACROSS, 'Across', 'Ac', '#16a34a', 'puente');
+                pon(CW_BASE_PORTAL, 'Puente oficial de Base', 'Ba', '#0052ff', 'puente');
+                for (const u of Object.values(CW_UNI)) pon(u.router, 'Uniswap', 'Un', '#ff007a', 'cambio');
+                pon(CW_COMISION_DIR, 'ChatWallet', 'CW', '#6366f1', 'cw');
+                return k;
+            }
+            // Tokens de verdad en esta red: los de tu lista de redes. Un token que llega y no está
+            // ahí va a "Ocultas"; aunque se llame USDC no lleva el ícono ni el precio de USDC.
+            function histTokensConocidos(chainId) {
+                const s = new Set();
+                for (const n of optionsList || []) {
+                    if (String(n.TOKEN_CHAINID) === chainId && n.TOKEN_ADDRESS && ethers.isAddress(n.TOKEN_ADDRESS)) s.add(n.TOKEN_ADDRESS.toLowerCase());
+                }
+                return s;
+            }
+
+            // Una entrada por transacción, con todos sus movimientos (antes se veía uno solo, y las
+            // de valor 0, como las aprobaciones o las órdenes de P2P.me, no se veían).
+            function histArmar(normales, tokens, addr) {
+                const yo = addr.toLowerCase();
+                const porHash = new Map();
+                const lc = (x) => String(x || '').toLowerCase();
+                for (const tx of normales) {
+                    if (!/^0x[0-9a-f]{64}$/i.test(tx.hash || '') || porHash.has(tx.hash)) continue;
+                    porHash.set(tx.hash, {
+                        hash: tx.hash, ts: parseInt(tx.timeStamp) || 0, from: lc(tx.from), to: lc(tx.to), value: String(tx.value || '0'),
+                        input: String(tx.input || '0x').slice(0, 138), fallo: tx.isError === '1' || tx.txreceipt_status === '0', movs: [],
+                    });
+                }
+                for (const tr of tokens) {
+                    if (!/^0x[0-9a-f]{64}$/i.test(tr.hash || '')) continue;
+                    let ev = porHash.get(tr.hash);
+                    if (!ev) { ev = { hash: tr.hash, ts: parseInt(tr.timeStamp) || 0, from: null, to: null, value: '0', input: '0x', fallo: false, movs: [] }; porHash.set(tr.hash, ev); }
+                    const from = lc(tr.from), to = lc(tr.to);
+                    if (from !== yo && to !== yo) continue;
+                    ev.movs.push({ token: lc(tr.contractAddress), sym: String(tr.tokenSymbol || '').slice(0, 24), dec: parseInt(tr.tokenDecimal) || 18, value: String(tr.value || '0'), from, to });
+                }
+                return [...porHash.values()].sort((a, b) => b.ts - a.ts);
+            }
+
+            function histHace(ms) {
+                const min = Math.round((Date.now() - ms) / 60000);
+                if (min < 2) return t('h_recien');
+                if (min < 60) return t('h_min', { n: min });
+                if (min < 48 * 60) return t('h_horas', { n: Math.round(min / 60) });
+                return t('h_dias', { n: Math.round(min / 1440) });
+            }
+
+            function histCantidad(raw, dec) {
+                let v;
+                try { v = Number(ethers.formatUnits(BigInt(raw), dec)); } catch (e) { return { v: 0, txt: '?' }; }
+                const f = new Intl.NumberFormat(cwLocale(), v >= 1 || v === 0 ? { maximumFractionDigits: 2 } : { maximumSignificantDigits: 4 });
+                return { v, txt: f.format(v) };
+            }
+
+            // Qué fue cada transacción, desde tu lado.
+            function histClasificar(ev, { yo, conocidos, tokensOk, net }) {
+                const sel = (ev.input || '').slice(0, 10).toLowerCase();
+                const app = conocidos[ev.to] || null;
+                const mia = ev.from === yo;
+                const salen = ev.movs.filter(m => m.from === yo), entran = ev.movs.filter(m => m.to === yo && m.from !== yo);
+                const nativo = BigInt(ev.value || '0');
+                const lineas = [];
+                const linea = (signo, token, sym, raw, dec) => {
+                    const ok = !token || tokensOk.has(token);
+                    lineas.push({ signo, token, sym: sym || '?', ok, ...histCantidad(raw, dec) });
+                };
+                if (nativo > 0n && (mia || ev.to === yo)) linea(mia ? '-' : '+', null, net.NATIVE_SYMBOL || 'ETH', ev.value, 18);
+                for (const m of salen) linea('-', m.token, m.sym, m.value, m.dec);
+                for (const m of entran) linea('+', m.token, m.sym, m.value, m.dec);
+
+                let tipo, contra = null, rotulo = null, extra = null;
+                if (H_SEL[sel] === 'approve' && mia) {
+                    tipo = 'aprobar';
+                    try {
+                        const [spender, monto] = ethers.AbiCoder.defaultAbiCoder().decode(['address', 'uint256'], '0x' + ev.input.slice(10));
+                        contra = spender.toLowerCase();
+                        const tok = (optionsList || []).find(n => n.TOKEN_ADDRESS && n.TOKEN_ADDRESS.toLowerCase() === ev.to && String(n.TOKEN_CHAINID) === String(net.TOKEN_CHAINID));
+                        const dec = tok && tok.DECIMALS !== undefined && tok.DECIMALS !== '' ? Number(tok.DECIMALS) : (tok?.TOKEN_SYMBOL === 'USDC' ? 6 : 18);
+                        extra = monto > 10n ** 30n ? t('h_ilimitado') : `${histCantidad(monto, dec).txt} ${tok ? tok.TOKEN_SYMBOL : ''}`.trim();
+                        if (tok) lineas.push({ signo: '', token: ev.to, sym: tok.TOKEN_SYMBOL, ok: true, v: 0, txt: extra, permiso: true });
+                    } catch (e) { contra = ev.to; }
+                    rotulo = t('h_r_app');
+                } else if (entran.some(m => m.from === H_CERO) && !mia) {
+                    tipo = 'emision'; contra = H_CERO; rotulo = t('h_r_de');
+                } else if (mia && salen.length && entran.length) {
+                    tipo = 'cambio'; contra = ev.to; rotulo = t('h_r_app');
+                } else if (mia && app && (app.tipo === 'puente')) {
+                    tipo = 'puente'; contra = ev.to; rotulo = t('h_r_app');
+                } else if (mia && sel && sel !== '0x' && H_SEL[sel] !== 'transfer' && ev.input.length > 10) {
+                    tipo = 'contrato'; contra = ev.to; rotulo = t('h_r_app');
+                } else if (salen.length || (mia && nativo > 0n)) {
+                    tipo = 'enviar'; contra = salen[0]?.to || ev.to; rotulo = t('h_r_a');
+                } else if (entran.length || nativo > 0n) {
+                    tipo = 'recibir'; contra = entran[0]?.from || ev.from; rotulo = t('h_r_de');
+                } else {
+                    tipo = 'contrato'; contra = ev.to; rotulo = t('h_r_app');
+                }
+                // Basura: algo que no pediste, de un token que no está en tu lista, o de valor 0
+                // (las "transferencias" de 0 son el anzuelo del envenenamiento de direcciones).
+                const ajena = !mia && (tipo === 'recibir' || tipo === 'emision');
+                const basura = ajena && lineas.length > 0 && (lineas.every(l => !l.ok) || lineas.every(l => l.v === 0));
+                return { tipo, contra, rotulo, lineas, basura, extra, app };
+            }
+
+            // ── Dibujos ──
+            const H_SVG = 'http://www.w3.org/2000/svg';
+            function hSvg(w, inner, vb = '0 0 24 24') {
+                const s = document.createElementNS(H_SVG, 'svg');
+                s.setAttribute('viewBox', vb); s.setAttribute('width', w); s.setAttribute('height', w); s.setAttribute('aria-hidden', 'true');
+                s.innerHTML = inner;   // sólo dibujos fijos de acá, nunca datos
+                return s;
+            }
+            const H_ICONOS = {
+                enviar: '<path d="M12 19V5M5 12l7-7 7 7"/>',
+                recibir: '<path d="M12 5v14M5 12l7 7 7-7"/>',
+                aprobar: '<rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/>',
+                contrato: '<path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5M10 13l-2 2 2 2M14 13l2 2-2 2"/>',
+                cambio: '<path d="M7 7h12l-3-3M17 17H5l3 3"/>',
+                puente: '<path d="M3 17h18M5 17v-4a7 7 0 0 1 14 0v4M9 17v-3M15 17v-3"/>',
+                emision: '<path d="M12 3v18M3 12h18"/><circle cx="12" cy="12" r="4"/>',
+            };
+            const H_COLOR = { enviar: '#fb923c', recibir: '#4ade80', aprobar: '#facc15', contrato: '#a78bfa', cambio: '#38bdf8', puente: '#38bdf8', emision: '#4ade80' };
+            function hIconoAccion(tipo, fallo) {
+                const c = document.createElement('div');
+                c.className = 'hx-ico';
+                c.style.color = fallo ? '#f87171' : H_COLOR[tipo];
+                c.appendChild(hSvg(20, `<g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${H_ICONOS[tipo]}</g>`));
+                if (fallo) { const x = document.createElement('span'); x.className = 'hx-ico-x'; x.textContent = '✕'; c.appendChild(x); }
+                return c;
+            }
+            // Color estable a partir de un texto (dirección, contrato).
+            function hTono(s) { const h = ethers.keccak256(ethers.toUtf8Bytes(String(s))); return parseInt(h.slice(2, 5), 16) % 360; }
+            function hIconoToken(l) {
+                const sym = String(l.sym || '').toUpperCase();
+                let inner;
+                if (!l.token) inner = '<circle cx="12" cy="12" r="12" fill="#627eea"/><path d="M12 3.5 6.8 12.3 12 15.4l5.2-3.1zM6.8 13.3 12 20.5l5.2-7.2L12 16.4z" fill="#fff" fill-opacity=".9"/>';
+                else if (l.ok && /^USDC/.test(sym)) inner = '<circle cx="12" cy="12" r="12" fill="#2775ca"/><text x="12" y="16.6" text-anchor="middle" font-size="13" font-weight="700" fill="#fff" font-family="system-ui,sans-serif">$</text>';
+                else if (l.ok && /^EURC/.test(sym)) inner = '<circle cx="12" cy="12" r="12" fill="#2775ca"/><text x="12" y="16.6" text-anchor="middle" font-size="13" font-weight="700" fill="#fff" font-family="system-ui,sans-serif">€</text>';
+                else inner = `<circle cx="12" cy="12" r="12" fill="hsl(${hTono(l.token)} 45% 40%)"/>`;
+                const s = hSvg(22, inner);
+                if (!/<text/.test(inner) && l.token && !(l.ok && /^(USDC|EURC)/.test(sym))) {
+                    // La inicial va como nodo de texto: el símbolo lo eligió quien creó el token.
+                    const tx = document.createElementNS(H_SVG, 'text');
+                    tx.setAttribute('x', '12'); tx.setAttribute('y', '16.2'); tx.setAttribute('text-anchor', 'middle');
+                    tx.setAttribute('font-size', '11'); tx.setAttribute('font-weight', '700'); tx.setAttribute('fill', '#fff'); tx.setAttribute('font-family', 'system-ui,sans-serif');
+                    tx.textContent = (sym.match(/[A-Z0-9]/) || ['?'])[0];
+                    s.appendChild(tx);
+                }
+                if (!l.ok) s.style.opacity = '.55';
+                return s;
+            }
+            // Dibujito propio de cada dirección (5×5 en espejo): dos direcciones parecidas a la vista
+            // (mismo principio y final) dan dibujos distintos.
+            function hIdenticon(dir, px = 20) {
+                const h = ethers.keccak256(dir);
+                const tono = parseInt(h.slice(2, 5), 16) % 360;
+                let r = '';
+                for (let y = 0; y < 5; y++) for (let x = 0; x < 3; x++) {
+                    if (parseInt(h[6 + y * 3 + x], 16) % 2) {
+                        r += `<rect x="${x}" y="${y}" width="1" height="1"/>`;
+                        if (x < 2) r += `<rect x="${4 - x}" y="${y}" width="1" height="1"/>`;
+                    }
+                }
+                const s = hSvg(px, `<rect width="5" height="5" fill="hsl(${(tono + 180) % 360} 30% 18%)"/><g fill="hsl(${tono} 65% 60%)">${r}</g>`, '0 0 5 5');
+                s.style.borderRadius = '4px';
+                return s;
+            }
+            const hCorta = (d) => `${d.slice(0, 6)}…${d.slice(-4)}`;
+            function hContraparte(dir, { conocidos, contactosPorDir }) {
+                const wrap = document.createElement('span');
+                wrap.className = 'hx-quien';
+                if (!dir) return wrap;
+                const app = conocidos[dir];
+                const contacto = contactosPorDir.get(dir);
+                let img;
+                if (app) {
+                    img = document.createElement('span');
+                    img.className = 'hx-app';
+                    img.style.background = app.color;
+                    img.textContent = app.ini;
+                } else if (contacto && /^data:image\/(png|jpe?g|webp|gif);/.test(contacto.avatar || '')) {
+                    img = document.createElement('img');
+                    img.className = 'hx-ava'; img.alt = ''; img.src = contacto.avatar;
+                } else if (dir === H_CERO) {
+                    img = hSvg(20, '<circle cx="12" cy="12" r="11" fill="#1f2937"/><path d="M12 7v10M7 12h10" stroke="#4ade80" stroke-width="2"/>');
+                } else img = hIdenticon(dir);
+                const nom = document.createElement('span');
+                nom.className = 'hx-nom';
+                nom.textContent = app ? app.n : contacto ? contacto.name : dir === H_CERO ? t('h_emision_nueva') : hCorta(dir);
+                if (!app && !contacto && dir !== H_CERO) nom.classList.add('font-mono');
+                wrap.append(img, nom);
+                return wrap;
+            }
+
+            function hDia(ts) {
+                const d = new Date(ts * 1000), hoy = new Date();
+                const mismo = (a, b) => a.toDateString() === b.toDateString();
+                if (mismo(d, hoy)) return t('h_hoy');
+                if (mismo(d, new Date(Date.now() - 86400000))) return t('h_ayer');
+                return d.toLocaleDateString(cwLocale(), { day: 'numeric', month: 'long', year: d.getFullYear() === hoy.getFullYear() ? undefined : 'numeric' });
+            }
+
+            async function histPintar({ eventos, net, chainId, explorerBase, nota }) {
+                const yo = currentWallet.address.toLowerCase();
+                const conocidos = histConocidos();
+                const tokensOk = histTokensConocidos(chainId);
+                // Lo que mandaste vos también es "tuyo": el token y la dirección.
+                const destinosMios = new Set();
+                for (const ev of eventos) if (ev.from === yo) for (const m of ev.movs) if (m.from === yo) { tokensOk.add(m.token); destinosMios.add(m.to); }
+                const contactosPorDir = new Map();
+                for (const c of contacts || []) if (c && c.address && /^0x[0-9a-f]{40}$/i.test(c.address)) contactosPorDir.set(c.address.toLowerCase(), c);
+                // Direcciones de confianza para detectar las parecidas: contactos y a quienes les mandaste.
+                const confiables = new Map();
+                for (const [d, c] of contactosPorDir) confiables.set(d, c.name);
+                for (const d of destinosMios) if (!confiables.has(d)) confiables.set(d, hCorta(d));
+                const parecida = (dir) => {
+                    if (!dir || confiables.has(dir) || conocidos[dir]) return null;
+                    for (const [d, nombre] of confiables) if (d !== dir && d.slice(2, 6) === dir.slice(2, 6) && d.slice(-4) === dir.slice(-4)) return nombre;
+                    return null;
+                };
+                const precios = cwPreciosGuardados();
+                const moneda = cwMoneda();
+                const tasa = precios ? await cwTasa(moneda, precios).catch(() => null) : null;
+                const valor = (l) => {
+                    if (!l.ok || !precios || !tasa || l.permiso) return null;
+                    const k = cwClavePrecio(l.token ? { TOKEN_CHAINID: chainId, TOKEN_ADDRESS: l.token, TOKEN_SYMBOL: l.sym } : { TOKEN_CHAINID: chainId, NATIVE_SYMBOL: l.sym });
+                    if (!k || k === 'TESTNET' || !(precios[k] > 0)) return null;
+                    return cwFormatoMoneda(l.v * precios[k] * tasa, moneda);
+                };
+                const oculto = isBalanceHidden();
+                const explorer = explorerBase.replace(/\/$/, '') + '/';
+
+                const header = document.getElementById('historyHeader');
+                if (header) header.classList.add('hidden');
+                transactionList.innerHTML = '';
+                noHistoryMessage.classList.add('hidden');
+                if (nota) {
+                    const n = document.createElement('div');
+                    n.className = 'hx-nota';
+                    n.textContent = nota;
+                    transactionList.appendChild(n);
+                }
+                const visibles = document.createDocumentFragment();
+                const ocultas = document.createElement('div');
+                ocultas.className = 'hidden';
+                let nOcultas = 0, diaVis = null, diaOc = null;
+
+                for (const ev of eventos) {
+                    const c = histClasificar(ev, { yo, conocidos, tokensOk, net });
+                    if (!c.lineas.length && c.tipo === 'contrato' && ev.from !== yo) continue;   // nada tuyo
+                    const sospecha = parecida(c.contra);
+                    const destino = c.basura || sospecha ? ocultas : visibles;
+                    const dia = hDia(ev.ts);
+                    if (destino === ocultas) { nOcultas++; if (dia !== diaOc) { diaOc = dia; ocultas.appendChild(Object.assign(document.createElement('div'), { className: 'hx-dia', textContent: dia })); } }
+                    else if (dia !== diaVis) { diaVis = dia; visibles.appendChild(Object.assign(document.createElement('div'), { className: 'hx-dia', textContent: dia })); }
+
+                    const fila = document.createElement('div');
+                    fila.className = 'hx-fila' + (sospecha ? ' hx-alerta' : '');
+                    fila.appendChild(hIconoAccion(c.tipo, ev.fallo));
+
+                    const acc = document.createElement('div');
+                    acc.className = 'hx-acc';
+                    const rot = document.createElement('span');
+                    rot.className = 'hx-rot';
+                    rot.textContent = (ev.fallo ? t('h_fallo') + ': ' : '') + t('h_t_' + c.tipo);
+                    const hora = document.createElement('span');
+                    hora.className = 'hx-hora';
+                    hora.textContent = new Date(ev.ts * 1000).toLocaleTimeString(cwLocale(), { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
+                    acc.append(rot, hora);
+
+                    const monto = document.createElement('div');
+                    monto.className = 'hx-monto';
+                    const fiat = document.createElement('div');
+                    fiat.className = 'hx-fiat';
+                    const l0 = c.lineas[0];
+                    if (l0) {
+                        const cant = document.createElement('span');
+                        cant.className = l0.permiso ? 'text-gray-300' : l0.signo === '-' ? 'text-orange-300' : 'text-green-400';
+                        cant.textContent = oculto && !l0.permiso ? '••••' : `${l0.signo}${l0.txt} ${l0.permiso ? '' : l0.sym}`.trim();
+                        monto.append(hIconoToken(l0), cant);
+                        const v = oculto ? null : valor(l0);
+                        fiat.textContent = l0.permiso ? t('h_permiso') : (v || '') + (c.lineas.length > 1 ? `${v ? ' · ' : ''}${t('h_mas', { n: c.lineas.length - 1 })}` : '');
+                    }
+
+                    const quien = document.createElement('div');
+                    quien.className = 'hx-contra';
+                    // Copia de la hora para la segunda línea: en pantallas angostas el nombre de la
+                    // acción necesita todo el ancho de la primera (CSS elige cuál se ve).
+                    const hora2 = document.createElement('span');
+                    hora2.className = 'hx-hora2';
+                    hora2.textContent = hora.textContent + (c.contra ? ' ·' : '');
+                    quien.appendChild(hora2);
+                    if (c.contra) {
+                        const r = document.createElement('span');
+                        r.className = 'hx-rotulo';
+                        r.textContent = c.rotulo;
+                        quien.append(r, hContraparte(c.contra, { conocidos, contactosPorDir }));
+                    }
+
+                    const det = document.createElement('div');
+                    det.className = 'hx-det hidden';
+                    const linea = (txt) => { const p = document.createElement('p'); p.textContent = txt; det.appendChild(p); };
+                    if (sospecha) {
+                        const p = document.createElement('p');
+                        p.className = 'text-amber-300';
+                        p.textContent = t('h_aviso_parecida', { nombre: sospecha });
+                        det.appendChild(p);
+                    }
+                    if (c.basura) linea(t('h_aviso_basura'));
+                    for (const l of c.lineas) linea(`${l.signo}${oculto ? '••••' : l.txt} ${l.permiso ? '' : l.sym}${l.ok ? '' : ' · ' + t('h_token_desconocido')}`);
+                    if (ev.from && ev.from !== yo) linea(`${t('h_r_de')}: ${ev.from}`);
+                    if (c.contra) linea(`${c.rotulo}: ${c.contra}`);
+                    const a = document.createElement('a');
+                    a.href = `${explorer}tx/${ev.hash}`; a.target = '_blank'; a.rel = 'noopener noreferrer';
+                    a.className = 'text-indigo-400 underline';
+                    a.textContent = `${t('h_ver_explorador')} · ${ev.hash.slice(0, 10)}…`;
+                    det.appendChild(a);
+
+                    fila.append(acc, monto, quien, fiat, det);
+                    fila.addEventListener('click', (e) => { if (!e.target.closest('a')) det.classList.toggle('hidden'); });
+                    destino.appendChild(fila);
+                }
+                transactionList.appendChild(visibles);
+                if (nOcultas) {
+                    const b = document.createElement('button');
+                    b.type = 'button';
+                    b.className = 'hx-ver-ocultas';
+                    b.textContent = t('h_ocultas', { n: nOcultas });
+                    b.addEventListener('click', () => ocultas.classList.toggle('hidden'));
+                    transactionList.append(b, ocultas);
                 }
             }
             // --- UI Navegación ---
@@ -28204,6 +28520,34 @@
                     "g1_phrase_sign_ok": "Continuar",
                     "hist_col_with": "Con",
                     "hist_pending": "En el pool",
+                    "h_t_enviar": "Enviado",
+                    "h_t_recibir": "Recibido",
+                    "h_t_aprobar": "Permiso",
+                    "h_t_contrato": "Contrato",
+                    "h_t_cambio": "Cambio",
+                    "h_t_puente": "Puente",
+                    "h_t_emision": "Emitido",
+                    "h_fallo": "Falló",
+                    "h_r_a": "A",
+                    "h_r_de": "De",
+                    "h_r_app": "Aplicación",
+                    "h_permiso": "permiso para gastar",
+                    "h_ilimitado": "sin límite",
+                    "h_mas": "+{n} más",
+                    "h_hoy": "Hoy",
+                    "h_ayer": "Ayer",
+                    "h_ocultas": "Ocultas: {n} (tokens desconocidos y posibles estafas)",
+                    "h_aviso_parecida": "⚠ Esta dirección empieza y termina igual que {nombre}, pero NO es la misma. Es la estafa del envenenamiento de direcciones: nunca copies una dirección del historial.",
+                    "h_aviso_basura": "No lo pediste y el token no está en tu lista: suele ser publicidad o una estafa. No entres a los links de su nombre.",
+                    "h_token_desconocido": "token que no está en tu lista",
+                    "h_ver_explorador": "Ver en el explorador",
+                    "h_emision_nueva": "Emisión nueva",
+                    "h_actualizando": "Actualizando…",
+                    "h_sin_red": "Sin conexión · lo que se leyó {cuando}",
+                    "h_recien": "recién",
+                    "h_min": "hace {n} min",
+                    "h_horas": "hace {n} h",
+                    "h_dias": "hace {n} días",
                     "hist_empty": "Todavía no hay movimientos.",
                     "hist_error": "No se pudo leer el historial. Revisá la conexión.",
                     "hist_more": "Ver más",
@@ -29172,6 +29516,34 @@
                     "g1_phrase_sign_ok": "Continue",
                     "hist_col_with": "With",
                     "hist_pending": "In the pool",
+                    "h_t_enviar": "Sent",
+                    "h_t_recibir": "Received",
+                    "h_t_aprobar": "Approval",
+                    "h_t_contrato": "Contract",
+                    "h_t_cambio": "Swap",
+                    "h_t_puente": "Bridge",
+                    "h_t_emision": "Minted",
+                    "h_fallo": "Failed",
+                    "h_r_a": "To",
+                    "h_r_de": "From",
+                    "h_r_app": "Application",
+                    "h_permiso": "spending approval",
+                    "h_ilimitado": "unlimited",
+                    "h_mas": "+{n} more",
+                    "h_hoy": "Today",
+                    "h_ayer": "Yesterday",
+                    "h_ocultas": "Hidden: {n} (unknown tokens and possible scams)",
+                    "h_aviso_parecida": "⚠ This address starts and ends like {nombre}, but it is NOT the same. It's the address-poisoning scam: never copy an address from the history.",
+                    "h_aviso_basura": "You didn't ask for it and the token isn't in your list: usually an ad or a scam. Don't open links in its name.",
+                    "h_token_desconocido": "token not in your list",
+                    "h_ver_explorador": "View in explorer",
+                    "h_emision_nueva": "New mint",
+                    "h_actualizando": "Updating…",
+                    "h_sin_red": "Offline · last read {cuando}",
+                    "h_recien": "just now",
+                    "h_min": "{n} min ago",
+                    "h_horas": "{n} h ago",
+                    "h_dias": "{n} days ago",
                     "hist_empty": "No transactions yet.",
                     "hist_error": "Couldn't load the history. Check your connection.",
                     "hist_more": "Show more",
@@ -30140,6 +30512,34 @@
                     "g1_phrase_sign_ok": "Continuer",
                     "hist_col_with": "Avec",
                     "hist_pending": "Dans le pool",
+                    "h_t_enviar": "Envoyé",
+                    "h_t_recibir": "Reçu",
+                    "h_t_aprobar": "Autorisation",
+                    "h_t_contrato": "Contrat",
+                    "h_t_cambio": "Échange",
+                    "h_t_puente": "Pont",
+                    "h_t_emision": "Émis",
+                    "h_fallo": "Échec",
+                    "h_r_a": "À",
+                    "h_r_de": "De",
+                    "h_r_app": "Application",
+                    "h_permiso": "autorisation de dépense",
+                    "h_ilimitado": "illimitée",
+                    "h_mas": "+{n} de plus",
+                    "h_hoy": "Aujourd'hui",
+                    "h_ayer": "Hier",
+                    "h_ocultas": "Masquées : {n} (jetons inconnus et arnaques possibles)",
+                    "h_aviso_parecida": "⚠ Cette adresse commence et finit comme {nombre}, mais ce n'est PAS la même. C'est l'arnaque de l'empoisonnement d'adresses : ne copiez jamais une adresse depuis l'historique.",
+                    "h_aviso_basura": "Vous ne l'avez pas demandé et le jeton n'est pas dans votre liste : souvent une pub ou une arnaque. N'ouvrez pas les liens de son nom.",
+                    "h_token_desconocido": "jeton absent de votre liste",
+                    "h_ver_explorador": "Voir dans l'explorateur",
+                    "h_emision_nueva": "Nouvelle émission",
+                    "h_actualizando": "Mise à jour…",
+                    "h_sin_red": "Hors ligne · lu {cuando}",
+                    "h_recien": "à l'instant",
+                    "h_min": "il y a {n} min",
+                    "h_horas": "il y a {n} h",
+                    "h_dias": "il y a {n} jours",
                     "hist_empty": "Aucun mouvement pour le moment.",
                     "hist_error": "Impossible de lire l'historique. Vérifie ta connexion.",
                     "hist_more": "Voir plus",

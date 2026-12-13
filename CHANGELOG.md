@@ -17,6 +17,18 @@ Las versiones anteriores a la 3.00 están en los
 
 ## Sin publicar
 
+- **Historial nuevo** en las redes EVM: cada movimiento con un ícono de qué fue (enviado, recibido,
+  permiso, contrato, cambio, puente), el monto con el ícono del token y su valor en tu moneda, y
+  la contraparte con su avatar si es un contacto, el nombre si es una app conocida (P2P.me, Circle
+  CCTP, Uniswap, Across) o un dibujito propio de esa dirección. Agrupado por día, y en el teléfono
+  en dos líneas, sin que se corten los montos.
+- Ahora aparecen los permisos y las órdenes de P2P.me, que antes no se veían, y las transacciones
+  que mueven más de una cosa.
+- Los tokens que no pediste y las direcciones que imitan a un contacto van a **Ocultas**. La
+  dirección trucha avisa a quién se parece: es la estafa del envenenamiento de direcciones.
+- Sin conexión se ve lo último que se leyó, con la hora de la lectura.
+- Arreglado un agujero de seguridad: el nombre de un token basura podía meter código en la app al
+  abrir el Historial.
 ## 3.143 — 2026-12-13
 
 - **Archivos**: tu lista ahora vive en el nodo y la ves en cualquier dispositivo. Antes quedaba
