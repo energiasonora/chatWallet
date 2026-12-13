@@ -207,7 +207,20 @@ async function precheck(req, res, next) {
       res.on('finish', () => { if (res.statusCode >= 400) req.cwDevolver(); });
       res.on('close', () => { if (!res.writableFinished) req.cwDevolver(); });
     }
-    req.cw = { addr, claimedSha, size, plan: !!plan };
+    // Etiqueta de Archivos (opcional): la lista de archivos de la wallet se guarda bajo una
+    // dirección derivada de su llave, que no se puede asociar a la wallet (ver ARCHIVOS más abajo).
+    // Firma el mismo mensaje que la wallet; si viene y no cierra, se rechaza.
+    let tag = null;
+    const xTag = req.header('x-tag');
+    if (xTag) {
+      const tagSig = req.header('x-tag-signature') || '';
+      let recTag;
+      try { recTag = ethers.verifyMessage(`ipfs-upload:${claimedSha}:${size}`, tagSig); }
+      catch (e) { return fail(401, 'Firma de la etiqueta ilegible'); }
+      if (recTag.toLowerCase() !== xTag.toLowerCase()) return fail(401, 'La firma no corresponde a la etiqueta');
+      tag = xTag.toLowerCase();
+    }
+    req.cw = { addr, claimedSha, size, plan: !!plan, tag };
     next();
   } catch (e) {
     console.error('precheck error', e);
@@ -238,6 +251,15 @@ app.post('/api/ipfs/upload', precheck, leerCuerpo, async (req, res) => {
 
     // 3. Meter en Kubo local y pinear. Kubo calcula el CID (dag-pb para >256KB, raw para chico).
     //    El cliente aprende el CID de la respuesta y lo guarda en la atestación del DID.
+    // Con etiqueta, antes de pinear se mira si el contenido YA estaba pineado (sitio, avatar de
+    // otro, respaldo): así despinearlo después nunca borra algo que no subió esta lista.
+    let yaPineado = false;
+    if (req.cw.tag) {
+      const fh = new FormData();
+      fh.append('file', new Blob([bytes]), 'f');
+      const rh = await fetch(`${KUBO_API}/api/v0/add?cid-version=1&only-hash=true`, { method: 'POST', body: fh });
+      if (rh.ok) yaPineado = await kuboPineado(JSON.parse((await rh.text()).trim().split('\n').pop()).Hash);
+    }
     const form = new FormData();
     form.append('file', new Blob([bytes]), 'f');
     const kuboRes = await fetch(`${KUBO_API}/api/v0/add?cid-version=1&pin=true`, {
@@ -258,6 +280,7 @@ app.post('/api/ipfs/upload', precheck, leerCuerpo, async (req, res) => {
         try { guardarPlanes(); } catch (e) { console.error('No se pudo guardar espacio-planes.json:', e.message); }
       }
     }
+    if (req.cw.tag) archivosAnotar(req.cw.tag, kuboCid, { size: bytes.length, plan: req.cw.plan, yaPineado });
     metrics.uploads++;
     metrics.uploadBytes += bytes.length;
     metrics.uploadMsTotal += Date.now() - t0;
@@ -298,6 +321,155 @@ app.get('/api/espacio/:address', (req, res) => {
     console.error('espacio error', e);
     return fail(500, e.message);
   }
+});
+
+// ═══════════════════════════════════════════════════════════════════════════
+//  ARCHIVOS: la lista de lo que cada uno tiene pineado, sin decir de quién es
+//  La app deriva de la llave de la wallet otra llave, la "etiqueta" (una dirección que nadie
+//  puede asociar a la wallet, como el puntero del respaldo de chats). Bajo esa etiqueta el
+//  disco guarda:
+//    · pins: CID → { size, plan, pre, adoptado, ts }   lo que el server necesita para despinear
+//    · idx:  la lista con nombres y tipos, CIFRADA por la app (el server no la puede leer)
+//  De la wallet sólo queda el contador del plan (espacio-planes.json). Quien lea el disco ve
+//  listas de alguien, no de quién.
+//  "pre": el contenido ya estaba pineado antes de subirlo (o se agregó por CID): despinearlo de
+//  la lista NUNCA lo despinea de Kubo, porque puede ser del sitio o de otra persona.
+// ═══════════════════════════════════════════════════════════════════════════
+const ARCHIVOS_FILE = process.env.ARCHIVOS_FILE || fileURLToPath(new URL('./archivos.json', import.meta.url));
+let archivos = {};
+try { if (existsSync(ARCHIVOS_FILE)) archivos = JSON.parse(readFileSync(ARCHIVOS_FILE, 'utf8')); }
+catch (e) { console.error('archivos.json ilegible, arrancando vacío:', e.message); }
+function guardarArchivos() {
+  const tmp = ARCHIVOS_FILE + '.tmp';
+  writeFileSync(tmp, JSON.stringify(archivos));
+  renameSync(tmp, ARCHIVOS_FILE);
+}
+const TAG_RE = /^0x[0-9a-f]{40}$/;
+const CID_RE = /^(baf[a-z2-7]{20,}|Qm[1-9A-HJ-NP-Za-km-z]{44})$/;
+const IDX_MAX = 512 * 1024; // la lista cifrada, en base64
+
+async function kuboPineado(cid) {
+  try {
+    const r = await fetch(`${KUBO_API}/api/v0/pin/ls?arg=${cid}&type=recursive`, { method: 'POST', signal: AbortSignal.timeout(15_000) });
+    if (!r.ok) return false; // Kubo responde 500 "not pinned"
+    const j = await r.json();
+    return !!j.Keys?.[cid];
+  } catch { return false; }
+}
+// Quiénes (etiquetas) tienen anotado este CID, salvo `menos`.
+const tenedores = (cid, menos) => Object.entries(archivos).filter(([t, a]) => t !== menos && a.pins?.[cid]).map(([, a]) => a.pins[cid]);
+
+function archivosAnotar(tag, cid, { size, plan, yaPineado, adoptado = false }) {
+  const a = (archivos[tag] ||= { pins: {}, idx: null, idxTs: 0 });
+  const otros = tenedores(cid, tag);
+  // Si ya estaba pineado y otra lista lo tiene, hereda su "pre"; si no lo tenía nadie, es ajeno.
+  const pre = adoptado || (yaPineado && (otros.length ? otros.some((o) => o.pre) : true));
+  const prev = a.pins[cid];
+  a.pins[cid] = { size, plan: !!plan || !!prev?.plan, pre: prev ? prev.pre && pre : pre, adoptado: adoptado && !prev, ts: prev?.ts || Date.now() };
+  // Subido dos veces con plan: el contador sumó dos veces; lo anotado guarda el total a devolver.
+  if (prev && prev.plan && plan) a.pins[cid].size = prev.size + size;
+  try { guardarArchivos(); } catch (e) { console.error('No se pudo guardar archivos.json:', e.message); }
+}
+
+// Firma de la etiqueta sobre `msg`, con ts de hasta 5 minutos.
+function firmaTag(tag, msg, ts, sig) {
+  if (!TAG_RE.test(tag || '')) return 'Etiqueta inválida';
+  if (!ts || Math.abs(Date.now() - Number(ts)) > 5 * 60_000) return 'La firma venció: revisá la hora del teléfono';
+  try { if (ethers.verifyMessage(msg, sig || '').toLowerCase() !== tag) return 'La firma no corresponde a la etiqueta'; }
+  catch { return 'Firma ilegible'; }
+  return null;
+}
+
+// La lista: pins + índice cifrado. Firmado por la etiqueta: "cw-archivos:<tag>:<ts>".
+app.get('/api/archivos/:tag', (req, res) => {
+  const fail = failer(res);
+  const tag = (req.params.tag || '').toLowerCase();
+  const ts = req.header('x-ts');
+  const err = firmaTag(tag, `cw-archivos:${tag}:${ts}`, ts, req.header('x-signature'));
+  if (err) return fail(401, err);
+  const a = archivos[tag] || { pins: {}, idx: null, idxTs: 0 };
+  const pins = Object.entries(a.pins).map(([cid, p]) => ({ cid, size: p.size, plan: p.plan, adoptado: !!p.adoptado, ts: p.ts }));
+  res.json({ pins, idx: a.idx, idxTs: a.idxTs || 0 });
+});
+
+// Guardar el índice cifrado. "cw-archivos-idx:<sha256 del idx>:<ts>"; gana el ts más nuevo.
+app.post('/api/archivos/indice', express.json({ limit: IDX_MAX + 4096 }), (req, res) => {
+  const fail = failer(res);
+  const { tag: t, idx, ts, signature } = req.body || {};
+  const tag = (t || '').toLowerCase();
+  if (typeof idx !== 'string' || !idx || idx.length > IDX_MAX) return fail(400, 'Índice inválido o muy grande');
+  const sha = createHash('sha256').update(idx).digest('hex');
+  const err = firmaTag(tag, `cw-archivos-idx:${sha}:${ts}`, ts, signature);
+  if (err) return fail(401, err);
+  const a = (archivos[tag] ||= { pins: {}, idx: null, idxTs: 0 });
+  if (Number(ts) <= (a.idxTs || 0)) return res.status(409).json({ error: 'Hay un índice más nuevo', idx: a.idx, idxTs: a.idxTs });
+  a.idx = idx; a.idxTs = Number(ts);
+  try { guardarArchivos(); } catch (e) { return fail(500, 'No se pudo guardar'); }
+  res.json({ ok: true, idxTs: a.idxTs });
+});
+
+// Agregar por CID algo que ya está pineado en este nodo (subido antes de que existiera la lista).
+// No suma al plan, y quitarlo de la lista no lo despinea: el nodo no sabe quién lo subió.
+app.post('/api/archivos/adoptar', express.json(), async (req, res) => {
+  const fail = failer(res);
+  const { tag: t, cid, ts, signature } = req.body || {};
+  const tag = (t || '').toLowerCase();
+  if (!CID_RE.test(cid || '')) return fail(400, 'Eso no parece un CID');
+  const err = firmaTag(tag, `cw-adoptar:${cid}:${ts}`, ts, signature);
+  if (err) return fail(401, err);
+  if (archivos[tag]?.pins?.[cid]) return res.json({ ok: true, ya: true, size: archivos[tag].pins[cid].size });
+  if (!(await kuboPineado(cid))) return fail(404, 'Ese CID no está guardado en este nodo');
+  let size = 0;
+  try {
+    const r = await fetch(`${KUBO_API}/api/v0/files/stat?arg=/ipfs/${cid}`, { method: 'POST', signal: AbortSignal.timeout(15_000) });
+    if (r.ok) { const j = await r.json(); size = j.Type === 'file' ? j.Size : j.CumulativeSize || 0; }
+  } catch { }
+  archivosAnotar(tag, cid, { size, plan: false, yaPineado: true, adoptado: true });
+  res.json({ ok: true, size });
+});
+
+// Despinear y liberar. Lo firma la etiqueta (prueba que está en tu lista) y, si fue contado
+// en un plan, también la wallet: "cw-despinear:<cid>:<ts>", para devolverle el espacio.
+// (Quien tenga dos planes podría devolverle a uno lo subido con el otro: lo acepto.)
+app.post('/api/archivos/despinear', express.json(), async (req, res) => {
+  const fail = failer(res);
+  const { tag: t, cid, ts, signature, address, walletSignature } = req.body || {};
+  const tag = (t || '').toLowerCase();
+  if (!CID_RE.test(cid || '')) return fail(400, 'Eso no parece un CID');
+  const msg = `cw-despinear:${cid}:${ts}`;
+  const err = firmaTag(tag, msg, ts, signature);
+  if (err) return fail(401, err);
+  const a = archivos[tag];
+  const p = a?.pins?.[cid];
+  if (!p) return fail(404, 'Ese archivo no está en tu lista');
+
+  let liberado = 0;
+  if (p.plan) {
+    const addr = String(address || '').toLowerCase();
+    let ok = false;
+    try { ok = ethers.verifyMessage(msg, walletSignature || '').toLowerCase() === addr; } catch { }
+    if (!ok) return fail(401, 'Falta la firma de la wallet para devolver el espacio');
+    cargarPlanes();
+    if (planes[addr]) {
+      liberado = Math.min(p.size, planes[addr].used || 0);
+      planes[addr].used = (planes[addr].used || 0) - liberado;
+      try { guardarPlanes(); } catch (e) { console.error('No se pudo guardar espacio-planes.json:', e.message); }
+    }
+  }
+  delete a.pins[cid];
+  try { guardarArchivos(); } catch (e) { console.error('No se pudo guardar archivos.json:', e.message); }
+
+  // Se despinea de Kubo sólo si nadie más lo tiene, no era ajeno y no es un respaldo de chats.
+  let despineado = false;
+  const esRespaldo = Object.values(backupPointers).some((b) => b.cid === cid);
+  if (!p.pre && !tenedores(cid).length && !esRespaldo) {
+    try {
+      const r = await fetch(`${KUBO_API}/api/v0/pin/rm?arg=${cid}`, { method: 'POST', signal: AbortSignal.timeout(30_000) });
+      despineado = r.ok;
+      if (!r.ok) console.warn(`unpin ${cid}: ${r.status}`);
+    } catch (e) { console.warn(`unpin ${cid} falló:`, e.message); }
+  }
+  res.json({ ok: true, liberado, despineado });
 });
 
 // ═══════════════════════════════════════════════════════════════════════════

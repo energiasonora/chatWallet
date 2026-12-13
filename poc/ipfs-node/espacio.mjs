@@ -6,6 +6,9 @@
 //   node espacio.mjs dar 0xABC… 2 2026-12-31                           → 2 GB hasta esa fecha
 //   node espacio.mjs renovar 0xABC… 30                                  → +30 días desde el vencimiento
 //   node espacio.mjs quitar 0xABC…
+//   node espacio.mjs descontar 0xABC… 57.3                             → resta 57,3 MB de lo usado
+//     (para lo subido antes de que el nodo anotara las listas: despinealo con `ipfs pin rm <cid>`
+//      y descontalo acá; lo de la lista nueva se devuelve solo al tocar ✕ en la app)
 //
 // "quitar" sólo saca el plan: no despinea nada. Los archivos siguen en el nodo.
 import { readFileSync, writeFileSync, renameSync, existsSync } from 'node:fs';
@@ -51,6 +54,16 @@ switch (cmd) {
     console.log(`${addr}: plan quitado (los archivos siguen pineados)`);
     break;
   }
+  case 'descontar': {
+    const addr = addrOk(a);
+    const p = planes[addr] || fin(`${addr} no tiene plan`);
+    const mb = Number(b);
+    if (!(mb > 0)) fin('Falta cuántos MB descontar (ej: 57.3)');
+    p.used = Math.max(0, (p.used || 0) - Math.round(mb * 1024 * 1024));
+    guardar();
+    console.log(`${addr}: usado ${(p.used / 1024 / 1024).toFixed(1)} MB`);
+    break;
+  }
   case 'lista':
   case undefined: {
     const filas = Object.entries(planes);
@@ -62,5 +75,5 @@ switch (cmd) {
     break;
   }
   default:
-    fin('Uso: node espacio.mjs lista | dar <0x…> <GB> <días|AAAA-MM-DD> [nota] | renovar <0x…> [días] | quitar <0x…>');
+    fin('Uso: node espacio.mjs lista | dar <0x…> <GB> <días|AAAA-MM-DD> [nota] | renovar <0x…> [días] | quitar <0x…> | descontar <0x…> <MB>');
 }

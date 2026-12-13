@@ -17,6 +17,17 @@ Las versiones anteriores a la 3.00 están en los
 
 ## Sin publicar
 
+- **Archivos**: tu lista ahora vive en el nodo y la ves en cualquier dispositivo. Antes quedaba
+  guardada solo en el teléfono donde subiste cada archivo: en otro, o después de borrar los datos,
+  el plan contaba espacio usado sin mostrar nada. El nodo la guarda sin saber de quién es: bajo
+  una llave derivada de la tuya, con nombres y tipos cifrados en tu teléfono.
+- Tocás un archivo y se abre en la app: fotos, video, audio y texto (y PDF en la compu). Los
+  privados se descifran ahí mismo, sin tener que guardarlos primero.
+- **✕ despinea y te devuelve el espacio** del plan. Si otra persona subió el mismo archivo, para
+  ella sigue guardado.
+- **+ CID** suma a tu lista un archivo que ya está en el nodo, con el CID o el link. Si parte de
+  lo usado no aparece en la lista, la pestaña lo dice y te sugiere esta opción.
+
 ## 3.142 — 2026-12-12
 
 - **Pagar un QR con USDC ahora termina en una pantalla de «¡Pagado!» que no deja dudas.** Un

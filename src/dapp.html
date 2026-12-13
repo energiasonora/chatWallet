@@ -3389,8 +3389,18 @@
 
                         <!-- Upload history -->
                         <div>
-                            <p class="text-xs font-bold text-gray-500 uppercase tracking-widest mb-2" data-i18n-key="files_uploaded">Archivos subidos</p>
+                            <div class="flex items-center justify-between mb-2">
+                                <p class="text-xs font-bold text-gray-500 uppercase tracking-widest" data-i18n-key="files_uploaded">Archivos subidos</p>
+                                <button type="button" id="ipfsAddCidBtn"
+                                    class="text-xs px-2 py-1 rounded-lg border border-gray-600 text-gray-300 hover:border-indigo-400 hover:text-white transition">+ CID</button>
+                            </div>
+                            <form id="ipfsAddCidRow" class="hidden gap-2 mb-2">
+                                <input id="ipfsAddCidInput" type="text" autocomplete="off" spellcheck="false" placeholder="bafy…"
+                                    class="flex-1 min-w-0 bg-gray-800 border border-gray-600 rounded-lg px-3 py-1.5 text-xs font-mono text-gray-200 focus:outline-none focus:border-indigo-500">
+                                <button type="submit" class="text-xs font-bold px-3 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white transition">Agregar</button>
+                            </form>
                             <div id="ipfsHistory"></div>
+                            <p id="ipfsListaResumen" class="hidden text-xs text-gray-400 mt-1"></p>
                         </div>
 
                     </div>
@@ -32111,15 +32121,7 @@
                     //    key = SHA-256(privateKey), envelope [iv(12)|ciphertext]).
                     setP(10, item.isPrivate ? '🔒 Encriptando…' : 'Preparando…');
                     let bytes = new Uint8Array(await item.file.arrayBuffer());
-                    if (item.isPrivate) {
-                        const keyHash = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(window.currentWallet.privateKey));
-                        const cryptoKey = await crypto.subtle.importKey('raw', keyHash, { name: 'AES-GCM' }, false, ['encrypt']);
-                        const iv = crypto.getRandomValues(new Uint8Array(12));
-                        const ct = new Uint8Array(await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, cryptoKey, bytes));
-                        const env = new Uint8Array(iv.length + ct.length);
-                        env.set(iv, 0); env.set(ct, iv.length);
-                        bytes = env;
-                    }
+                    if (item.isPrivate) bytes = await archCifrarArchivo(bytes);
                     // 2. sha256 de los bytes (size-agnóstico) + firma del DID sobre "ipfs-upload:<sha>:<size>".
                     setP(30, 'Firmando…');
                     const digest = await crypto.subtle.digest('SHA-256', bytes);
@@ -32127,6 +32129,10 @@
                     const message = `ipfs-upload:${sha}:${bytes.length}`;
                     const signer = new window.ethers.Wallet(window.currentWallet.privateKey);
                     const signature = await signer.signMessage(message);
+                    // La etiqueta (llave derivada, no asociable a la wallet) firma lo mismo: el nodo
+                    // anota el archivo en tu lista sin anotar de quién es.
+                    const { tag } = await archLlave();
+                    const tagSignature = await tag.signMessage(message);
                     // 3. POST bytes al endpoint autenticado.
                     setP(55, 'Subiendo al nodo…');
                     const res = await fetch(IPFS_UPLOAD_URL, {
@@ -32137,19 +32143,24 @@
                             'x-signature': signature,
                             'x-sha256': sha,
                             'x-size': String(bytes.length),
+                            'x-tag': tag.address,
+                            'x-tag-signature': tagSignature,
                         },
                         body: bytes,
                     });
                     const data = await res.json();
                     if (!res.ok || !data.cid) throw new Error(data.error || `Subida rechazada (${res.status})`);
-                    // 4. Listo: guardar CID (+ flag de cifrado para poder descifrar al bajar).
+                    // 4. Listo: nombre y tipo van al índice cifrado (el nodo sólo ve CID y tamaño).
                     setP(100, '¡Completado!');
                     item.cid = data.cid;
                     item.encrypted = !!item.isPrivate;
                     item.status = 'done';
-                    ipfsSaveHistory(item);
                     ipfsRenderQueue();
-                    ipfsRenderHistory();
+                    const meta = { n: item.file.name, t: item.file.type || '', s: item.file.size, p: !!item.isPrivate, d: new Date().toISOString() };
+                    await archGuardarIndice(m => { m[data.cid] = meta; }).catch(e => {
+                        console.warn('[archivos] no se pudo guardar el nombre en el índice:', e.message);
+                    });
+                    await archCargar();
                 } catch (error) {
                     item.status = 'error';
                     ipfsRenderQueue();
@@ -32168,52 +32179,217 @@
                 }
             }
 
-            // ── HISTORY ───────────────────────────────────────────────────────────
-            function ipfsSaveHistory(item) {
-                const h = ipfsGetHistory();
-                h.unshift({ 
-                    name: item.file.name, 
-                    size: item.file.size, 
-                    cid: item.cid, 
-                    isPrivate: item.isPrivate,
-                    date: new Date().toISOString() 
+            // ── LISTA DE ARCHIVOS EN EL NODO ──────────────────────────────────────
+            // Antes la lista vivía sólo en este dispositivo (localStorage): otro teléfono, o borrar
+            // los datos, y el plan seguía contando archivos que no se veían en ningún lado.
+            // Ahora el nodo guarda la lista, pero sin saber de quién es:
+            //   · etiqueta: una wallet derivada de tu llave (como el puntero del respaldo de chats);
+            //     nadie puede asociarla a tu dirección. Firma subidas, lecturas y despineos.
+            //   · índice: nombres, tipos y si es privado, CIFRADO acá con otra llave derivada.
+            //     El nodo sólo ve CID y tamaño.
+            // La lista local vieja se migra sola la primera vez (se agrega por CID).
+            const ARCH_URL = IPFS_UPLOAD_URL.replace('/api/ipfs/upload', '/api/archivos');
+            let archLlaveCache = null;
+            let archLista = null;      // { pins: [{cid,size,plan,adoptado,ts}], meta: {cid: {n,t,s,p,d}} }
+            let archCargando = null;
+
+            async function archLlave() {
+                const w = window.currentWallet;
+                if (!w?.privateKey || !window.ethers) throw new Error('Wallet no disponible');
+                if (archLlaveCache?.pk === w.privateKey) return archLlaveCache;
+                const enc = new TextEncoder();
+                const sha = async (txt) => new Uint8Array(await crypto.subtle.digest('SHA-256', enc.encode(txt)));
+                const raw = window.ethers.hexlify(await sha(w.privateKey));
+                const tag = new window.ethers.Wallet(window.ethers.hexlify(await sha('chatwallet-archivos-v1:' + raw)));
+                const idxKey = await crypto.subtle.importKey('raw', await sha('chatwallet-archivos-idx-v1:' + raw), { name: 'AES-GCM' }, false, ['encrypt', 'decrypt']);
+                // La de los archivos privados es la de siempre (SHA-256 de la clave privada): no cambia,
+                // para que lo subido antes se siga abriendo.
+                const fileKey = await crypto.subtle.importKey('raw', await sha(w.privateKey), { name: 'AES-GCM' }, false, ['encrypt', 'decrypt']);
+                archLlaveCache = { pk: w.privateKey, tag, idxKey, fileKey };
+                return archLlaveCache;
+            }
+
+            // Sobre [iv(12)|cifrado], el mismo de los archivos privados de siempre.
+            async function archCifrar(key, bytes) {
+                const iv = crypto.getRandomValues(new Uint8Array(12));
+                const ct = new Uint8Array(await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, key, bytes));
+                const env = new Uint8Array(12 + ct.length);
+                env.set(iv, 0); env.set(ct, 12);
+                return env;
+            }
+            async function archDescifrar(key, env) {
+                const u = env instanceof Uint8Array ? env : new Uint8Array(env);
+                return new Uint8Array(await crypto.subtle.decrypt({ name: 'AES-GCM', iv: u.slice(0, 12) }, key, u.slice(12)));
+            }
+            async function archCifrarArchivo(bytes) { return archCifrar((await archLlave()).fileKey, bytes); }
+            const b64 = (u) => { let s = ''; for (let i = 0; i < u.length; i += 0x8000) s += String.fromCharCode(...u.subarray(i, i + 0x8000)); return btoa(s); };
+            const unb64 = (s) => Uint8Array.from(atob(s), c => c.charCodeAt(0));
+
+            async function archLeerNodo() {
+                const { tag } = await archLlave();
+                const t = tag.address.toLowerCase();
+                const ts = Date.now();
+                const r = await fetch(`${ARCH_URL}/${t}`, {
+                    headers: { 'x-ts': String(ts), 'x-signature': await tag.signMessage(`cw-archivos:${t}:${ts}`) },
+                    signal: AbortSignal.timeout(15_000),
                 });
-                localStorage.setItem(IPFS_STORAGE_KEY, JSON.stringify(h.slice(0, 50)));
+                const j = await r.json().catch(() => ({}));
+                if (!r.ok) throw new Error(j.error || `lista ${r.status}`);
+                return j;
+            }
+            async function archAbrirIndice(idx) {
+                if (!idx) return {};
+                try {
+                    const plano = await archDescifrar((await archLlave()).idxKey, unb64(idx));
+                    return JSON.parse(new TextDecoder().decode(plano)).f || {};
+                } catch (e) {
+                    console.warn('[archivos] índice ilegible:', e.message);
+                    return {};
+                }
+            }
+
+            // Leer → cambiar → guardar. Si otro dispositivo guardó en el medio (409), se repite.
+            async function archGuardarIndice(cambiar) {
+                const { tag, idxKey } = await archLlave();
+                for (let intento = 0; intento < 3; intento++) {
+                    const j = await archLeerNodo();
+                    const meta = await archAbrirIndice(j.idx);
+                    cambiar(meta);
+                    // Sin entradas de CIDs que ya no están en la lista (despineados desde otro lado).
+                    const vivos = new Set(j.pins.map(p => p.cid));
+                    for (const cid of Object.keys(meta)) if (!vivos.has(cid)) delete meta[cid];
+                    const idx = b64(await archCifrar(idxKey, new TextEncoder().encode(JSON.stringify({ v: 1, f: meta }))));
+                    const ts = Math.max(Date.now(), (j.idxTs || 0) + 1);
+                    const sha = [...new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(idx)))].map(b => b.toString(16).padStart(2, '0')).join('');
+                    const r = await fetch(`${ARCH_URL}/indice`, {
+                        method: 'POST', headers: { 'content-type': 'application/json' },
+                        body: JSON.stringify({ tag: tag.address, idx, ts, signature: await tag.signMessage(`cw-archivos-idx:${sha}:${ts}`) }),
+                    });
+                    if (r.status === 409) continue;
+                    const k = await r.json().catch(() => ({}));
+                    if (!r.ok) throw new Error(k.error || `índice ${r.status}`);
+                    if (archLista) archLista.meta = meta;
+                    return;
+                }
+                throw new Error('otro dispositivo está cambiando la lista; probá de nuevo');
+            }
+
+            async function archAdoptarNodo(cid) {
+                const { tag } = await archLlave();
+                const ts = Date.now();
+                const r = await fetch(`${ARCH_URL}/adoptar`, {
+                    method: 'POST', headers: { 'content-type': 'application/json' },
+                    body: JSON.stringify({ tag: tag.address, cid, ts, signature: await tag.signMessage(`cw-adoptar:${cid}:${ts}`) }),
+                });
+                const j = await r.json().catch(() => ({}));
+                if (!r.ok) { const e = new Error(j.error || `agregar ${r.status}`); e.status = r.status; throw e; }
+                return j;
+            }
+
+            // La lista vieja de este dispositivo se pasa al nodo (por CID) y se borra de acá.
+            async function archMigrarLocal(j) {
+                const viejos = ipfsGetHistory().filter(e => /^[a-z0-9]+$/i.test(e.cid || ''));
+                if (!viejos.length) return false;
+                const ya = new Set(j.pins.map(p => p.cid));
+                const meta = {};
+                for (const e of viejos) {
+                    if (!ya.has(e.cid)) {
+                        try { await archAdoptarNodo(e.cid); }
+                        catch (err) { if (err.status !== 404) throw err; continue; }   // 404: ya no está en el nodo
+                    }
+                    meta[e.cid] = { n: e.name || '', t: '', s: e.size || 0, p: !!e.isPrivate, d: e.date || '' };
+                }
+                await archGuardarIndice(m => { for (const [cid, v] of Object.entries(meta)) m[cid] ||= v; });
+                localStorage.removeItem(IPFS_STORAGE_KEY);
+                return true;
+            }
+
+            async function archCargar() {
+                if (!window.currentWallet?.privateKey) return;
+                if (archCargando) return archCargando;
+                const pk = window.currentWallet.privateKey;
+                if (archLista && archLista.pk !== pk) archLista = null;   // cambió de wallet
+                archCargando = (async () => {
+                    try {
+                        let j = await archLeerNodo();
+                        if (await archMigrarLocal(j).catch(e => { console.warn('[archivos] migración:', e.message); return false; })) j = await archLeerNodo();
+                        archLista = { pk, pins: j.pins, meta: await archAbrirIndice(j.idx) };
+                    } catch (e) {
+                        console.warn('[archivos] no se pudo leer la lista del nodo:', e.message);
+                        if (!archLista) archLista = { pk, error: e.message };
+                    } finally {
+                        archCargando = null;
+                        ipfsRenderHistory();
+                    }
+                })();
+                return archCargando;
+            }
+
+            function archEntradas() {
+                if (!archLista?.pins) return [];
+                return archLista.pins
+                    .map(p => ({ ...p, ...(archLista.meta?.[p.cid] || {}) }))
+                    .sort((a, b) => (Date.parse(b.d || '') || b.ts || 0) - (Date.parse(a.d || '') || a.ts || 0));
+            }
+
+            // Lo usado del plan que no está en la lista: subido antes de que el nodo anotara las
+            // listas, o fotos de perfil. Se dice para que el número no parezca un error.
+            function archResumen() {
+                const el = document.getElementById('ipfsListaResumen');
+                if (!el) return;
+                const p = espacio?.plan;
+                if (!archLista?.pins || !p) { el.classList.add('hidden'); return; }
+                const enLista = archLista.pins.reduce((a, x) => a + (x.size || 0), 0);
+                const fuera = (p.used || 0) - enLista;
+                if (fuera < 1024 * 1024) { el.classList.add('hidden'); return; }
+                el.textContent = `${ipfsFormatSize(fuera)} de lo usado no están en la lista: archivos subidos antes de que el nodo guardara las listas, o tu foto de perfil. Si tenés el CID, sumalo con «+ CID» para verlo.`;
+                el.classList.remove('hidden');
             }
 
             function ipfsGetHistory() {
                 try { return JSON.parse(localStorage.getItem(IPFS_STORAGE_KEY) || '[]'); } catch { return []; }
             }
 
+            const archMb = (n) => ipfsFormatSize(n || 0);
             function ipfsRenderHistory() {
-                const h = ipfsGetHistory();
+                if (!ipfsHistory) return;
+                archResumen();
+                if (!archLista) {
+                    ipfsHistory.innerHTML = '<div class="text-center text-gray-600 py-6 text-xs">⏳ Leyendo tu lista del nodo…</div>';
+                    return;
+                }
+                if (archLista.error) {
+                    ipfsHistory.innerHTML = `<div class="text-center text-amber-300 py-6 text-xs">No se pudo leer tu lista del nodo (${escHtml(archLista.error)}). <button data-acc="reintentar" class="underline">Reintentar</button></div>`;
+                    return;
+                }
+                const h = archEntradas();
                 if (!h.length) {
                     ipfsHistory.innerHTML = '<div class="text-center text-gray-600 py-6 text-xs">📂 No hay archivos subidos aún</div>';
                     return;
                 }
                 // Sin onclick con el nombre adentro: un nombre con comilla rompía el botón. El CID se
-                // valida (sólo base32) y el resto va por data-* y un único listener.
+                // valida (sólo base32/58) y el resto va por data-* y un único listener.
                 ipfsHistory.innerHTML = '';
-                h.forEach((entry, i) => {
-                    if (!/^[a-z0-9]+$/i.test(entry.cid || '')) return;
-                    const link = entry.isPrivate ? '' : `${GATEWAY_BASE}${entry.cid}?filename=${encodeURIComponent(entry.name || 'archivo')}`;
+                h.forEach((e) => {
+                    if (!/^[a-z0-9]+$/i.test(e.cid || '')) return;
+                    const nombre = e.n || (e.adoptado ? 'Agregado por CID' : 'Sin nombre');
+                    const priv = e.p === true ? 'privado 🔒' : e.p === false ? 'público' : '';
+                    const fecha = e.d ? ipfsFormatDate(e.d) : e.ts ? ipfsFormatDate(new Date(e.ts).toISOString()) : '';
                     const el = document.createElement('div');
                     el.className = 'flex items-start gap-3 bg-gray-800/60 border border-gray-700 rounded-xl px-3 py-2.5 mb-2';
                     el.innerHTML = `
-                    <span class="text-lg flex-shrink-0 mt-0.5">${ipfsFileIcon(entry.name || '')}</span>
-                    <div class="flex-1 min-w-0">
-                        <div class="text-gray-200 text-xs font-mono truncate">${escHtml(entry.name)} ${entry.isPrivate ? '🔒' : ''}</div>
-                        <div class="text-xs font-mono mt-0.5 truncate ${entry.isPrivate ? 'text-indigo-300' : 'text-green-400'}">
-                            ${entry.isPrivate ? `🔒 ${entry.cid}` : `<a href="${escHtml(link)}" target="_blank" rel="noopener" class="hover:underline">📎 ${entry.cid}</a>`}
-                        </div>
-                        <div class="text-gray-600 text-xs mt-0.5">${ipfsFormatDate(entry.date)} · ${ipfsFormatSize(entry.size)} · ${entry.isPrivate ? 'privado' : 'público'}</div>
-                    </div>
+                    <button data-acc="ver" data-cid="${e.cid}" class="flex items-start gap-3 flex-1 min-w-0 text-left">
+                        <span class="text-lg flex-shrink-0 mt-0.5">${ipfsFileIcon(e.n || '', e.t)}</span>
+                        <span class="flex-1 min-w-0 block">
+                            <span class="block text-gray-200 text-xs font-mono truncate">${escHtml(nombre)}</span>
+                            <span class="block text-xs font-mono mt-0.5 truncate ${e.p ? 'text-indigo-300' : 'text-green-400'}">${e.cid}</span>
+                            <span class="block text-gray-500 text-xs mt-0.5">${[fecha, archMb(e.size), priv, e.adoptado ? 'agregado a mano' : ''].filter(Boolean).join(' · ')}</span>
+                        </span>
+                    </button>
                     <div class="flex gap-1 flex-shrink-0">
-                        ${entry.isPrivate
-                            ? `<button data-acc="descifrar" data-i="${i}" class="p-1.5 rounded-lg hover:bg-indigo-900/40 text-indigo-400 hover:text-indigo-200 transition text-xs" title="Descifrar y guardar">🔓</button>`
-                            : `<button data-acc="link" data-i="${i}" class="p-1.5 rounded-lg hover:bg-gray-700 text-gray-500 hover:text-white transition text-xs" title="Copiar link para compartir">🔗</button>`}
-                        <button data-acc="cid" data-i="${i}" class="p-1.5 rounded-lg hover:bg-gray-700 text-gray-500 hover:text-white transition text-xs" title="Copiar CID">📋</button>
-                        <button data-acc="quitar" data-i="${i}" class="p-1.5 rounded-lg hover:bg-red-900/30 text-gray-500 hover:text-red-400 transition text-xs" title="Quitar de la lista (el archivo sigue en el nodo)">✕</button>
+                        ${e.p === false ? `<button data-acc="link" data-cid="${e.cid}" class="p-1.5 rounded-lg hover:bg-gray-700 text-gray-500 hover:text-white transition text-xs" title="Copiar link para compartir">🔗</button>` : ''}
+                        <button data-acc="cid" data-cid="${e.cid}" class="p-1.5 rounded-lg hover:bg-gray-700 text-gray-500 hover:text-white transition text-xs" title="Copiar CID">📋</button>
+                        <button data-acc="quitar" data-cid="${e.cid}" class="p-1.5 rounded-lg hover:bg-red-900/30 text-gray-500 hover:text-red-400 transition text-xs" title="${e.adoptado ? 'Quitar de la lista' : 'Despinear y liberar el espacio'}">✕</button>
                     </div>`;
                     ipfsHistory.appendChild(el);
                 });
@@ -32222,55 +32398,197 @@
             ipfsHistory?.addEventListener('click', (ev) => {
                 const btn = ev.target.closest('button[data-acc]');
                 if (!btn) return;
-                const entry = ipfsGetHistory()[Number(btn.dataset.i)];
-                if (!entry) return;
                 const acc = btn.dataset.acc;
-                if (acc === 'cid') return window.ipfsCopyCid(entry.cid);
+                if (acc === 'reintentar') { archLista = null; ipfsRenderHistory(); return archCargar(); }
+                const e = archEntradas().find(x => x.cid === btn.dataset.cid);
+                if (!e) return;
+                if (acc === 'ver') return archVer(e);
+                if (acc === 'cid') return window.ipfsCopyCid(e.cid);
                 if (acc === 'link') {
-                    const link = `${GATEWAY_BASE}${entry.cid}?filename=${encodeURIComponent(entry.name || 'archivo')}`;
+                    const link = `${GATEWAY_BASE}${e.cid}?filename=${encodeURIComponent(e.n || 'archivo')}`;
                     return navigator.clipboard.writeText(link).then(() => showIpfsToast('Link copiado: cualquiera que lo tenga lo abre', 'success'))
                         .catch(() => showIpfsToast(link, 'info'));
                 }
-                if (acc === 'descifrar') return window.ipfsDecryptAndOpen(entry.cid, entry.name);
-                if (acc === 'quitar') return window.ipfsDeleteHistory(Number(btn.dataset.i));
+                if (acc === 'quitar') return archQuitar(e);
             });
 
-            window.ipfsDecryptAndOpen = async (cid, originalName) => {
-                if (!window.currentWallet) { showIpfsToast('Conectá tu wallet primero', 'error'); return; }
-                showIpfsToast('Descargando y descifrando...', 'info');
+            async function archQuitar(e) {
+                const nombre = e.n || e.cid.slice(0, 16) + '…';
+                const pregunta = e.adoptado
+                    ? `¿Quitar «${nombre}» de tu lista?\n\nLo agregaste por CID: el nodo no sabe quién lo subió, así que sigue guardado y no te devuelve espacio.`
+                    : `¿Despinear «${nombre}»?\n\nSe borra del nodo y te devuelve ${archMb(e.size)} de tu plan. Los links que hayas compartido dejan de andar (si nadie más tiene una copia).`;
+                if (!confirm(pregunta)) return;
                 try {
-                    const response = await fetch(GATEWAY_BASE + cid);
-                    if (!response.ok) throw new Error(`el gateway respondió ${response.status}`);
-                    const buffer = await response.arrayBuffer();
-                    const iv = new Uint8Array(buffer.slice(0, 12));
-                    const ciphertext = buffer.slice(12);
-
-                    const encoder = new TextEncoder();
-                    const keyData = encoder.encode(window.currentWallet.privateKey);
-                    const keyHash = await crypto.subtle.digest('SHA-256', keyData);
-                    const cryptoKey = await crypto.subtle.importKey(
-                        'raw', keyHash, { name: 'AES-GCM' }, false, ['decrypt']
-                    );
-
-                    const decrypted = await crypto.subtle.decrypt(
-                        { name: 'AES-GCM', iv }, cryptoKey, ciphertext
-                    );
-
-                    // En el APK <a download> no hace nada: cwGuardarBytes usa el plugin nativo (Descargas).
-                    const donde = await window.cwGuardarBytes(originalName || `archivo-${cid.slice(-8)}`, new Uint8Array(decrypted));
-                    showIpfsToast(`Descifrado y guardado: ${donde}`, 'success');
-                } catch (e) {
-                    console.error('Error al descifrar:', e);
-                    showIpfsToast('Error al descifrar el archivo', 'error');
+                    const { tag } = await archLlave();
+                    const ts = Date.now();
+                    const msg = `cw-despinear:${e.cid}:${ts}`;
+                    const w = window.currentWallet;
+                    const r = await fetch(`${ARCH_URL}/despinear`, {
+                        method: 'POST', headers: { 'content-type': 'application/json' },
+                        body: JSON.stringify({
+                            tag: tag.address, cid: e.cid, ts, signature: await tag.signMessage(msg),
+                            address: w.address, walletSignature: await new window.ethers.Wallet(w.privateKey).signMessage(msg),
+                        }),
+                    });
+                    const j = await r.json().catch(() => ({}));
+                    if (!r.ok) throw new Error(j.error || `despinear ${r.status}`);
+                    showIpfsToast(j.liberado ? `Listo: liberaste ${archMb(j.liberado)}` : 'Quitado de tu lista', 'success');
+                    await archGuardarIndice(m => { delete m[e.cid]; }).catch(() => { });
+                    await archCargar();
+                    window.cwEspacioRevisar?.();
+                } catch (err) {
+                    showIpfsToast(`No se pudo: ${err.message}`, 'error');
                 }
-            };
+            }
 
-            window.ipfsDeleteHistory = i => {
-                const h = ipfsGetHistory();
-                h.splice(i, 1);
-                localStorage.setItem(IPFS_STORAGE_KEY, JSON.stringify(h));
-                ipfsRenderHistory();
-            };
+            // ── + CID ─────────────────────────────────────────────────────────────
+            const addCidBtn = document.getElementById('ipfsAddCidBtn');
+            const addCidRow = document.getElementById('ipfsAddCidRow');
+            const addCidInput = document.getElementById('ipfsAddCidInput');
+            addCidBtn?.addEventListener('click', () => {
+                const abrir = addCidRow.classList.contains('hidden');
+                addCidRow.classList.toggle('hidden', !abrir);
+                addCidRow.classList.toggle('flex', abrir);
+                if (abrir) addCidInput.focus();
+            });
+            addCidRow?.addEventListener('submit', async (ev) => {
+                ev.preventDefault();
+                // Acepta el CID solo o un link de gateway (…/ipfs/<cid>?filename=…).
+                const txt = addCidInput.value.trim();
+                const cid = (txt.match(/\/ipfs\/([a-z0-9]+)/i)?.[1] || txt).replace(/[?#].*$/, '');
+                if (!/^(baf[a-z2-7]{20,}|Qm[1-9A-HJ-NP-Za-km-z]{44})$/.test(cid)) { showIpfsToast('Eso no parece un CID', 'error'); return; }
+                try {
+                    const j = await archAdoptarNodo(cid);
+                    if (!j.ya) await archGuardarIndice(m => { m[cid] ||= { n: '', t: '', s: j.size || 0, p: null, d: new Date().toISOString() }; });
+                    addCidInput.value = '';
+                    addCidRow.classList.add('hidden'); addCidRow.classList.remove('flex');
+                    showIpfsToast(j.ya ? 'Ya estaba en tu lista' : 'Agregado. Tocalo para verlo.', 'success');
+                    await archCargar();
+                } catch (err) {
+                    showIpfsToast(err.message, 'error');
+                }
+            });
+
+            // ── VER ───────────────────────────────────────────────────────────────
+            // Baja el archivo, lo descifra si es privado y lo muestra acá mismo (foto, video, audio,
+            // texto, PDF en la compu). Lo agregado por CID no se sabe si es privado: se prueba
+            // descifrar y, si no se puede, es público. Lo que se aprende se guarda en el índice.
+            function archSniff(u) {
+                const h = (i, ...b) => b.every((x, k) => u[i + k] === x);
+                if (h(0, 0x89, 0x50, 0x4e, 0x47)) return 'image/png';
+                if (h(0, 0xff, 0xd8, 0xff)) return 'image/jpeg';
+                if (h(0, 0x47, 0x49, 0x46, 0x38)) return 'image/gif';
+                if (h(0, 0x52, 0x49, 0x46, 0x46) && h(8, 0x57, 0x45, 0x42, 0x50)) return 'image/webp';
+                if (h(0, 0x52, 0x49, 0x46, 0x46) && h(8, 0x57, 0x41, 0x56, 0x45)) return 'audio/wav';
+                if (h(0, 0x25, 0x50, 0x44, 0x46)) return 'application/pdf';
+                if (h(4, 0x66, 0x74, 0x79, 0x70)) return /^M4A/.test(String.fromCharCode(...u.slice(8, 11))) ? 'audio/mp4' : 'video/mp4';
+                if (h(0, 0x1a, 0x45, 0xdf, 0xa3)) return 'video/webm';
+                if (h(0, 0x4f, 0x67, 0x67, 0x53)) return 'audio/ogg';
+                if (h(0, 0x49, 0x44, 0x33) || h(0, 0xff, 0xfb) || h(0, 0xff, 0xf3)) return 'audio/mpeg';
+                if (h(0, 0x50, 0x4b, 0x03, 0x04)) return 'application/zip';
+                // ¿Texto? (UTF-8 sin bytes de control raros en el primer KB)
+                const muestra = u.slice(0, 1024);
+                if (muestra.length && muestra.every(b => b >= 9 && b !== 11 && b !== 12 && (b < 14 || b >= 32))) return 'text/plain';
+                return '';
+            }
+
+            async function archBajar(e, alAvanzar) {
+                const r = await fetch(GATEWAY_BASE + e.cid);
+                if (!r.ok) throw new Error(`el nodo respondió ${r.status}`);
+                const total = Number(r.headers.get('content-length')) || e.size || 0;
+                const reader = r.body.getReader();
+                const partes = []; let n = 0;
+                for (;;) {
+                    const { done, value } = await reader.read();
+                    if (done) break;
+                    partes.push(value); n += value.length;
+                    if (total) alAvanzar?.(Math.min(99, Math.round(100 * n / total)));
+                }
+                const bytes = new Uint8Array(n); let o = 0;
+                for (const p of partes) { bytes.set(p, o); o += p.length; }
+                let plano = bytes, privado = e.p;
+                if (e.p !== false) {
+                    try { plano = await archDescifrar((await archLlave()).fileKey, bytes); privado = true; }
+                    catch {
+                        if (e.p === true) throw new Error('no se pudo descifrar con tu llave');
+                        privado = false;
+                    }
+                }
+                const tipo = e.t || archSniff(plano);
+                // Lo que se aprendió (privado o no, tipo) queda en el índice para la próxima.
+                if (e.p !== privado || (!e.t && tipo)) {
+                    archGuardarIndice(m => { m[e.cid] = { ...(m[e.cid] || { n: '', s: plano.length, d: '' }), p: privado, t: m[e.cid]?.t || tipo }; })
+                        .then(() => ipfsRenderHistory()).catch(() => { });
+                }
+                return { plano, tipo, privado };
+            }
+
+            let archVisor = null;
+            function archCerrarVisor() {
+                if (!archVisor) return;
+                if (archVisor.url) URL.revokeObjectURL(archVisor.url);
+                archVisor.el.remove();
+                archVisor = null;
+            }
+            async function archVer(e) {
+                archCerrarVisor();
+                const el = document.createElement('div');
+                el.id = 'archVisor';
+                el.style.cssText = 'position:fixed;inset:0;z-index:90;background:#030712;display:flex;flex-direction:column;height:100dvh';
+                el.innerHTML = `
+                    <div style="display:flex;align-items:center;gap:8px;padding:12px 14px;border-bottom:1px solid #1f2937">
+                        <div style="flex:1;min-width:0">
+                            <div class="text-sm text-gray-100 font-mono truncate">${escHtml(e.n || e.cid)}</div>
+                            <div class="text-xs text-gray-500" data-v="info">${archMb(e.size)}${e.p ? ' · privado 🔒' : ''}</div>
+                        </div>
+                        <button data-v="guardar" class="hidden px-3 py-1.5 rounded-lg bg-gray-800 text-gray-200 text-xs">⬇ Guardar</button>
+                        <button data-v="cerrar" class="px-3 py-1.5 rounded-lg bg-gray-800 text-gray-200 text-sm" aria-label="Cerrar">✕</button>
+                    </div>
+                    <div data-v="cuerpo" style="flex:1;min-height:0;display:flex;align-items:center;justify-content:center;overflow:auto;padding:12px">
+                        <div class="text-gray-400 text-sm text-center">${e.p === false ? 'Bajando…' : 'Bajando y descifrando…'} <span data-v="pct"></span></div>
+                    </div>`;
+                document.body.appendChild(el);
+                archVisor = { el, url: null };
+                const yo = archVisor;
+                const q = (k) => el.querySelector(`[data-v="${k}"]`);
+                q('cerrar').addEventListener('click', archCerrarVisor);
+                try {
+                    const { plano, tipo, privado } = await archBajar(e, (p) => { const s = q('pct'); if (s) s.textContent = `${p}%`; });
+                    if (archVisor !== yo) return;   // lo cerraron mientras bajaba
+                    const nombre = e.n || `archivo-${e.cid.slice(-8)}${({ 'image/png': '.png', 'image/jpeg': '.jpg', 'application/pdf': '.pdf', 'video/mp4': '.mp4', 'audio/mpeg': '.mp3', 'text/plain': '.txt' })[tipo] || ''}`;
+                    q('info').textContent = `${archMb(plano.length)}${tipo ? ' · ' + tipo : ''}${privado ? ' · privado 🔒' : ''}`;
+                    const guardar = q('guardar');
+                    guardar.classList.remove('hidden');
+                    guardar.addEventListener('click', async () => {
+                        try { const donde = await window.cwGuardarBytes(nombre, plano, tipo || 'application/octet-stream'); showIpfsToast(`Guardado: ${donde}`, 'success'); }
+                        catch (err) { showIpfsToast(`No se pudo guardar: ${err.message}`, 'error'); }
+                    });
+                    const url = URL.createObjectURL(new Blob([plano], { type: tipo || 'application/octet-stream' }));
+                    yo.url = url;
+                    const cuerpo = q('cuerpo');
+                    const movil = /Android|iPhone|iPad/i.test(navigator.userAgent);
+                    if (tipo.startsWith('image/')) cuerpo.innerHTML = `<img src="${url}" alt="" style="max-width:100%;max-height:100%;object-fit:contain">`;
+                    else if (tipo.startsWith('video/')) cuerpo.innerHTML = `<video src="${url}" controls playsinline autoplay style="max-width:100%;max-height:100%"></video>`;
+                    else if (tipo.startsWith('audio/')) cuerpo.innerHTML = `<audio src="${url}" controls autoplay style="width:100%"></audio>`;
+                    else if (tipo === 'application/pdf' && !movil) cuerpo.innerHTML = `<iframe src="${url}" title="PDF" style="width:100%;height:100%;border:0;background:#fff"></iframe>`;
+                    else if (tipo.startsWith('text/') || tipo === 'application/json') {
+                        const pre = document.createElement('pre');
+                        pre.style.cssText = 'white-space:pre-wrap;word-break:break-word;width:100%;align-self:flex-start';
+                        pre.className = 'text-xs text-gray-200 font-mono';
+                        pre.textContent = new TextDecoder().decode(plano.subarray(0, 256 * 1024)) + (plano.length > 256 * 1024 ? '\n…' : '');
+                        cuerpo.replaceChildren(pre);
+                    } else {
+                        cuerpo.innerHTML = `<div class="text-gray-400 text-sm text-center px-6">Este tipo de archivo no se puede mostrar acá${tipo === 'application/pdf' ? ' en el teléfono' : ''}.<br>Tocá <b>⬇ Guardar</b> y abrilo con otra app.</div>`;
+                    }
+                } catch (err) {
+                    if (archVisor !== yo) return;
+                    q('cuerpo').innerHTML = `<div class="text-red-300 text-sm text-center px-6">No se pudo abrir: ${escHtml(err.message)}</div>`;
+                }
+            }
+            document.addEventListener('keydown', (ev) => { if (ev.key === 'Escape' && archVisor) archCerrarVisor(); });
+
+            // Se conserva por compatibilidad (la llamaban los botones viejos): ahora abre el visor.
+            window.ipfsDecryptAndOpen = (cid, name) => archVer({ cid, n: name, p: true, size: 0 });
 
             // ── CWLT QUOTA BUTTON ─────────────────────────────────────────────────
             if (ipfsBuyQuotaBtn) {
@@ -32404,8 +32722,9 @@
             }
 
             // ── UTILS ─────────────────────────────────────────────────────────────
-            function ipfsFileIcon(name) {
+            function ipfsFileIcon(name, tipo = '') {
                 const ext = name.split('.').pop().toLowerCase();
+                if (!name && tipo) return tipo.startsWith('image/') ? '🖼' : tipo.startsWith('video/') ? '🎬' : tipo.startsWith('audio/') ? '🎵' : tipo === 'application/pdf' ? '📄' : '📁';
                 return ({
                     pdf: '📄', png: '🖼', jpg: '🖼', jpeg: '🖼', gif: '🖼', webp: '🖼',
                     mp4: '🎬', mp3: '🎵', json: '📋', csv: '📊', zip: '📦', rar: '📦',
@@ -32458,6 +32777,7 @@
 
             function espacioPintar() {
                 const p = espacio?.plan;
+                archResumen();
                 const mostrar = DOCS_ENABLED || !!p;
                 docsNavBtn?.classList.toggle('hidden', !mostrar);
                 // Si la pestaña desaparece estando abierta (plan quitado), volver a la wallet.
@@ -32527,6 +32847,7 @@
             if (docsNavBtn) {
                 docsNavBtn.addEventListener('click', () => {
                     ipfsRenderHistory();
+                    archCargar();
                     ipfsRenderQueue();
                     ipfsRefreshQuota();
                     window.cwEspacioRevisar();
