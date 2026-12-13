@@ -17,6 +17,8 @@ Las versiones anteriores a la 3.00 están en los
 
 ## Sin publicar
 
+## 3.143 — 2026-12-13
+
 - **Archivos**: tu lista ahora vive en el nodo y la ves en cualquier dispositivo. Antes quedaba
   guardada solo en el teléfono donde subiste cada archivo: en otro, o después de borrar los datos,
   el plan contaba espacio usado sin mostrar nada. El nodo la guarda sin saber de quién es: bajo
