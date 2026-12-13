@@ -17,6 +17,8 @@ Las versiones anteriores a la 3.00 están en los
 
 ## Sin publicar
 
+## 3.144 — 2026-12-13
+
 - **Historial nuevo** en las redes EVM: cada movimiento con un ícono de qué fue (enviado, recibido,
   permiso, contrato, cambio, puente), el monto con el ícono del token y su valor en tu moneda, y
   la contraparte con su avatar si es un contacto, el nombre si es una app conocida (P2P.me, Circle
