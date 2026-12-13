@@ -17,6 +17,10 @@ Las versiones anteriores a la 3.00 están en los
 
 ## Sin publicar
 
+- Al abrir desde el celular un link para suscribirte, vincular o pagar, ChatWallet ya no te
+  pide «esperá unos segundos e intentá de nuevo»: espera a que el chat termine de conectar y
+  sigue sola.
+
 ## 3.145 — 2026-12-13
 
 - «Pasar a otra red» ahora se llama **Cambio / Puente**, que dice mejor lo que hace: cambiar de

@@ -17,7 +17,7 @@ import os from 'node:os';
 import fs from 'node:fs';
 import crypto from 'node:crypto';
 
-const CHROME = '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome';
+const CHROME = process.env.CHROME || '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome';
 const BASE = process.env.BASE || 'http://127.0.0.1:8851/dapp.html';
 const PORT = 9386;
 // Wallet descartable registrada en XMTP production: hace de dApp (Soberano Mail).
@@ -142,6 +142,32 @@ for (const [titulo, modo] of [['link en frío, wallet guardada', ''], ['link en 
         const tarde = await B.listo(`window.__alertas.length && ${estado}`, 70);
         ok(tarde && /no terminó de conectar.*Recargá/.test(tarde.alertas.join(' ')), 'después avisa que recargue', JSON.stringify(tarde?.alertas));
         ok(tarde && /wc=1/.test(tarde.url), 'y el pedido sigue en la URL (recargar lo reintenta)', tarde?.url);
+    } finally { B.close(); }
+}
+
+// ── 3: App Link del APK (13/12/2026, suscripción del blog → «Abrir ChatWallet» en el celular) ──
+// consumePendingDeepLink entrega el link a handleScannedData apenas termina init(), con XMTP
+// todavía arrancando, y startWalletConnectSession alertaba «todavía no está listo». Se simula
+// entregando el link por esa misma puerta antes de que el chat esté listo.
+{
+    const B = await chrome(PORT + 2);
+    try {
+        console.log('\n── App Link (handleScannedData) con el chat arrancando ──');
+        const pk = '0x' + crypto.randomBytes(32).toString('hex');
+        await B.rpc('Page.navigate', { url: BASE });
+        await B.listo(`typeof renderContacts === 'function'`);
+        await B.ev(`(async () => { for (const r of await navigator.serviceWorker.getRegistrations()) await r.unregister();
+            localStorage.setItem('xmtp-chat-wallet', '${pk}'); localStorage.setItem('chatwallet-lang', 'es');
+            sessionStorage.removeItem('cw-test-modo'); return true; })()`);
+        await B.rpc('Page.navigate', { url: BASE });
+        const temprano = await B.listo(`typeof handleScannedData === 'function' && window.currentWallet && !window.chatwalletxmtp
+            && (handleScannedData('https://chatwallet.org/dapp?wc=1&inbox=${DAPP}&chain=8453', { greet: 'link' }), true)`, 60);
+        ok(!!temprano, 'el link entró antes de que el chat estuviera listo (la prueba no fue en vano)');
+        const espera = await B.listo(`window.__toasts.some(x => /Conectando el chat/.test(x)) && ${estado}`, 20);
+        ok(!!espera, 'avisa "Conectando el chat…" en vez de alertar', JSON.stringify(await B.ev(estado)));
+        const modal = await B.listo(`document.getElementById('wc-yes') && ${estado}`, 150);
+        ok(!!modal, 'cuando el chat queda listo, abre solo el pedido de vinculación', JSON.stringify(await B.ev(estado)));
+        ok(modal && modal.alertas.length === 0, 'sin la alerta "no está listo"', JSON.stringify(modal?.alertas));
     } finally { B.close(); }
 }
 

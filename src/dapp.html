@@ -20087,6 +20087,19 @@
                 return quien + '\n\n' + t('wc_login_body', { msg: req.login });
             }
 
+            // Un pedido de vincular o de pagar puede llegar con el chat todavía arrancando: el App
+            // Link del APK (tocar «Abrir ChatWallet» en el celular) entra apenas termina init(),
+            // antes que XMTP. En vez de alertar «esperá unos segundos» y perder el pedido, se
+            // espera acá hasta 60 s. → true si el chat quedó listo.
+            async function cwEsperarChatListo(ms = 60000) {
+                if (chatwalletxmtp) return true;
+                if (!currentWallet || isOffline || navigator.onLine === false) return false;
+                wcToast(t('wc_waiting_xmtp'));
+                const hasta = Date.now() + ms;
+                while (!chatwalletxmtp && Date.now() < hasta) await new Promise(r => setTimeout(r, 400));
+                return !!chatwalletxmtp;
+            }
+
             // → true si el pedido quedó atendido (vinculado o rechazado por el usuario) y el
             // link se puede borrar; false si falló y conviene dejarlo para reintentar.
             async function startWalletConnectSession(uri) {
@@ -20094,7 +20107,7 @@
                 // En frío o sin red, vincular no puede andar nunca (va por XMTP): decir qué hacer en
                 // vez de «esperá unos segundos». Para entrar a una app sin red está el código (CWI1).
                 if (!chatwalletxmtp && (isOffline || navigator.onLine === false)) { alert(t('wc_sin_red_usar_codigo')); return true; }
-                if (!chatwalletxmtp) { alert(t('wc_xmtp_not_ready')); return false; }
+                if (!await cwEsperarChatListo()) { alert(t('wc_xmtp_not_ready')); return false; }
                 const req = parseWcRequestFromString(uri);
                 if (!req) { alert(t('wc_bad_qr')); return true; }
                 const inbox = req.inbox, chainId = req.chainId;
@@ -20905,7 +20918,7 @@
 
             async function handleIncomingPaymentRequest(payReq, alAbrirCanal) {
                 if (!currentWallet) { alert(t('wc_need_unlock')); return false; }
-                if (!chatwalletxmtp) { alert(t('wc_xmtp_not_ready')); return false; }
+                if (!await cwEsperarChatListo()) { alert(t('wc_xmtp_not_ready')); return false; }
 
                 let conv;
                 try {
