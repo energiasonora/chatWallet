@@ -17,6 +17,8 @@ Las versiones anteriores a la 3.00 están en los
 
 ## Sin publicar
 
+- «Pasar a otra red» ahora se llama **Cambio / Puente**, que dice mejor lo que hace: cambiar de
+  moneda y mover entre redes.
 ## 3.144 — 2026-12-13
 
 - **Historial nuevo** en las redes EVM: cada movimiento con un ícono de qué fue (enviado, recibido,
