@@ -17,6 +17,8 @@ Las versiones anteriores a la 3.00 están en los
 
 ## Sin publicar
 
+## 3.146 — 2026-12-13
+
 - Al abrir desde el celular un link para suscribirte, vincular o pagar, ChatWallet ya no te
   pide «esperá unos segundos e intentá de nuevo»: espera a que el chat termine de conectar y
   sigue sola.
