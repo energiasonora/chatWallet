@@ -17,6 +17,8 @@ Las versiones anteriores a la 3.00 están en los
 
 ## Sin publicar
 
+## 3.147 — 2026-12-15
+
 - Quien escanea el QR de una ChatWallet en un Android sin la app vuelve a entrar **directo**:
   se crea su cuenta y se abre el chat, sin el cartel de «Descargar la app / Ya la tengo / Seguir
   en el navegador». La app se le sugiere en la franja de arriba, sin frenarlo.
