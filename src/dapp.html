@@ -6511,6 +6511,15 @@
                 envioModo(envioEnPesos);
             }
             window.cwEnvioRefrescar = envioRefrescar;
+            // Lo que viaja en el recibo del pago (tarjeta del chat): los pesos que escribió quien
+            // envía o, si escribió en el token, la cuenta al dólar de P2P.me de ese momento.
+            window.cwEnvioFiatRecibo = (amount) => {
+                if (!envioTasa) return null;
+                const escrito = envioEnPesos ? parseFloat(amountFiat.value) : NaN;
+                const monto = escrito > 0 ? escrito : (parseFloat(amount) || 0) * envioTasa.pesos;
+                if (!(monto > 0)) return null;
+                return { iso: 'ARS', monto: Math.round(monto * 100) / 100, dolar: Math.round(envioTasa.dolar * 100) / 100 };
+            };
 
             amountInput?.addEventListener('input', () => {
                 if (envioSincronizando) return;
@@ -8250,12 +8259,14 @@
 
                 const selectedNetwork = optionsList[currentTokenIndex];
                 const tokenSymbol = selectedNetwork.TOKEN_SYMBOL || selectedNetwork.NATIVE_SYMBOL;
+                const fiatEnvio = window.cwEnvioFiatRecibo?.(amount) || null;
 
                 const detailsEl = document.getElementById('confirmTxDetails');
                 detailsEl.innerHTML = `
                 <p><strong>Desde:</strong> <span class="font-mono text-xs break-all">${currentWallet.address}</span></p>
                 <p><strong>Hacia:</strong> ${nombreEns ? `<span class="font-bold text-indigo-300">${escHtml(nombreEns)}</span><br>` : ''}<span class="font-mono text-xs break-all">${escHtml(recipient)}</span></p>
                 <p><strong>Monto:</strong> <span class="font-bold">${amount} ${tokenSymbol}</span></p>
+                ${fiatEnvio ? `<p><strong>${escHtml(t('env_en_pesos'))}:</strong> <span class="font-bold">≈ ${escHtml(cwFiatTxt(fiatEnvio.monto, fiatEnvio.iso))}</span> <span class="text-xs text-gray-400">(${escHtml(t('env_dolar_p2p', { v: cwFiatTxt(fiatEnvio.dolar, fiatEnvio.iso, false) }))})</span></p>` : ''}
                 <p><strong>Red:</strong> ${selectedNetwork.TOKEN_CHAIN_NAME}</p>
             `;
 
@@ -8288,7 +8299,7 @@
                     cancelBtn.disabled = true;
 
                     try {
-                        await executeTransaction(recipient, amount);
+                        await executeTransaction(recipient, amount, fiatEnvio);
                     } finally {
                         confirmSlider.disabled = false;
                         cancelBtn.disabled = false;
@@ -9006,7 +9017,7 @@
 
             let txWaitTicker = null;
 
-            async function executeTransaction(recipient, amount) {
+            async function executeTransaction(recipient, amount, fiat = null) {
                 const isStealth = isStealthAddress(recipient);
                 const red = optionsList[currentTokenIndex];
 
@@ -9148,7 +9159,7 @@
                     }
 
                     if (isSendingFromChat && currentConversation && chatRecipientAddress.toLowerCase() === recipient.toLowerCase()) {
-                        const txMessage = `[TRANSACTION]${JSON.stringify({ type: 'send', amount: parseFloat(amount), txHash: txHash, network: optionsList[currentTokenIndex] })}`;
+                        const txMessage = `[TRANSACTION]${JSON.stringify({ type: 'send', amount: parseFloat(amount), txHash: txHash, network: optionsList[currentTokenIndex], ...(fiat ? { fiat } : {}) })}`;
                         try {
                             await currentConversation.sendText(txMessage);
                         } catch (error) {
@@ -9173,7 +9184,7 @@
                         type: 'success',
                         duration: 8000,
                         title: '¡Transacción Enviada!',
-                        body: `Monto: ${amount}. Tocá para verla en el explorador.`,
+                        body: `Monto: ${amount}${fiat ? ` (≈ ${cwFiatTxt(fiat.monto, fiat.iso)})` : ''}. Tocá para verla en el explorador.`,
                         onClick: () => window.open(etherscanUrl, '_blank')
                     });
 
@@ -21601,6 +21612,14 @@
                 return lang === 'en' ? 'en-US' : lang === 'fr' ? 'fr-FR' : 'es-AR';
             }
 
+            // Un monto en moneda local (ARS…) para recibos y envío: «$ 20.000 ARS», «$ 18,50 ARS».
+            function cwFiatTxt(v, iso, conIso = true) {
+                let n;
+                try { n = Number(v).toLocaleString('es-AR', { style: 'currency', currency: iso, maximumFractionDigits: v >= 1000 ? 0 : 2 }); }
+                catch (e) { n = '$ ' + Number(v).toLocaleString('es-AR', { maximumFractionDigits: 2 }); }
+                return conIso ? `${n} ${iso}` : n;
+            }
+
             function cwFormatoMoneda(v, moneda) {
                 const loc = cwLocale();
                 if (moneda === 'ETH' || moneda === 'BTC') {
@@ -24482,6 +24501,13 @@
                     .replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
                 const montoMostrado = esc(txData.amount);
                 const simboloMostrado = esc(network.TOKEN_SYMBOL || network.NATIVE_SYMBOL);
+                // Equivalente en moneda local que adjuntó quien envió (P2P.me activo). Lo escribió el
+                // otro: sólo números y un código de 3 letras, y se dibuja escapado.
+                const f = txData.fiat;
+                const fiatOk = f && /^[A-Z]{3}$/.test(String(f.iso)) && Number.isFinite(+f.monto) && +f.monto > 0 && +f.monto < 1e13
+                    && Number.isFinite(+f.dolar) && +f.dolar > 0 && +f.dolar < 1e9;
+                const fiatHTML = fiatOk ? `<p class="text-sm text-gray-300 mt-0.5">≈ ${esc(cwFiatTxt(+f.monto, f.iso))}</p>
+                    <p class="text-[11px] text-gray-400">${esc(t('env_dolar_p2p', { v: cwFiatTxt(+f.dolar, f.iso, false) }))} · ${esc(t('env_al_enviar'))}</p>` : '';
 
                 let title, amountColor, icon, actionButtonHTML = '', verificationBadge = '';
                 const hashValido = typeof txData.txHash === 'string' && /^0x[0-9a-fA-F]{64}$/.test(txData.txHash);
@@ -24526,6 +24552,7 @@
                         <div class="flex-grow">
                             <p class="font-semibold text-gray-200">${title}</p>
                             <p class="text-2xl font-bold ${amountColor}">${montoMostrado} <span class="text-lg text-gray-400">${simboloMostrado}</span></p>
+                            ${fiatHTML}
                         </div>
                     </div>
                     ${verificationBadge}
@@ -28839,6 +28866,8 @@
                     "env_dolar_p2p": "dólar P2P.me {v}",
                     "env_de_hace": "de hace {n}",
                     "env_se_envia": "se envía esto",
+                    "env_en_pesos": "En pesos",
+                    "env_al_enviar": "al enviar",
                     "install_pwa_cancelled": "Instalación cancelada.",
                     "install_pwa_done": "Instalada — mirá tu pantalla de inicio.",
                     "brand_support_cta": "Apoyá el proyecto",
@@ -29839,6 +29868,8 @@
                     "env_dolar_p2p": "P2P.me dollar {v}",
                     "env_de_hace": "{n} old",
                     "env_se_envia": "this is what is sent",
+                    "env_en_pesos": "In pesos",
+                    "env_al_enviar": "at send time",
                     "install_pwa_cancelled": "Install cancelled.",
                     "install_pwa_done": "Installed — check your home screen.",
                     "brand_support_cta": "Support the project",
@@ -30839,6 +30870,8 @@
                     "env_dolar_p2p": "dollar P2P.me {v}",
                     "env_de_hace": "d'il y a {n}",
                     "env_se_envia": "c'est ce qui part",
+                    "env_en_pesos": "En pesos",
+                    "env_al_enviar": "à l'envoi",
                     "install_pwa_cancelled": "Installation annulée.",
                     "install_pwa_done": "Installée — voir l'écran d'accueil.",
                     "brand_support_cta": "Soutenir le projet",

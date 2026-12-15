@@ -81,6 +81,14 @@ try {
   await ev(`document.getElementById('recipientAddress').value = '0x000000000000000000000000000000000000dEaD'; true`);
   ok(await ev(`document.getElementById('sendForm').checkValidity()`), 'el formulario es válido en modo pesos');
   await foto('envio-pesos');
+  // Confirmación previa: también en pesos (se cancela, no se envía nada).
+  await ev(`document.getElementById('sendForm').requestSubmit(); true`);
+  await esperar(`!document.getElementById('confirmTxModal').classList.contains('hidden')`, 10000, 'confirmación').catch(async e => { console.log('txStatus:', await ev(txt('txStatus')), 'offline:', await ev('isOffline')); throw e; });
+  const conf = await ev(txt('confirmTxDetails'));
+  ok(/En pesos: ≈ \$\s?20\.000 ARS \(dólar P2P\.me \$\s?1\.500\)/.test(conf), 'la confirmación muestra los pesos', conf.slice(-70));
+  ok(await ev(`JSON.stringify(window.cwEnvioFiatRecibo('13.333333'))`) === JSON.stringify({ iso: 'ARS', monto: 20000, dolar: 1500 }), 'el recibo lleva los pesos que escribió (20000) y el dólar');
+  await foto('envio-confirmacion');
+  await ev(`document.getElementById('cancelConfirmTxBtn').click(); true`);
   await escribir('amountFiat', '');
   ok(!await ev(`document.getElementById('sendForm').checkValidity()`), 'pesos vacío: no deja enviar');
   await escribir('amountFiat', '20000');
@@ -126,6 +134,22 @@ try {
   await sleep(1500);
   ok(!await ev(vis('amountEq')) && !await ev(vis('amountSufijo')) && !await ev(vis('amountFiat')), 'sin P2P.me activo, el envío queda como antes');
   ok(await ev(`document.getElementById('amount').required`), '…con el monto obligatorio como siempre');
+  // Tarjeta del pago en el chat (lo que ve quien recibe).
+  const RED = `{ TOKEN_CHAIN_NAME: 'USDC on Base', TOKEN_CHAINID: '8453', EXPLORER: 'https://basescan.org/', TOKEN_SYMBOL: 'USDC', TOKEN_ADDRESS: '0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913' }`;
+  await ev(`(() => { const d = document.createElement('div'); d.id = '__tarjetas'; d.style.cssText = 'position:fixed;inset:0;z-index:999;background:#111827;padding:16px;display:flex;flex-direction:column;gap:12px';
+    d.innerHTML = createTransactionCard({ type: 'send', amount: 13.333333, txHash: '0x' + 'a'.repeat(64), network: ${RED}, fiat: { iso: 'ARS', monto: 20000, dolar: 1500 } }, 'received')
+      + createTransactionCard({ type: 'send', amount: 13.333333, txHash: '0x' + 'b'.repeat(64), network: ${RED}, fiat: { iso: 'ARS', monto: 20000, dolar: 1500 } }, 'sent')
+      + '<div id="__mala">' + createTransactionCard({ type: 'send', amount: 1, network: ${RED}, fiat: { iso: '<img src=x onerror=window.__xss=1>', monto: '1e3', dolar: 1 } }, 'received') + '</div>'
+      + '<div id="__vieja">' + createTransactionCard({ type: 'send', amount: 1, network: ${RED} }, 'received') + '</div>';
+    document.body.appendChild(d); return true; })()`);
+  const tarjeta = (await ev(`document.getElementById('__tarjetas').innerText`)).replace(/\s+/g, ' ');
+  ok(/Recibiste 13\.333333 USDC ≈ \$\s?20\.000 ARS dólar P2P\.me \$\s?1\.500 · al enviar/.test(tarjeta), 'la tarjeta recibida dice ≈ $ 20.000 ARS y a qué dólar', tarjeta.slice(0, 110));
+  ok(/Enviaste 13\.333333 USDC ≈ \$\s?20\.000 ARS/.test(tarjeta), 'la enviada también');
+  await sleep(300);
+  ok(!await ev(`!!window.__xss || !!document.querySelector('#__mala img')`) && !/ARS|≈/.test(await ev(`document.getElementById('__mala').innerText`)), 'un fiat trucho no se dibuja ni ejecuta nada');
+  ok(!/≈/.test(await ev(`document.getElementById('__vieja').innerText`)), 'un pago sin pesos (versiones viejas) se ve como siempre');
+  await foto('envio-tarjetas');
+  await ev(`document.getElementById('__tarjetas').remove(); true`);
   ok(errores.length === 0, 'sin excepciones en la página', errores.join(' | '));
 } catch (e) { ok(false, 'el test se cortó', e.message); console.log(await ev(`JSON.stringify({ red: optionsList[currentTokenIndex].TOKEN_CHAIN_NAME, suf: document.getElementById('amountSufijo').textContent, eq: document.getElementById('amountEq').className, clave: cwClavePrecio(optionsList[currentTokenIndex]) })`).catch(x => x.message)); }
 chrome.kill();
