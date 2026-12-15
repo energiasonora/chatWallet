@@ -70,6 +70,62 @@ const MULTICALL3_ABI = [
 ];
 const GAS_ATOMICO = 145000n;
 
+// ── Venta de gas a precio de costo ─────────────────────────────────────────
+// Quien tiene USDC en Base y 0 ETH no puede pagar un QR con P2P.me: la orden la tiene que
+// mandar SU dirección (el contrato toma msg.sender como dueño), así que transmitirla por él no
+// sirve. Lo que sí se puede: venderle un poco de ETH cobrado en USDC por ERC-3009, sin que tenga
+// que mandar nada. Una sola transacción por Multicall3.aggregate3Value: el USDC entra al relayer
+// y el ETH sale a quien pagó, o no pasa ninguna de las dos.
+// Precio (decisión de xunorus, 15/12/2026): el COSTO —el ETH al precio del oráculo de Chainlink
+// más el gas de esta transacción— y una comisión chica y a la vista por el servicio: 10 % del
+// costo con un mínimo de 0,02 USDC (configurable). Cubre reponer ETH, la variación de precio y
+// las ventas que fallan en la simulación.
+// No es un surtidor ni un cambio barato: monto fijo, sólo a quien tiene menos de eso, simulado
+// antes de gastar.
+const GAS_VENTA_GAS = 110000n;   // transferWithAuthorization + envío de ETH, por Multicall3
+
+// Configuración de la venta de gas: se cambia desde el panel uso.chatwallet.org (POST
+// /api/relay/config, con el token de admin) sin reiniciar. Se lee del archivo en cada cotización;
+// lo que falte sale de las variables de entorno.
+const CONFIG = process.env.RELAY_CONFIG || new URL('./config.json', import.meta.url).pathname;
+const CONFIG_BASE = {
+    ventaGas: true,                                                     // pausar sin apagar el relayer
+    gasVentaWei: process.env.GAS_VENTA_WEI || '100000000000000',        // 0,0001 ETH ≈ 4 pagos de QR
+    comisionBps: Number(process.env.GAS_VENTA_COMISION_BPS || 1000),    // 10 %
+    comisionMin: process.env.GAS_VENTA_COMISION_MIN || '20000',         // 0,02 USDC
+};
+export function leerConfig() {
+    try { return { ...CONFIG_BASE, ...JSON.parse(fs.readFileSync(CONFIG, 'utf8')) }; }
+    catch { return { ...CONFIG_BASE }; }
+}
+// Límites duros: un dedazo en el panel no puede regalar ETH ni cobrar un disparate.
+export function validarConfig(c) {
+    const err = m => Object.assign(new Error(m), { statusCode: 400 });
+    const out = {};
+    if ('ventaGas' in c) { if (typeof c.ventaGas !== 'boolean') throw err('ventaGas: sí o no'); out.ventaGas = c.ventaGas; }
+    if ('gasVentaWei' in c) {
+        let w; try { w = BigInt(String(c.gasVentaWei)); } catch { throw err('gasVentaWei: un entero en wei'); }
+        if (w < 10n ** 13n || w > 10n ** 15n) throw err('ETH por venta: entre 0,00001 y 0,001');
+        out.gasVentaWei = w.toString();
+    }
+    if ('comisionBps' in c) {
+        const b = Number(c.comisionBps);
+        if (!Number.isInteger(b) || b < 0 || b > 5000) throw err('comisión: entre 0 % y 50 %');
+        out.comisionBps = b;
+    }
+    if ('comisionMin' in c) {
+        let m; try { m = BigInt(String(c.comisionMin)); } catch { throw err('comisionMin: un entero en micro-USDC'); }
+        if (m < 0n || m > 1_000_000n) throw err('mínimo: entre 0 y 1 USDC');
+        out.comisionMin = m.toString();
+    }
+    return out;
+}
+const FEED_ETH_USD = { 8453: '0x71041dddad3595F9CEd3DcCFBe3D1F4b0a16Bb70' };   // Chainlink ETH/USD en Base, 8 decimales
+const FEED_VIEJO_S = 3 * 3600;   // el feed de ETH/USD en Base late cada 20 min: 3 h sin moverse es un feed roto
+const MULTICALL3_VALOR_ABI = [
+    "function aggregate3Value((address target, bool allowFailure, uint256 value, bytes callData)[] calls) payable returns ((bool success, bytes returnData)[])"
+];
+
 // ── Contabilidad ───────────────────────────────────────────────────────────
 // A propósito NO se guardan direcciones ni hashes de transacción. El relayer ve quién paga y
 // quién cobra; escribirlo en un archivo convertiría este servicio en la base de datos de
@@ -153,6 +209,43 @@ export async function cotizar(chainId, simbolo) {
              operacionesRestantes: porOperacion > 0n ? Number(saldo / porOperacion) : 0 };
 }
 
+// Cuánto USDC cuesta el ETH de una venta (config.gasVentaWei): costo + comisión. `para` (opcional): si ya tiene ETH de sobra
+// no se le vende, y se dice.
+export async function cotizarGas(chainId, para) {
+    const err = (m, c = 400) => Object.assign(new Error(m), { statusCode: c });
+    const feed = FEED_ETH_USD[chainId], t = TOKENS[chainId]?.USDC;
+    if (!feed || !t) throw err('la venta de gas sólo está en Base');
+    const cfg = leerConfig();
+    if (!cfg.ventaGas) throw err('la venta de gas está pausada', 503);
+    const GAS_VENTA_WEI = BigInt(cfg.gasVentaWei);
+    const prov = proveedor(chainId);
+    const oraculo = new ethers.Contract(feed, ['function latestRoundData() view returns (uint80,int256,uint256,uint256,uint80)'], prov);
+    const [ronda, fee, bloque] = await Promise.all([oraculo.latestRoundData(), prov.getFeeData(), prov.getBlock('latest')]);
+    const precio8 = BigInt(ronda[1]), cuando = Number(ronda[3]);
+    if (precio8 <= 0n || Number(bloque.timestamp) - cuando > FEED_VIEJO_S) throw err('sin precio del ETH confiable ahora', 503);
+    const precioGas = fee.maxFeePerGas || fee.gasPrice || 0n;
+    const gasWei = precioGas * GAS_VENTA_GAS * MARGEN / 100n;
+    // wei × (USD×1e8) / 1e18 / 1e8 × 1e6 = wei × precio8 / 1e20, redondeado hacia arriba al micro-USDC.
+    const totalWei = GAS_VENTA_WEI + gasWei;
+    const costo = (totalWei * precio8 + 10n ** 20n - 1n) / 10n ** 20n;
+    const porc = (costo * BigInt(cfg.comisionBps) + 9999n) / 10000n;
+    const minimo = BigInt(cfg.comisionMin);
+    const comision = porc > minimo ? porc : minimo;
+    const usdc = costo + comision;
+    let saldo = 0n, tiene = null;
+    try { const r = direccionRelayer(); if (r) saldo = await prov.getBalance(r); } catch { }
+    if (para && ethers.isAddress(para)) { try { tiene = await prov.getBalance(para); } catch { } }
+    return { chainId, token: t.addr, decimales: t.dec, relayer: direccionRelayer(),
+             eth: GAS_VENTA_WEI.toString(), ethLegible: ethers.formatEther(GAS_VENTA_WEI),
+             usdc: usdc.toString(), usdcLegible: ethers.formatUnits(usdc, t.dec),
+             costo: costo.toString(), costoLegible: ethers.formatUnits(costo, t.dec),
+             comision: comision.toString(), comisionLegible: ethers.formatUnits(comision, t.dec),
+             precioEthUsd: Number(precio8) / 1e8, gasRelayerWei: gasWei.toString(),
+             // Tiene que poder entregar y además pagar la transacción, con resto para otras.
+             fondeado: saldo >= GAS_VENTA_WEI * 2n + precioGas * GAS_VENTA_GAS * 3n,
+             leCorresponde: tiene === null ? null : tiene < GAS_VENTA_WEI / 2n };   // le queda menos de la mitad
+}
+
 // Valida la forma del pedido SIN tocar la cadena. Separado a propósito: es lo que se puede
 // testear sin red, y es donde vive la defensa contra el abuso.
 export function validarPedido(cuerpo, cotizacion) {
@@ -195,6 +288,67 @@ app.get('/api/relay/info', limitar, async (req, res) => {
         const simbolo = String(req.query.simbolo || 'USDC');
         res.json(await cotizar(chainId, simbolo));
     } catch (e) { res.status(e.statusCode || 500).json({ error: e.message }); }
+});
+
+app.get('/api/relay/gas', limitar, async (req, res) => {
+    try { res.json(await cotizarGas(Number(req.query.chainId || 8453), String(req.query.para || ''))); }
+    catch (e) { res.status(e.statusCode || 500).json({ error: e.message }); }
+});
+
+// Valida el pedido de gas contra la cotización, sin tocar la cadena (testeable sin red).
+export function validarPedidoGas(cuerpo, cot) {
+    const err = m => Object.assign(new Error(m), { statusCode: 400 });
+    const a = cuerpo?.pago;
+    if (!a) throw err('falta la autorización de pago');
+    for (const k of ['from', 'to', 'value', 'validAfter', 'validBefore', 'nonce', 'v', 'r', 's'])
+        if (a[k] === undefined || a[k] === null) throw err(`a la autorización le falta ${k}`);
+    if (!ethers.isAddress(a.from) || !ethers.isAddress(a.to)) throw err('direcciones inválidas');
+    if (!cot.relayer || a.to.toLowerCase() !== cot.relayer.toLowerCase()) throw err('el pago tiene que ir a la dirección del relayer');
+    if (BigInt(a.value) < BigInt(cot.usdc)) throw err(`no alcanza: el gas cuesta ${cot.usdc}, vino ${a.value}`);
+    if (BigInt(a.value) > BigInt(cot.usdc) * 2n) throw err('el pago es mucho mayor que el precio');   // un error de la app no cobra el doble
+    if (cot.leCorresponde === false) throw err('ya tenés ETH suficiente para el gas');
+    return true;
+}
+
+app.post('/api/relay/gas', limitar, async (req, res) => {
+    const chainId = Number(req.body?.chainId || 8453);
+    try {
+        const de = req.body?.pago?.from;
+        const cot = await cotizarGas(chainId, de);
+        if (!cot.fondeado) {
+            anotar({ tipo: 'gas', chainId, simbolo: 'USDC', ok: false, motivo: 'sin-gas' });
+            return res.status(503).json({ error: 'el relayer no tiene gas para vender ahora' });
+        }
+        try { validarPedidoGas(req.body, cot); }
+        catch (e) { anotar({ tipo: 'gas', chainId, simbolo: 'USDC', ok: false, motivo: 'rechazado' }); throw e; }
+        const a = req.body.pago;
+        const w = firmante(chainId);
+        const iface = new ethers.Interface(ERC3009_ABI);
+        const dato = iface.encodeFunctionData('transferWithAuthorization',
+            [a.from, a.to, a.value, a.validAfter, a.validBefore, a.nonce, a.v, a.r, a.s]);
+        const mc = new ethers.Contract(MULTICALL3, MULTICALL3_VALOR_ABI, w);
+        const llamadas = [
+            { target: cot.token, allowFailure: false, value: 0n, callData: dato },
+            { target: a.from, allowFailure: false, value: BigInt(cot.eth), callData: '0x' },
+        ];
+        const GAS_VENTA_WEI = BigInt(cot.eth);
+        // Simular entero antes de gastar: firma mala, nonce usado o sin saldo → no se toca la cadena.
+        try { await mc.aggregate3Value.staticCall(llamadas, { value: GAS_VENTA_WEI }); }
+        catch (e) {
+            anotar({ tipo: 'gas', chainId, simbolo: 'USDC', ok: false, motivo: 'simulacion' });
+            return res.status(400).json({ error: 'la autorización no pasa la simulación',
+                                          detalle: String(e.shortMessage || e.message).slice(0, 200) });
+        }
+        const tx = await mc.aggregate3Value(llamadas, { value: GAS_VENTA_WEI, gasLimit: GAS_VENTA_GAS * 2n });
+        const rec = await tx.wait();
+        anotar({ tipo: 'gas', chainId, simbolo: 'USDC', ok: true, monto: String(a.value), comision: String(BigInt(a.value) - BigInt(cot.costo)),
+                 ethVendidoWei: GAS_VENTA_WEI.toString(), gas: rec.gasUsed.toString(),
+                 gasWei: (rec.gasUsed * (rec.gasPrice || 0n)).toString() });
+        res.json({ ok: true, tx: tx.hash, bloque: rec.blockNumber, eth: GAS_VENTA_WEI.toString() });
+    } catch (e) {
+        console.error('[relay/gas]', e);
+        res.status(e.statusCode || 500).json({ error: e.message });
+    }
 });
 
 app.post('/api/relay/erc3009', limitar, async (req, res) => {
@@ -299,6 +453,16 @@ function soloAdmin(req, res, next) {
 // deploy de chatwallet.org, y el relayer se puede mover de máquina sin dejar una página huérfana.
 app.get('/', soloAdmin, (req, res) => {
     res.sendFile(new URL('./panel.html', import.meta.url).pathname);
+});
+
+app.get('/api/relay/config', soloAdmin, (req, res) => res.json(leerConfig()));
+app.post('/api/relay/config', soloAdmin, (req, res) => {
+    try {
+        const nueva = { ...leerConfig(), ...validarConfig(req.body || {}) };
+        fs.writeFileSync(CONFIG, JSON.stringify(nueva, null, 2) + '\n');
+        console.log('[config]', JSON.stringify(nueva));
+        res.json(nueva);
+    } catch (e) { res.status(e.statusCode || 500).json({ error: e.message }); }
 });
 
 app.get('/api/relay/metricas', soloAdmin, async (req, res) => {

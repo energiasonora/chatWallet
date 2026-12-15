@@ -31,6 +31,14 @@ const ADMINS = (process.env.USO_ADMINS || '0xe14F241B23AC40487FAEDf68fFf2a6c6937
 const SECRETO = process.env.USO_SECRET || crypto.randomBytes(32).toString('hex');
 const POINTERS = process.env.USO_POINTERS || aqui('../backup-pointers.json');
 const LIBRO = process.env.USO_RELAY_LEDGER || aqui('../relay/libro.jsonl');
+// El relayer corre en la misma caja: su estado en vivo y su configuración se piden con su token de
+// admin (RELAY_ADMIN_TOKEN de su .env), que nunca sale de acá hacia el navegador.
+const RELAY_URL = process.env.USO_RELAY_URL || 'http://127.0.0.1:3200';
+const RELAY_ENV = process.env.USO_RELAY_ENV || aqui('../relay/.env');
+function tokenRelayer() {
+    if (process.env.USO_RELAY_TOKEN) return process.env.USO_RELAY_TOKEN;
+    try { return fs.readFileSync(RELAY_ENV, 'utf8').match(/^RELAY_ADMIN_TOKEN=(.*)$/m)?.[1].trim() || ''; } catch { return ''; }
+}
 const HISTORIAL = process.env.USO_HISTORIAL || aqui('./historial.jsonl');
 const UPLOAD_METRICS = process.env.USO_UPLOAD_METRICS || 'http://127.0.0.1:3100/metrics';
 const NTFY_STATS = process.env.USO_NTFY_STATS || 'https://ntfy.chatwallet.org/v1/stats';
@@ -121,12 +129,21 @@ function relayer(ahora) {
     } catch { return { operaciones: 0, sinLibro: true }; }
     const resumen = (fs_) => {
         const ok = fs_.filter(f => f.ok);
-        const suma = (campo) => ok.reduce((a, f) => a + BigInt(f[campo] || 0), 0n);
+        const suma = (campo, filas = ok) => filas.reduce((a, f) => a + BigInt(f[campo] || 0), 0n);
+        // Dos negocios distintos en el mismo libro: transmitir pagos sin gas y vender gas.
+        const gas = ok.filter(f => f.tipo === 'gas'), trans = ok.filter(f => f.tipo !== 'gas');
+        const motivos = {};
+        for (const f of fs_) if (!f.ok) motivos[f.motivo || '?'] = (motivos[f.motivo || '?'] || 0) + 1;
         return {
-            operaciones: ok.length, rechazadas: fs_.length - ok.length,
-            movidoUsdc: +(Number(suma('monto')) / 1e6).toFixed(2),
+            operaciones: ok.length, rechazadas: fs_.length - ok.length, motivos,
+            movidoUsdc: +(Number(suma('monto', trans)) / 1e6).toFixed(2),
             ganadoUsdc: +(Number(suma('comision')) / 1e6).toFixed(4),
             gastadoEth: ethers.formatEther(suma('gasWei')),
+            transmisiones: trans.length,
+            ventasGas: gas.length,
+            gasCobradoUsdc: +(Number(suma('monto', gas)) / 1e6).toFixed(4),
+            gasComisionUsdc: +(Number(suma('comision', gas)) / 1e6).toFixed(4),
+            gasVendidoEth: ethers.formatEther(suma('ethVendidoWei', gas)),
         };
     };
     return {
@@ -134,6 +151,24 @@ function relayer(ahora) {
         total: resumen(filas),
         ultimos30d: resumen(filas.filter(f => ahora - f.ts < 30 * DIA)),
     };
+}
+
+// El relayer en vivo: configuración, saldo y lo que cuesta hoy una carga de gas. Cada pedido falla
+// por separado (relayer viejo sin /config, sin token, RPC lento).
+async function relayerVivo() {
+    const token = tokenRelayer();
+    const leer = async (ruta, conToken) => {
+        try {
+            const r = await pedir(RELAY_URL + ruta, conToken ? { headers: { 'x-relay-token': token } } : {});
+            const j = await r.json().catch(() => ({}));
+            return r.ok ? j : { error: j.error || ('HTTP ' + r.status) };
+        } catch (e) { return { error: String(e.message).slice(0, 80) }; }
+    };
+    const [config, salud, cotizacion] = await Promise.all([
+        token ? leer('/api/relay/config', true) : { error: 'falta RELAY_ADMIN_TOKEN' },
+        leer('/api/relay/salud'), leer('/api/relay/gas?chainId=8453'),
+    ]);
+    return { config, salud, cotizacion };
 }
 
 // Suscriptores del blog por ChatWallet. Sólo cuentas: las direcciones no salen del worker.
@@ -310,11 +345,12 @@ async function juntar() {
     const ahora = Date.now();
     // Cada fuente falla por separado: que GitHub no conteste no puede dejar el panel en blanco.
     const probar = async (fn) => { try { return await fn(); } catch (e) { return { error: String(e.message).slice(0, 120) }; } };
-    const [r, s, a, rl, d, v, b, c] = await Promise.all([
+    const [r, s, a, rl, d, v, b, c, rv] = await Promise.all([
         probar(() => respaldos(ahora)), probar(subidas), probar(avisos),
         probar(() => relayer(ahora)), probar(descargas), probar(() => visitas(ahora)), probar(() => blog(ahora)),
-        probar(() => caja(ahora)),
+        probar(() => caja(ahora)), probar(relayerVivo),
     ]);
+    if (rl && !rl.error) rl.vivo = rv;
     const datos = { generado: new Date(ahora).toISOString(), respaldos: r, subidas: s, avisos: a,
                     relayer: rl, descargas: d, visitas: v, blog: b, caja: c, roadmap: leerRoadmap() };
     anotarFoto(datos);
@@ -392,6 +428,24 @@ app.get('/api/uso/datos', soloAdmin, async (req, res) => {
 app.get('/api/uso/caja', soloAdmin, (req, res) => {
     try { res.json(caja(Date.now())); }
     catch (e) { res.status(500).json({ error: e.message }); }
+});
+
+// Sólo el relayer en vivo (para refrescar después de guardar la configuración).
+app.get('/api/uso/relayer', soloAdmin, async (req, res) => {
+    try { res.json({ ...relayer(Date.now()), vivo: await relayerVivo() }); }
+    catch (e) { res.status(500).json({ error: e.message }); }
+});
+// Cambiar la venta de gas: el panel manda, el relayer valida (límites duros) y guarda.
+app.post('/api/uso/relayer/config', soloAdmin, async (req, res) => {
+    const token = tokenRelayer();
+    if (!token) return res.status(503).json({ error: 'falta RELAY_ADMIN_TOKEN en el .env del relayer' });
+    const { ventaGas, gasVentaWei, comisionBps, comisionMin } = req.body || {};
+    try {
+        const r = await pedir(RELAY_URL + '/api/relay/config', { method: 'POST',
+            headers: { 'content-type': 'application/json', 'x-relay-token': token },
+            body: JSON.stringify({ ventaGas, gasVentaWei, comisionBps, comisionMin }) });
+        res.status(r.status).json(await r.json().catch(() => ({ error: 'respuesta ilegible del relayer' })));
+    } catch (e) { res.status(502).json({ error: 'el relayer no contesta: ' + String(e.message).slice(0, 80) }); }
 });
 
 app.post('/api/uso/roadmap', soloAdmin, (req, res) => {

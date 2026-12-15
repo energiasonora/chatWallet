@@ -23240,6 +23240,70 @@
                 return e;
             }
 
+            // ── Gas para pagar: comprárselo al relayer con USDC (costo + comisión chica, a la vista) ──
+            // La orden de P2P.me la tiene que mandar tu dirección, y eso pide ETH de Base. Quien sólo
+            // tiene USDC firma UNA autorización ERC-3009 (sin gas) y el relayer le manda 0,0001 ETH en
+            // la misma transacción en que cobra: el ETH al precio del oráculo + el gas de esa
+            // transacción, más 10 % de servicio (mínimo 0,02). Ver relay/relay-server.mjs.
+            async function cwGasCotizar(para) {
+                const r = await withTimeout(fetch(`${RELAY_BASE}/api/relay/gas?chainId=8453&para=${encodeURIComponent(para || '')}`), 10000, 'relayer');
+                const j = await r.json().catch(() => ({}));
+                if (!r.ok) throw new Error(j.error || 'relayer no disponible');
+                return j;
+            }
+            // ¿Alcanza el ETH para un pago (~1,8 M de gas)? La misma reserva que exige cwP2pPagarQr.
+            async function cwGasAlcanza(prov, yo) {
+                const [eth, fee] = await Promise.all([prov.getBalance(yo), prov.getFeeData()]);
+                const reserva = (fee.maxFeePerGas ?? fee.gasPrice ?? 0n) * 2_200_000n;
+                return eth > 0n && eth >= reserva;
+            }
+            // `mostrado`: la cotización que vio y confirmó. Sale ESE número: si el precio subió desde
+            // entonces no se paga nada y se pide confirmar de nuevo; si bajó, igual sale lo confirmado.
+            async function cwGasComprar(firmante, mostrado) {
+                const prov = firmante.provider, yo = firmante.address;
+                const cot = await cwGasCotizar(yo);
+                if (cot.leCorresponde === false) return null;   // ya tiene: nada que comprar
+                if (!cot.fondeado) throw cwP2pError('SIN_GAS');
+                if (mostrado && BigInt(cot.usdc) > BigInt(mostrado.usdc)) throw Object.assign(cwP2pError('GAS_PRECIO', cot.usdcLegible), { cot });
+                const valor = mostrado && BigInt(mostrado.usdc) <= BigInt(cot.usdc) * 2n ? mostrado.usdc : cot.usdc;
+                const tok = new ethers.Contract(cot.token, ['function name() view returns (string)', 'function version() view returns (string)'], prov);
+                const dominio = { name: await tok.name(), version: await tok.version(), chainId: 8453, verifyingContract: cot.token };
+                const tipos = { TransferWithAuthorization: [
+                    { name: 'from', type: 'address' }, { name: 'to', type: 'address' }, { name: 'value', type: 'uint256' },
+                    { name: 'validAfter', type: 'uint256' }, { name: 'validBefore', type: 'uint256' }, { name: 'nonce', type: 'bytes32' }] };
+                // El vencimiento se mide con el reloj de la CADENA: un teléfono con la hora corrida
+                // firmaría una autorización ya vencida (o eterna).
+                const ahora = Number((await prov.getBlock('latest'))?.timestamp || Math.floor(Date.now() / 1000));
+                const msg = { from: yo, to: cot.relayer, value: valor, validAfter: 0,
+                              validBefore: ahora + 600, nonce: ethers.hexlify(ethers.randomBytes(32)) };
+                const sig = ethers.Signature.from(await firmante.signTypedData(dominio, tipos, msg));
+                const r = await fetch(`${RELAY_BASE}/api/relay/gas`, { method: 'POST', headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ chainId: 8453, pago: { ...msg, v: sig.v, r: sig.r, s: sig.s } }) });
+                const j = await r.json().catch(() => ({}));
+                if (!r.ok || !j.ok) throw cwP2pError('GAS_COMPRA', j.error || ('HTTP ' + r.status));
+                // El relayer contesta con la transacción ya confirmada; el RPC de acá puede ir un bloque atrás.
+                for (let i = 0; i < 30 && !(await cwGasAlcanza(prov, yo).catch(() => false)); i++) await new Promise(res => setTimeout(res, 1000));
+                return { tx: j.tx, usdc: cot.usdcLegible, eth: cot.ethLegible };
+            }
+            // La ficha: ¿hace falta gas y se puede comprar? → cwPayQrEstado.gas
+            //   null = alcanza · { cot } = falta y el relayer lo vende · { sinVenta } = falta y no hay quién venda
+            async function cwPayQrMirarGas(gen) {
+                let gas;
+                try {
+                    const prov = cwProveedor(CW_P2P_RPC, 8453);
+                    if (await cwGasAlcanza(prov, currentWallet.address)) gas = null;
+                    else {
+                        try {
+                            const cot = await cwGasCotizar(currentWallet.address);
+                            gas = cot.fondeado && cot.leCorresponde !== false ? { cot } : { sinVenta: true };
+                        } catch (e) { gas = { sinVenta: true }; }
+                    }
+                } catch (e) { gas = undefined; }   // sin red: el motor lo vuelve a mirar al pagar
+                if (gen !== cwPayQrGen) return;
+                cwPayQrEstado.gas = gas;
+                pintarCostoPayQr();
+            }
+
             // ECIES con el formato de eth-crypto, que es el que descifra el comerciante:
             // ECDH secp256k1 → SHA-512 → (llave AES-256-CBC | llave HMAC-SHA256); el sobre es
             // hex(iv 16 ‖ efímera comprimida 33 ‖ mac 32 ‖ cifrado). La llave del otro llega
@@ -23480,7 +23544,9 @@
                 const usdc = monto / precio.venta;
                 const fee = comision && usdc <= comision.umbral ? comision.fee : 0;
                 const cw = Math.ceil(usdc * Number(CW_COMISION_BPS) * 100) / 1e6;   // 0,5 %, al micro-USDC
-                return { usdc, fee, cw, total: usdc + fee + cw };
+                // Si falta ETH y el relayer lo vende, el gas sale del mismo saldo: entra en el total.
+                const gas = cwPayQrEstado.gas?.cot ? Number(cwPayQrEstado.gas.cot.usdcLegible) : 0;
+                return { usdc, fee, cw, gas, total: usdc + fee + cw + gas };
             }
             function cwPayQrUsdcTxt(v, info) {
                 const d = v < 1 ? 4 : 2;
@@ -23500,7 +23566,7 @@
                 if (!cwP2pPagoActivo()) { b.disabled = false; b.textContent = t('pay_qr_btn_activar'); }
                 else if (usdc === null) b.textContent = t('pay_qr_pay_btn_0');
                 // El toque que confirma el pago confirma también la comisión: tiene que decirla.
-                else if (cwPayQrPago.armado) b.textContent = t('pay_qr_confirm_btn_cw', { monto: cwPayQrFiatTxt(monto, info), usdc: cwPayQrUsdcTxt(cuenta.usdc + cuenta.fee, info), cw: cwPayQrUsdcTxt(cuenta.cw, info) });
+                else if (cwPayQrPago.armado) b.textContent = t(cuenta.gas ? 'pay_qr_confirm_btn_cw_gas' : 'pay_qr_confirm_btn_cw', { monto: cwPayQrFiatTxt(monto, info), usdc: cwPayQrUsdcTxt(cuenta.usdc + cuenta.fee, info), cw: cwPayQrUsdcTxt(cuenta.cw, info), gas: cwPayQrUsdcTxt(cuenta.gas || 0, info) });
                 else b.textContent = t('pay_qr_pay_btn', { n: cwPayQrUsdcTxt(usdc, info) });
             }
 
@@ -23549,6 +23615,15 @@
                     try { await withTimeout(prov.getBlockNumber(), 5000, 'rpc'); }
                     catch (e) { prov = cwProveedor(CW_RPC_REPUESTO['8453'], 8453); }
                     const firmante = currentWallet.connect(prov);
+                    // Sin ETH para el gas: primero se compra (ya estaba en el total que confirmó) y sigue.
+                    if (cwPayQrEstado.gas?.cot) {
+                        cwPayQrProgreso(t('pay_qr_p_gas', { eth: cwPayQrEstado.gas.cot.ethLegible.replace('.', ','), usdc: cwPayQrUsdcTxt(Number(cwPayQrEstado.gas.cot.usdcLegible), info) }));
+                        let g;
+                        try { g = await cwGasComprar(firmante, cwPayQrEstado.gas.cot); }
+                        catch (e) { if (e.cot) { cwPayQrEstado.gas = { cot: e.cot }; pintarCostoPayQr(); } throw e; }
+                        if (g) reg.gasTx = g.tx;
+                        cwPayQrEstado.gas = null;
+                    }
                     fin = await cwP2pPagarQr({
                         firmante, iso: info.iso, qr, fiat6: ethers.parseUnits(monto.toFixed(2), 6),
                         cortar: () => cwPayQrPago.cortar,
@@ -23576,6 +23651,8 @@
                     console.warn('cwPayQrPagar:', e);
                     const porCodigo = {
                         SIN_SALDO: () => t('pay_qr_e_saldo'), SIN_GAS: () => t('pay_qr_e_gas'),
+                        GAS_COMPRA: () => t('pay_qr_e_gas_compra', { e: String(e.message).replace(/^GAS_COMPRA: /, '') }),
+                        GAS_PRECIO: () => t('pay_qr_e_gas_precio', { n: cwPayQrUsdcTxt(Number(e.cot.usdcLegible), info) }),
                         SOBRE_LIMITE: () => t('pay_qr_e_limite'), SIN_COMERCIANTES: () => t('pay_qr_e_comerciantes'),
                     }[e.codigo];
                     // Si la orden ya estaba abierta y el QR no salió, vence sola sin mover USDC. Si el
@@ -23790,6 +23867,8 @@
                     elFee.textContent = !cuenta ? '' : cuenta.fee
                         ? t('pay_qr_fee_cw', { usdc: fmt(cuenta.usdc), fee: fmt(cuenta.fee), cw: fmt(cuenta.cw) })
                         : t('pay_qr_fee_cw0', { usdc: fmt(cuenta.usdc), cw: fmt(cuenta.cw) });
+                    if (cuenta?.gas) { const gc = cwPayQrEstado.gas.cot;
+                        elFee.textContent += ' ' + t('pay_qr_fee_gas', { eth: gc.ethLegible.replace('.', ','), usdc: fmt(cuenta.gas), costo: fmt(Number(gc.costoLegible || gc.usdcLegible)), com: fmt(Number(gc.comisionLegible || 0)) }); }
                     elFee.classList.toggle('hidden', !cuenta);
                 }
                 if (usdc === null) {
@@ -23882,6 +23961,7 @@
                     cwSaldoDe(usdcBase, currentWallet.address)
                         .then(v => { if (gen === cwPayQrGen) { cwPayQrEstado.saldo = v; pintarCostoPayQr(); } })
                         .catch(() => { if (gen === cwPayQrGen) { cwPayQrEstado.saldo = null; pintarCostoPayQr(); } });
+                    cwPayQrMirarGas(gen);
                 }
                 const entrada = el('payQrAmountInput');
                 if (el('payQrAmount')) {
@@ -29192,6 +29272,11 @@
                     "p2p_ret_fallo": "No se pudo recuperar el USDC ahora. Probá más tarde.",
                     "pay_qr_fee_cw": "{usdc} USDC + {fee} de comisión del protocolo + {cw} de ChatWallet (0,5 %, solo si se completa)",
                     "pay_qr_fee_cw0": "{usdc} USDC + {cw} de ChatWallet (0,5 %, solo si se completa)",
+                    "pay_qr_fee_gas": "+ gas: te falta ETH en Base, se cargan {eth} ETH por {usdc} USDC ({costo} de costo + {com} del servicio).",
+                    "pay_qr_confirm_btn_cw_gas": "Confirmar {monto}: {usdc} USDC + {cw} de ChatWallet + {gas} de gas",
+                    "pay_qr_p_gas": "Cargando gas: {eth} ETH por {usdc} USDC…",
+                    "pay_qr_e_gas_compra": "No se pudo cargar el gas ({e}). No se pagó nada.",
+                    "pay_qr_e_gas_precio": "El costo del gas cambió: ahora es {n} USDC. Revisalo y tocá Pagar de nuevo. No se pagó nada.",
                     "pay_qr_btn_activar": "Pagar con USDC (experimental)",
                     "p2p_act_title": "Pagar QR con USDC",
                     "p2p_act_intro": "Un comerciante de la red P2P.me le paga al comercio en pesos y cobra tus USDC en Base. El comercio recibe pesos como siempre.",
@@ -30194,6 +30279,11 @@
                     "p2p_ret_fallo": "The USDC couldn't be recovered now. Try later.",
                     "pay_qr_fee_cw": "{usdc} USDC + {fee} protocol fee + {cw} ChatWallet (0.5%, only if it completes)",
                     "pay_qr_fee_cw0": "{usdc} USDC + {cw} ChatWallet (0.5%, only if it completes)",
+                    "pay_qr_fee_gas": "+ gas: you have no ETH on Base, {eth} ETH is loaded for {usdc} USDC ({costo} cost + {com} service).",
+                    "pay_qr_confirm_btn_cw_gas": "Confirm {monto}: {usdc} USDC + {cw} ChatWallet + {gas} gas",
+                    "pay_qr_p_gas": "Loading gas: {eth} ETH for {usdc} USDC…",
+                    "pay_qr_e_gas_compra": "Could not load the gas ({e}). Nothing was paid.",
+                    "pay_qr_e_gas_precio": "The gas cost changed: it is now {n} USDC. Check it and tap Pay again. Nothing was paid.",
                     "pay_qr_btn_activar": "Pay with USDC (experimental)",
                     "p2p_act_title": "Pay QR codes with USDC",
                     "p2p_act_intro": "A merchant from the P2P.me network pays the shop in pesos and takes your USDC on Base. The shop gets pesos as usual.",
@@ -31196,6 +31286,11 @@
                     "p2p_ret_fallo": "Impossible de récupérer les USDC maintenant. Réessaie plus tard.",
                     "pay_qr_fee_cw": "{usdc} USDC + {fee} de commission du protocole + {cw} pour ChatWallet (0,5 %, seulement s'il aboutit)",
                     "pay_qr_fee_cw0": "{usdc} USDC + {cw} pour ChatWallet (0,5 %, seulement s'il aboutit)",
+                    "pay_qr_fee_gas": "+ gas : il te manque de l'ETH sur Base, on charge {eth} ETH pour {usdc} USDC ({costo} de coût + {com} de service).",
+                    "pay_qr_confirm_btn_cw_gas": "Confirmer {monto} : {usdc} USDC + {cw} pour ChatWallet + {gas} de gas",
+                    "pay_qr_p_gas": "Chargement du gas : {eth} ETH pour {usdc} USDC…",
+                    "pay_qr_e_gas_compra": "Impossible de charger le gas ({e}). Rien n'a été payé.",
+                    "pay_qr_e_gas_precio": "Le coût du gas a changé : il est maintenant de {n} USDC. Vérifie et touche Payer à nouveau. Rien n'a été payé.",
                     "pay_qr_btn_activar": "Payer en USDC (expérimental)",
                     "p2p_act_title": "Payer des QR en USDC",
                     "p2p_act_intro": "Un marchand du réseau P2P.me paie le commerce en pesos et encaisse tes USDC sur Base. Le commerce reçoit des pesos comme d'habitude.",

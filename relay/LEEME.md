@@ -49,6 +49,22 @@ en vez de fingir que es lo mismo.
     GET  /api/relay/salud
     GET  /api/relay/info?chainId=8453&simbolo=USDC   → comisión y dirección del relayer
     POST /api/relay/erc3009                          → {chainId, simbolo, pago, comision}
+    GET  /api/relay/gas?chainId=8453&para=0x…        → cotización de una carga de gas
+    POST /api/relay/gas                              → {chainId, pago}  (vende el gas)
+    GET/POST /api/relay/config                       → venta de gas (con x-relay-token)
+
+## Venta de gas (desde 3.150)
+
+Quien tiene USDC en Base y 0 ETH no puede pagar un QR por P2P.me: la orden la tiene que
+mandar su propia cuenta. El relayer le vende 0,0001 ETH (≈ cuatro pagos) cobrados en USDC por
+ERC-3009, en **una** transacción `Multicall3.aggregate3Value`: entra el USDC y sale el ETH, o
+nada. Precio = costo (ETH al oráculo de Chainlink + el gas de esa transacción) + comisión del
+servicio (10 %, mínimo 0,02 USDC). Sólo a quien tiene menos de la mitad de una carga, y simulado
+antes de gastar. La app lo cobra al precio que mostró; si subió, vuelve a preguntar.
+
+La configuración (pausar, ETH por carga, comisión y mínimo) se cambia desde el panel
+uso.chatwallet.org sin reiniciar y queda en `config.json` (fuera de git). El relayer pone
+límites duros: carga entre 0,00001 y 0,001 ETH, comisión ≤ 50 %, mínimo ≤ 1 USDC.
 
 ## Probar
 
@@ -56,6 +72,10 @@ Contra un fork de Base con USDC real:
 
     anvil --fork-url https://mainnet.base.org --port 8545
     RPC_8453=http://127.0.0.1:8545 node test-relay.mjs
+
+Venta de gas (levanta su propio anvil):
+
+    ./run-test-gas.sh
 
 ## Trampa medida
 

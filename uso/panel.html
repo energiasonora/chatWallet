@@ -609,13 +609,7 @@ function pintarUso(d) {
         h += '<p class="tenue">Las direcciones no se muestran: el panel sólo cuenta. «Enviado a» incluye los intentos a direcciones sin XMTP.</p>';
     }
 
-    h += '<h2>Relayer (pagos sin gas)</h2>';
-    const l = d.relayer;
-    if (l.error) h += falla(l);
-    else if (l.sinLibro) h += '<p class="tenue">Todavía no hay operaciones registradas.</p>';
-    else h += `<div class="rejilla">${dato(l.total.operaciones, 'operaciones, en total')}${dato(l.ultimos30d.operaciones, 'operaciones, 30 días')}
-        ${dato(l.total.movidoUsdc, 'USDC movidos')}${dato(l.total.ganadoUsdc, 'USDC de comisión')}${dato(l.total.rechazadas, 'rechazadas')}</div>
-        <p class="tenue">Desde ${esc(l.desde || '—')}. Gas gastado: ${esc(l.total.gastadoEth)} ETH.</p>`;
+    h += `<h2>Relayer (pagos sin gas y venta de gas)</h2><div id="relayerSec">${htmlRelayer(d.relayer)}</div>`;
 
     h += '<h2>Nodo propio</h2><div class="rejilla">';
     const s = d.subidas, a = d.avisos;
@@ -627,6 +621,78 @@ function pintarUso(d) {
     h += '<h2>Lo que este panel no puede ver</h2><p class="tenue">Wallets que no usan el chat, pagos de QR por P2P.me (en cadena no se distinguen de los de la app oficial) y cuántos teléfonos tienen la app instalada.</p>';
     $('vUso').innerHTML = h;
 }
+
+// ── Relayer: estadísticas + configuración de la venta de gas ────────────────
+// El relayer de la caja hace dos cosas: transmite pagos de USDC sin gas (stealth) y le vende
+// 0,0001 ETH en Base a quien sólo tiene USDC, para que pueda pagar un QR por P2P.me. La venta
+// se configura acá; el relayer valida los límites (comisión ≤ 50 %, ETH ≤ 0,001, mínimo ≤ 1 USDC).
+const usdcTxt = (v) => Number(v || 0).toLocaleString('es-AR', { maximumFractionDigits: 4 });
+function htmlRelayer(l) {
+    if (!l) return '<p class="tenue">Sin datos.</p>';
+    if (l.error) return falla(l);
+    let h = '';
+    const v = l.vivo || {}, sal = v.salud || {}, cot = v.cotizacion || {}, cfg = v.config || {};
+    // En vivo: lo que importa para que siga andando.
+    const ethBase = sal.saldoPorRed?.['8453'];
+    h += '<div class="rejilla">';
+    h += dato(ethBase != null ? ethBase + ' ETH' : '—', 'saldo del relayer en Base');
+    if (!cot.error) h += dato(`${cot.ethLegible} ETH = ${usdcTxt(cot.usdcLegible)} USDC`, `una carga de gas hoy (${usdcTxt(cot.costoLegible)} costo + ${usdcTxt(cot.comisionLegible)} servicio)`);
+    else h += dato(/pausada/.test(cot.error) ? 'pausada' : '—', 'venta de gas');
+    if (cot.precioEthUsd) h += dato('US$ ' + num(Math.round(cot.precioEthUsd)), 'ETH según Chainlink');
+    if (ethBase != null && cot.eth) h += dato(Math.floor(Number(ethBase) / (Number(cot.ethLegible) * 1.05)), 'cargas de gas que puede vender con el saldo');
+    h += '</div>';
+    if (sal.error) h += falla({ error: 'relayer: ' + sal.error });
+
+    if (l.sinLibro) h += '<p class="tenue">Todavía no hay operaciones registradas.</p>';
+    else {
+        const t = l.total, m = l.ultimos30d;
+        h += `<div class="rejilla" style="margin-top:10px">${dato(t.ventasGas ?? 0, 'cargas de gas vendidas')}${dato(m.ventasGas ?? 0, 'cargas de gas, 30 días')}
+            ${dato(usdcTxt(t.gasComisionUsdc) + ' USDC', 'ganado por servicio de gas')}${dato((t.gasVendidoEth ?? '0') + ' ETH', 'ETH vendido')}
+            ${dato(t.transmisiones ?? t.operaciones, 'pagos sin gas transmitidos')}${dato(usdcTxt(t.movidoUsdc) + ' USDC', 'movidos en esos pagos')}
+            ${dato(usdcTxt(t.ganadoUsdc) + ' USDC', 'comisiones, en total')}${dato(t.rechazadas, 'pedidos rechazados')}</div>`;
+        const motivos = Object.entries(t.motivos || {}).map(([k, n]) => `${k}: ${n}`).join(' · ');
+        h += `<p class="tenue">Desde ${esc(l.desde || '—')}. Gas gastado: ${esc(t.gastadoEth)} ETH.${motivos ? ' Rechazos por motivo: ' + esc(motivos) + '.' : ''} Sin direcciones: el libro sólo cuenta.</p>`;
+    }
+
+    // Configuración.
+    if (cfg.error) return h + `<p class="falla">No se puede configurar: ${esc(cfg.error)}${/HTTP 404/.test(cfg.error) ? ' (el relayer de la caja es una versión anterior: falta instalar el nuevo)' : ''}</p>`;
+    const eth = Number(cfg.gasVentaWei) / 1e18, pct = Number(cfg.comisionBps) / 100, min = Number(cfg.comisionMin) / 1e6;
+    h += `<form id="relCfg" class="caja" style="margin-top:12px"><style>#relCfg .rejilla label{display:block;margin-bottom:4px}#relCfg .rejilla input{width:100%;box-sizing:border-box}</style>
+        <label style="display:flex;gap:8px;align-items:center;margin-bottom:10px"><input type="checkbox" id="rcActiva" ${cfg.ventaGas ? 'checked' : ''}> Vender gas a quien sólo tiene USDC</label>
+        <div class="rejilla">
+            <div><label for="rcEth">ETH por carga</label><input id="rcEth" type="number" step="0.00001" min="0.00001" max="0.001" value="${esc(eth)}"></div>
+            <div><label for="rcPct">Comisión del servicio (%)</label><input id="rcPct" type="number" step="0.5" min="0" max="50" value="${esc(pct)}"></div>
+            <div><label for="rcMin">Comisión mínima (USDC)</label><input id="rcMin" type="number" step="0.01" min="0" max="1" value="${esc(min)}"></div>
+        </div>
+        <div style="display:flex;gap:10px;align-items:center;margin-top:10px"><button type="submit">Guardar</button><span id="rcMsg" class="tenue"></span></div>
+        <p class="tenue">Se aplica en la próxima cotización, sin reiniciar el relayer. La comisión de ChatWallet en los pagos de QR (0,5 %) es aparte y no se toca acá.</p>
+    </form>`;
+    return h;
+}
+async function refrescarRelayer(msg) {
+    try {
+        const r = await pedir('/api/uso/relayer');
+        if (r.ok) $('relayerSec').innerHTML = htmlRelayer(await r.json());
+    } catch {}
+    if (msg && $('rcMsg')) $('rcMsg').textContent = msg;
+}
+document.addEventListener('submit', async (e) => {
+    if (e.target.id !== 'relCfg') return;
+    e.preventDefault();
+    const cuerpo = {
+        ventaGas: $('rcActiva').checked,
+        gasVentaWei: String(BigInt(Math.round(Number($('rcEth').value) * 1e8)) * 10n ** 10n),
+        comisionBps: Math.round(Number($('rcPct').value) * 100),
+        comisionMin: String(Math.round(Number($('rcMin').value) * 1e6)),
+    };
+    $('rcMsg').textContent = 'Guardando…';
+    try {
+        const r = await pedir('/api/uso/relayer/config', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(cuerpo) });
+        const j = await r.json().catch(() => ({}));
+        if (!r.ok) { $('rcMsg').textContent = 'No se guardó: ' + (j.error || r.status); return; }
+        await refrescarRelayer('Guardado.');
+    } catch (err) { $('rcMsg').textContent = 'No se guardó: ' + err.message; }
+});
 
 // ── En el tintero (roadmap) ─────────────────────────────────────────────────
 const COLUMNAS = [['ahora', 'Ahora'], ['anunciar', 'Falta anunciar'], ['pendiente', 'A medias'], ['aparcada', 'Ideas aparcadas'], ['otros', 'Otros proyectos'], ['hecho', 'Hecho']];

@@ -17,6 +17,8 @@ Las versiones anteriores a la 3.00 están en los
 
 ## Sin publicar
 
+- Pagar un QR con P2P.me teniendo sólo USDC en Base ya no se traba por falta de ETH para el gas. Si te falta, la ficha del pago lo dice y ofrece cargarlo: «se cargan 0,0001 ETH por 0,41 USDC (0,37 de costo + 0,04 del servicio)». Se suma al total que confirmás, se firma una sola vez y el pago sigue solo. El ETH llega en la misma transacción en que se cobra el USDC: si una de las dos cosas falla, no pasa ninguna. Alcanza para unos cuatro pagos. Si el relayer no tiene ETH para vender, el aviso de siempre: «Falta ETH».
+
 ## 3.149 — 2026-12-15
 
 - Con **P2P.me activo**, el pago lleva su **equivalente en pesos** hasta el final: lo ves en la

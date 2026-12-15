@@ -34,6 +34,16 @@ function armarQr(comercio, monto = null) {
 // ── El fork y el comerciante de mentira ──
 const p = new ethers.JsonRpcProvider(RPC, 8453, { staticNetwork: true, cacheTimeout: -1 });
 await p.send('anvil_autoImpersonateAccount', [true]);
+
+// ── El relayer de verdad (relay/relay-server.mjs) corriendo acá, contra el fork ──
+// La página cree que habla con relay.chatwallet.org: se desvía a este. Vende el gas (costo + servicio).
+const PK_RELAY = ethers.hexlify(ethers.randomBytes(32));
+Object.assign(process.env, { RELAYER_PRIVATE_KEY: PK_RELAY, RPC_8453: RPC, NODE_ENV: 'test',
+    RELAY_LEDGER: fs.mkdtempSync(os.tmpdir() + '/cw-relay-') + '/libro.jsonl' });
+const { app: relayApp } = await import('../relay/relay-server.mjs');
+const relaySrv = relayApp.listen(0);
+const RELAY_LOCAL = `http://127.0.0.1:${relaySrv.address().port}`;
+await p.send('anvil_setBalance', [new ethers.Wallet(PK_RELAY).address, ethers.toQuantity(ethers.parseEther('1'))]);
 const ORD = 'tuple(uint256 amount,uint256 fiatAmount,uint256 placedTimestamp,uint256 completedTimestamp,uint256 userCompletedTimestamp,address acceptedMerchant,address user,address recipientAddr,string pubkey,string encUpi,bool userCompleted,uint8 status,uint8 orderType,tuple(uint8 raisedBy,uint8 status,uint256 redactTransId,uint256 accountNumber) disputeInfo,uint256 id,string userPubKey,string encMerchantUpi,uint256 acceptedAccountNo,uint256[] assignedAccountNos,bytes32 currency,uint256 preferredPaymentChannelConfigId,uint256 circleId)';
 const d = new ethers.Contract(DIAMOND, [
     `function getOrdersById(uint256) view returns (${ORD})`,
@@ -54,7 +64,7 @@ async function ordenNueva(vistas, tope = 180000) {
         const id = await dev.eval(`document.getElementById('payQrProgress').dataset.orden || ''`);
         if (id && !vistas.has(id)) { vistas.add(id); return BigInt(id); }
     }
-    throw new Error('la página nunca abrió la orden');
+    throw new Error('la página nunca abrió la orden · ' + JSON.stringify((({ progreso, pagarTxt }) => ({ progreso, pagarTxt }))(await dev.eval(ficha))));
 }
 async function enviar(desde, data) {
     await p.send('anvil_setBalance', [desde, ethers.toQuantity(ethers.parseEther('0.01'))]);
@@ -83,7 +93,20 @@ try { localStorage.setItem('xmtp-chat-wallet', '${wallet.privateKey}'); localSto
 const fetchReal = window.fetch.bind(window);
 window.fetch = (url, opts) => {
     const u = typeof url === 'string' ? url : (url && url.url) || '';
-    if (/^https:\\/\\/(mainnet\\.base\\.org|base-rpc\\.publicnode\\.com)/.test(u)) return fetchReal('${RPC}', opts);
+    // El fork contesta 1 gwei de propina; Base real, ~0,001 gwei. Se reescribe para que las cuentas
+    // de gas (cuánto ETH hace falta para pagar) sean las de verdad.
+    if (/^https:\\/\\/(mainnet\\.base\\.org|base-rpc\\.publicnode\\.com)/.test(u)) return fetchReal('${RPC}', opts).then(async r => {
+        const b = opts && opts.body;   // ethers lo manda en bytes, no en texto
+        let pedido; try { pedido = JSON.parse(typeof b === 'string' ? b : b ? new TextDecoder().decode(b) : 'null'); } catch (e) { return r; }
+        const ids = new Set((Array.isArray(pedido) ? pedido : [pedido]).filter(x => x && x.method === 'eth_maxPriorityFeePerGas').map(x => x.id));
+        if (!ids.size) return r;
+        const j = await r.json(), fijar = x => ids.has(x.id) ? { ...x, result: '0xf4240' } : x;
+        return new Response(JSON.stringify(Array.isArray(j) ? j.map(fijar) : fijar(j)), { headers: { 'content-type': 'application/json' } });
+    });
+    if (u.startsWith('https://relay.chatwallet.org')) {
+        if (window.__sinRelayer) return Promise.reject(new TypeError('Failed to fetch'));
+        return fetchReal('${RELAY_LOCAL}' + u.slice('https://relay.chatwallet.org'.length), opts);
+    }
     return fetchReal(url, opts);
 };`;
 class Dev {
@@ -375,8 +398,37 @@ try {
         ok(await usdc.balanceOf(wallet.address) === 40_000_000n && !r.comisionTx, 'el USDC vuelve entero y ChatWallet no cobra nada');
     }
 
-    console.log('\n▶ sin plata para el gas');
+    console.log('\n▶ sin ETH: se compra el gas con USDC al relayer (costo + servicio) y el pago sigue');
     {
+        await fondear(40_000_000n, '0');
+        await escanear(armarQr('PANADERÍA', '12000.00'));
+        let f = await hasta(x => /gas/.test(x.fee) && x.pagar && !x.pagarOff, 30000);
+        ok(/\+ gas: te falta ETH en Base, se cargan 0,0001 ETH por 0,\d{4} USDC \(0,\d{4} de costo \+ 0,0\d{3} del servicio\)\./.test(f.fee), 'la ficha avisa que falta gas, cuánto cuesta y cuánto es servicio', f.fee);
+        const gasUsdc = Number(/por (0,\d{4}) USDC/.exec(f.fee)?.[1].replace(',', '.'));
+        await tocar('payQrPay');
+        f = await dev.eval(ficha);
+        ok(/^Confirmar .*12\.000.*\+ 0,0\d{3} de ChatWallet \+ 0,\d{4} de gas$/.test(f.pagarTxt) && await p.getBalance(wallet.address) === 0n, 'el confirmar dice también el gas, y hasta ahí no se movió nada', f.pagarTxt);
+        await dev.foto('7-gas-confirmar');
+        await tocar('payQrPay');
+        const orderId = await ordenNueva(vistas);
+        const eth = await p.getBalance(wallet.address);
+        ok(eth > 0n && eth < ethers.parseEther('0.0001'), 'cargó 0,0001 ETH y con eso colocó la orden', ethers.formatEther(eth));
+        const { m } = await comercianteAcepta(orderId);
+        await esperarEstado(orderId, 2);
+        await enviar(m, d.interface.encodeFunctionData('completeOrder', [orderId, '']));
+        f = await hasta(x => /Comisión de ChatWallet/.test(x.progreso), 60000);
+        ok(/Pagado/.test(f.progreso), 'el pago se completa', f.progreso.slice(0, 80));
+        const monto = (await d.getOrdersById(orderId)).amount, cw = (monto * 50n + 9999n) / 10000n;
+        const salio = 40_000_000n - await usdc.balanceOf(wallet.address), gas6 = salio - monto - cw - 50_000n;   // 0,05: comisión fija del protocolo (≤ 10 USDC)
+        ok(Math.abs(Number(gas6) / 1e6 - gasUsdc) < 0.0002, 'en cadena salió la orden + la comisión fija + el 0,5 % + exactamente el gas confirmado', `gas ${ethers.formatUnits(gas6, 6)} USDC`);
+        const reg = JSON.parse(await dev.eval(`localStorage.getItem('cw-p2p-ordenes-${wallet.address.toLowerCase()}')`) || '[]')[0];
+        ok(/^0x[0-9a-f]{64}$/.test(reg?.gasTx || ''), 'la compra de gas queda anotada con la orden', reg?.gasTx);
+        await tocar('payQrExitoListo');
+    }
+
+    console.log('\n▶ sin plata para el gas y sin relayer');
+    {
+        await dev.eval(`window.__sinRelayer = true`);
         await p.send('anvil_setBalance', [wallet.address, '0x0']);
         const n = await p.getTransactionCount(wallet.address);
         await escanear(armarQr('KIOSCO', '15000.00'));
@@ -387,6 +439,6 @@ try {
         await dev.foto('4-sin-gas');
     }
 } catch (e) { console.log('✗ excepción:', e.message); fallas++; }
-finally { dev.kill(); }
+finally { dev.kill(); relaySrv.close(); }
 console.log(fallas ? `\n✗ ${fallas} fallas` : '\n✓ todo bien');
 process.exit(fallas ? 1 : 0);
