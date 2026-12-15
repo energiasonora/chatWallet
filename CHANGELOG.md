@@ -17,6 +17,8 @@ Las versiones anteriores a la 3.00 están en los
 
 ## Sin publicar
 
+## 3.149 — 2026-12-15
+
 - Con **P2P.me activo**, el pago lleva su **equivalente en pesos** hasta el final: lo ves en la
   confirmación antes de deslizar, y la tarjeta del pago en el chat (la tuya y la de quien recibe)
   dice «≈ $ 20.000 ARS · dólar P2P.me $ 1.500 · al enviar». Si escribiste el monto en pesos, va
