@@ -3745,11 +3745,24 @@
                     <div>
                         <label for="amount" class="block text-sm text-gray-400 mb-1"
                             data-i18n-key="amount_label">Monto</label>
-                        <input type="number" step="0.0001" id="amount" required placeholder="0.0"
-                            class="w-full bg-gray-700 rounded-lg p-3 text-3xl font-bold tracking-tight outline-none focus:ring-2 focus:ring-indigo-500">
+                        <!-- Con P2P.me activo: sufijo de moneda, equivalente en pesos debajo y ⇅ para
+                             escribir en pesos (#amountFiat). Lo que se envía sale SIEMPRE de #amount. -->
+                        <div class="relative">
+                            <input type="number" step="any" id="amount" required placeholder="0.0"
+                                class="w-full bg-gray-700 rounded-lg p-3 text-3xl font-bold tracking-tight outline-none focus:ring-2 focus:ring-indigo-500">
+                            <input type="number" step="any" min="0" inputmode="decimal" id="amountFiat" placeholder="0"
+                                class="hidden w-full bg-gray-700 rounded-lg p-3 pr-16 text-3xl font-bold tracking-tight outline-none focus:ring-2 focus:ring-indigo-500">
+                            <span id="amountSufijo" class="hidden absolute right-3 top-1/2 -translate-y-1/2 text-sm font-bold text-gray-400 pointer-events-none"></span>
+                        </div>
+                        <div id="amountEq" class="hidden flex justify-between items-center gap-2 mt-1.5">
+                            <p class="min-w-0"><span id="amountEqV" class="block text-sm text-gray-300"></span>
+                                <span id="amountEqNota" class="block text-[11px] text-gray-500"></span></p>
+                            <button type="button" id="amountSwap"
+                                class="shrink-0 text-xs font-bold text-indigo-400 hover:text-indigo-300 px-2.5 py-1 rounded-full bg-indigo-500/15"></button>
+                        </div>
                         <div class="flex justify-between items-center mt-1.5">
                             <p class="text-xs text-gray-400"><span data-i18n-key="balance_label">Balance</span>:
-                                <span id="modalBalance" class="text-gray-200 font-medium">0.0000</span></p>
+                                <span id="modalBalance" class="text-gray-200 font-medium">0.0000</span><span id="modalBalanceFiat" class="text-gray-400"></span></p>
                             <button type="button" id="maxAmountBtn"
                                 class="text-xs font-bold text-indigo-400 hover:text-indigo-300 px-2 py-0.5 rounded bg-indigo-500/15">MAX</button>
                         </div>
@@ -6395,6 +6408,7 @@
                 modalIsNative = !!isNative;
                 const el = document.getElementById('modalBalance');
                 if (el) el.textContent = `${amountStr} ${symbol}`;
+                envioRefrescar();
             }
             const maxAmountBtn = document.getElementById('maxAmountBtn');
             if (maxAmountBtn) maxAmountBtn.addEventListener('click', () => {
@@ -6406,6 +6420,127 @@
                     amountInput.dispatchEvent(new Event('input', { bubbles: true }));
                 }
             });
+
+            // ── Enviar con P2P.me activo: el monto también en pesos ──
+            // Quien activó P2P.me vive en pesos: debajo del monto va cuánto es en ARS (al dólar de
+            // P2P.me, el mismo de Balances) y ⇅ deja escribirlo en pesos. #amount sigue siendo la
+            // única fuente de lo que se envía; en modo pesos se llena solo y queda escondido.
+            // Sin P2P.me, sin cotización o en una testnet no aparece nada y todo sigue como antes.
+            const amountFiat = document.getElementById('amountFiat');
+            let envioEnPesos = false;
+            let envioTasa = null;   // { pesos (por 1 unidad del token), dolar, usd, clave, edad }
+            let envioGen = 0;
+            let envioSincronizando = false;
+            const envioPesosTxt = v => v.toLocaleString('es-AR', { style: 'currency', currency: 'ARS', maximumFractionDigits: v >= 1000 ? 0 : 2 });
+            const envioNum = (v, d) => v.toLocaleString(cwLocale(), { maximumFractionDigits: d });
+            const envioSimbolo = () => { const r = optionsList[currentTokenIndex]; return r ? cwSimbolo(r) : ''; };
+            const envioRecorte = v => String(parseFloat((Math.floor(v * 1e6) / 1e6).toFixed(6)));
+
+            async function envioCalcTasa() {
+                if (typeof cwP2pPagoActivo !== 'function' || !cwP2pPagoActivo()) return null;
+                const clave = cwClavePrecio(optionsList[currentTokenIndex]);
+                if (!clave || clave === 'TESTNET') return null;
+                const ars = await cwPrecioP2P('ARS');
+                if (!ars || !(ars.venta > 0)) return null;
+                let usd = 1;
+                if (clave !== 'USDC') { const p = await cwPreciosUsd(); usd = p && p[clave] > 0 ? p[clave] : null; }
+                if (!usd) return null;
+                return { pesos: usd * ars.venta, dolar: ars.venta, usd, clave, edad: cwPrecioEdadMin(ars) };
+            }
+
+            function envioModo(enPesos) {
+                const antes = envioEnPesos;
+                envioEnPesos = !!enPesos && !!envioTasa;
+                // Estaba en pesos y se perdió la cotización (otra red, testnet): el número de #amount
+                // era del token anterior, no se deja ahí para que no salga otra cosa.
+                if (antes && enPesos && !envioTasa) amountInput.value = '';
+                amountInput.classList.toggle('hidden', envioEnPesos);
+                amountInput.required = !envioEnPesos;
+                amountFiat.classList.toggle('hidden', !envioEnPesos);
+                amountFiat.required = envioEnPesos;
+                amountInput.classList.toggle('pr-16', !!envioTasa);
+                if (envioEnPesos && antes && amountFiat.value) {
+                    // Sigue en pesos con otro token o cotización nueva: mandan los pesos escritos.
+                    const p = parseFloat(amountFiat.value);
+                    amountInput.value = p > 0 ? envioRecorte(p / envioTasa.pesos) : '';
+                    envioSincronizando = true;
+                    try { amountInput.dispatchEvent(new Event('input', { bubbles: true })); } finally { envioSincronizando = false; }
+                } else if (envioEnPesos) {
+                    const v = parseFloat(amountInput.value);
+                    amountFiat.value = v > 0 ? String(Math.round(v * envioTasa.pesos * 100) / 100) : '';
+                }
+                envioPintar();
+            }
+
+            function envioPintar() {
+                const eq = document.getElementById('amountEq');
+                const suf = document.getElementById('amountSufijo');
+                const balF = document.getElementById('modalBalanceFiat');
+                const tasa = envioTasa;
+                eq.classList.toggle('hidden', !tasa); eq.classList.toggle('flex', !!tasa);
+                suf.classList.toggle('hidden', !tasa);
+                if (!tasa) { balF.textContent = ''; return; }
+                const sim = envioSimbolo();
+                suf.textContent = envioEnPesos ? 'ARS' : sim;
+                const dolar = t('env_dolar_p2p', { v: envioPesosTxt(tasa.dolar) });
+                let nota = tasa.clave === 'USDC' ? dolar : `${sim} US$ ${envioNum(tasa.usd, 2)} · ${dolar}`;
+                if (tasa.edad > 30) {
+                    // Sin red se usa la última guardada: que se note de cuándo es.
+                    const e = tasa.edad, n = e < 60 ? `${e} min` : e < 1440 ? `${Math.round(e / 60)} h` : `${Math.round(e / 1440)} d`;
+                    nota += ' · ' + t('env_de_hace', { n });
+                }
+                const tok = parseFloat(amountInput.value) || 0;
+                if (envioEnPesos) {
+                    document.getElementById('amountEqV').textContent = `= ${envioNum(tok, 6)} ${sim}`;
+                    document.getElementById('amountEqNota').textContent = t('env_se_envia') + ' · ' + nota;
+                    document.getElementById('amountSwap').textContent = '⇅ ' + sim;
+                } else {
+                    document.getElementById('amountEqV').textContent = `≈ ${envioPesosTxt(tok * tasa.pesos)} ARS`;
+                    document.getElementById('amountEqNota').textContent = nota;
+                    document.getElementById('amountSwap').textContent = '⇅ ARS';
+                }
+                balF.textContent = modalMaxSendable > 0 ? ` (≈ ${envioPesosTxt(modalMaxSendable * tasa.pesos)})` : '';
+            }
+
+            async function envioRefrescar() {
+                const gen = ++envioGen;
+                let tasa = null;
+                try { tasa = await envioCalcTasa(); } catch (e) { console.warn('[envío en pesos]', e?.message || e); }
+                if (gen !== envioGen) return;
+                envioTasa = tasa;
+                envioModo(envioEnPesos);
+            }
+            window.cwEnvioRefrescar = envioRefrescar;
+
+            amountInput?.addEventListener('input', () => {
+                if (envioSincronizando) return;
+                // MAX o un pedido de pago escriben en #amount: en modo pesos, el campo visible acompaña.
+                if (envioEnPesos && envioTasa) {
+                    const v = parseFloat(amountInput.value);
+                    amountFiat.value = v > 0 ? String(Math.round(v * envioTasa.pesos * 100) / 100) : '';
+                }
+                envioPintar();
+            });
+            amountFiat?.addEventListener('input', () => {
+                if (!envioTasa) return;
+                const p = parseFloat(amountFiat.value);
+                amountInput.value = p > 0 ? envioRecorte(p / envioTasa.pesos) : '';
+                envioSincronizando = true;
+                try { amountInput.dispatchEvent(new Event('input', { bubbles: true })); } finally { envioSincronizando = false; }
+                envioPintar();
+            });
+            document.getElementById('amountSwap')?.addEventListener('click', () => {
+                envioModo(!envioEnPesos);
+                (envioEnPesos ? amountFiat : amountInput).focus();
+            });
+            // Cada vez que se abre: arranca en el token (los pedidos de pago traen el monto así) y
+            // se vuelve a cotizar; al cerrar se olvida el modo.
+            if (sendModal) new MutationObserver(() => {
+                if (sendModal.classList.contains('hidden')) { envioEnPesos = false; return; }
+                envioModo(false);
+                envioRefrescar();
+            }).observe(sendModal, { attributes: true, attributeFilter: ['class'] });
+            sendForm?.addEventListener('reset', () => setTimeout(() => envioModo(false), 0));
 
             // --- Document Upload Elements (legacy refs — now handled by the IPFS module) ---
             // These elements live in the DID/profile panel (line ~1638), not in #documentView.
@@ -9214,6 +9349,8 @@
 
                 cerrarSelectorDeRed();
                 if (sendModalTokenMenu) sendModalTokenMenu.classList.add('hidden');
+                // Los pesos del envío dependen del token: se recotizan ya, sin esperar el saldo (que pide red).
+                window.cwEnvioRefrescar?.();
                 setBalanceText('main', 'Cargando...');
 
                 renderTokenMenu();
@@ -28699,6 +28836,9 @@
                     "settings_install_pwa": "Instalar la app web (PWA)",
                     "install_pwa_manual": "Instalación manual: menú ⋮ del navegador → \"Instalar app\" / \"Añadir a pantalla de inicio\". Si ya está instalada, desinstalá la anterior primero.",
                     "install_pwa_icon": "Instalar ChatWallet como app",
+                    "env_dolar_p2p": "dólar P2P.me {v}",
+                    "env_de_hace": "de hace {n}",
+                    "env_se_envia": "se envía esto",
                     "install_pwa_cancelled": "Instalación cancelada.",
                     "install_pwa_done": "Instalada — mirá tu pantalla de inicio.",
                     "brand_support_cta": "Apoyá el proyecto",
@@ -29696,6 +29836,9 @@
                     "settings_install_pwa": "Install the web app (PWA)",
                     "install_pwa_manual": "Manual install: browser menu ⋮ → \"Install app\" / \"Add to Home screen\". If it is already installed, uninstall the old one first.",
                     "install_pwa_icon": "Install ChatWallet as an app",
+                    "env_dolar_p2p": "P2P.me dollar {v}",
+                    "env_de_hace": "{n} old",
+                    "env_se_envia": "this is what is sent",
                     "install_pwa_cancelled": "Install cancelled.",
                     "install_pwa_done": "Installed — check your home screen.",
                     "brand_support_cta": "Support the project",
@@ -30693,6 +30836,9 @@
                     "settings_install_pwa": "Installer l'app web (PWA)",
                     "install_pwa_manual": "Installation manuelle : menu ⋮ du navigateur → « Installer l'application » / « Ajouter à l'écran d'accueil ». Si elle est déjà installée, désinstallez d'abord l'ancienne.",
                     "install_pwa_icon": "Installer ChatWallet comme app",
+                    "env_dolar_p2p": "dollar P2P.me {v}",
+                    "env_de_hace": "d'il y a {n}",
+                    "env_se_envia": "c'est ce qui part",
                     "install_pwa_cancelled": "Installation annulée.",
                     "install_pwa_done": "Installée — voir l'écran d'accueil.",
                     "brand_support_cta": "Soutenir le projet",

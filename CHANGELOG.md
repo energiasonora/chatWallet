@@ -17,6 +17,10 @@ Las versiones anteriores a la 3.00 están en los
 
 ## Sin publicar
 
+- Con **P2P.me activo**, al enviar ves debajo del monto cuánto es en **pesos** (al dólar de
+  P2P.me, el mismo de Balances), y con **⇅** podés escribir el monto directamente en pesos: abajo
+  queda cuánto USDC (o ETH) sale de verdad. Sin red usa la última cotización y dice de cuándo es.
+
 ## 3.147 — 2026-12-15
 
 - Quien escanea el QR de una ChatWallet en un Android sin la app vuelve a entrar **directo**:
