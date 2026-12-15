@@ -10,7 +10,7 @@ import { spawn } from 'node:child_process';
 import os from 'node:os';
 import fs from 'node:fs';
 
-const CHROME = '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome';
+const CHROME = process.env.CHROME || '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome';
 const WEB = process.env.BASE || 'http://127.0.0.1:8817/dapp.html';
 const APP = WEB.replace('127.0.0.1', 'localhost');
 const PORT = 9502;
@@ -103,6 +103,22 @@ try {
     check('…nunca apareció la oferta de pantalla completa', !await ev(`!!document.getElementById('cwOfrecerApk')`));
     check('…y la app se ofrece en la franja de arriba', await pollFor(visible('#apkInstallBanner'), 10));
     check('…que no es roja ni verde chillón', await ev(`document.getElementById('apkInstallBanner').classList.contains('cw-franja')`));
+
+    // ── 2b. El QR de la billetera desde la 3.116 lleva sólo ?pk= (sin address): también entra directo ──
+    const pkInvita = await ev(`window.Wallet.createRandom().signingKey.compressedPublicKey.slice(2)`);
+    await abrir(`${WEB}?pk=${pkInvita}`);
+    check('QR nuevo (?pk=): la wallet nace sin pasar por ningún cartel',
+        await pollFor(`!!localStorage.getItem('xmtp-chat-wallet')`, 30));
+    check('…nunca apareció la oferta de pantalla completa', !await ev(`!!document.getElementById('cwOfrecerApk')`));
+
+    // ── 2c. Ícono de instalar (PWA) en el header: sólo si el navegador lo ofrece ──
+    check('sin beforeinstallprompt el ícono no está', !await ev(visible('#pwaHeaderBtn')));
+    await ev(`(() => { const e = new Event('beforeinstallprompt'); e.prompt = () => { window.__pedido = true; };
+        e.userChoice = Promise.resolve({ outcome: 'accepted' }); window.dispatchEvent(e); })()`);
+    check('con beforeinstallprompt aparece (también en Android)', await pollFor(visible('#pwaHeaderBtn'), 5));
+    await ev(`document.getElementById('pwaHeaderBtn').click()`);
+    check('tocarlo abre el instalador del navegador', await pollFor(`window.__pedido === true`, 5));
+    check('…y después se esconde', await pollFor(`!(${visible('#pwaHeaderBtn')})`, 5));
 
     // ── 3. Traspaso: el navegador (127.0.0.1) tiene la cuenta ──
     await abrir(WEB);

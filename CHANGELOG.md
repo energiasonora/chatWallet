@@ -17,6 +17,13 @@ Las versiones anteriores a la 3.00 están en los
 
 ## Sin publicar
 
+- Quien escanea el QR de una ChatWallet en un Android sin la app vuelve a entrar **directo**:
+  se crea su cuenta y se abre el chat, sin el cartel de «Descargar la app / Ya la tengo / Seguir
+  en el navegador». La app se le sugiere en la franja de arriba, sin frenarlo.
+- En Chrome (y en otros navegadores que lo permitan) aparece arriba un **ícono para instalar
+  ChatWallet** como app en la pantalla de inicio. Ya instalada, no se muestra.
+- En pantallas angostas, los botones del encabezado ya no se cortan: se achica el nombre.
+
 ## 3.146 — 2026-12-13
 
 - Al abrir desde el celular un link para suscribirte, vincular o pagar, ChatWallet ya no te
