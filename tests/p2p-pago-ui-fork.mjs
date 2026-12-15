@@ -160,7 +160,7 @@ const ficha = `(() => {
     const el = id => document.getElementById(id), visto = id => !!el(id) && !el(id).classList.contains('hidden');
     return { abierta: visto('payQrModal'), estado: el('payQrStatus').textContent, estadoClase: el('payQrStatus').className, costo: el('payQrCost').textContent, saldo: el('payQrBalance').textContent,
         fee: visto('payQrFee') ? el('payQrFee').textContent : '', pagar: visto('payQrPay'), pagarTxt: el('payQrPay').textContent, pagarOff: el('payQrPay').disabled,
-        frenar: visto('payQrStop'), progreso: visto('payQrProgress') ? el('payQrProgress').textContent : '', progresoClase: el('payQrProgress').className };
+        frenar: visto('payQrStop'), gas: visto('payQrGas') ? el('payQrGasTxt').textContent : '', progreso: visto('payQrProgress') ? el('payQrProgress').textContent : '', progresoClase: el('payQrProgress').className };
 })()`;
 
 const dev = new Dev(9412);
@@ -402,14 +402,17 @@ try {
     {
         await fondear(40_000_000n, '0');
         await escanear(armarQr('PANADERÍA', '12000.00'));
-        let f = await hasta(x => /gas/.test(x.fee) && x.pagar && !x.pagarOff, 30000);
-        ok(/\+ gas: te falta ETH en Base, se cargan 0,0001 ETH por 0,\d{4} USDC \(0,\d{4} de costo \+ 0,0\d{3} del servicio\)\./.test(f.fee), 'la ficha avisa que falta gas, cuánto cuesta y cuánto es servicio', f.fee);
-        const gasUsdc = Number(/por (0,\d{4}) USDC/.exec(f.fee)?.[1].replace(',', '.'));
+        let f = await hasta(x => /gas/.test(x.fee) && x.gas && x.pagar && !x.pagarOff, 30000);
+        ok(/Se cargan 0,0001 ETH por 0,\d{4} USDC \(0,\d{4} de costo \+ 0,0\d{3} del servicio\): ya está sumado al total/.test(f.gas), 'un recuadro propio avisa que falta gas, cuánto cuesta y cuánto es servicio', f.gas);
+        const gasUsdc = Number(/por (0,\d{4}) USDC/.exec(f.gas)?.[1].replace(',', '.'));
+        ok(f.fee.endsWith(`+ ${String(gasUsdc.toFixed(4)).replace('.', ',')} de gas (abajo).`) && !/ETH/.test(f.estado), 'el desglose sólo suma el gas, y el cartel verde ya no pide ETH', f.fee.slice(-30) + ' | ' + f.estado.slice(-40));
+        await dev.foto('7a-gas-ficha');
         await tocar('payQrPay');
         f = await dev.eval(ficha);
-        ok(/^Confirmar .*12\.000.*\+ 0,0\d{3} de ChatWallet \+ 0,\d{4} de gas$/.test(f.pagarTxt) && await p.getBalance(wallet.address) === 0n, 'el confirmar dice también el gas, y hasta ahí no se movió nada', f.pagarTxt);
-        await dev.foto('7-gas-confirmar');
+        ok(/^Confirmar \$\s?12\.000,00 · \d+,\d{2} USDC$/.test(f.pagarTxt) && f.pagarTxt.includes(f.costo.replace(' USDC', '')) && await p.getBalance(wallet.address) === 0n, 'el confirmar dice el total (gas incluido) en una línea, y hasta ahí no se movió nada', f.pagarTxt + ' | total ' + f.costo);
+        await dev.foto('7b-gas-confirmar');
         await tocar('payQrPay');
+        if (FOTO) { await hasta(x => /gas/i.test(x.progreso), 15000).catch(() => {}); await dev.foto('7c-gas-cargando'); }
         const orderId = await ordenNueva(vistas);
         const eth = await p.getBalance(wallet.address);
         ok(eth > 0n && eth < ethers.parseEther('0.0001'), 'cargó 0,0001 ETH y con eso colocó la orden', ethers.formatEther(eth));
@@ -418,9 +421,13 @@ try {
         await enviar(m, d.interface.encodeFunctionData('completeOrder', [orderId, '']));
         f = await hasta(x => /Comisión de ChatWallet/.test(x.progreso), 60000);
         ok(/Pagado/.test(f.progreso), 'el pago se completa', f.progreso.slice(0, 80));
+        await dev.foto('7d-gas-pagado');
+        const ex = await dev.eval(`({ usdc: document.getElementById('payQrExitoUsdc').textContent, gas: document.getElementById('payQrExitoGasFila').classList.contains('hidden') ? '' : document.getElementById('payQrExitoGas').textContent, links: document.getElementById('payQrExitoLinks').textContent })`);
         const monto = (await d.getOrdersById(orderId)).amount, cw = (monto * 50n + 9999n) / 10000n;
         const salio = 40_000_000n - await usdc.balanceOf(wallet.address), gas6 = salio - monto - cw - 50_000n;   // 0,05: comisión fija del protocolo (≤ 10 USDC)
         ok(Math.abs(Number(gas6) / 1e6 - gasUsdc) < 0.0002, 'en cadena salió la orden + la comisión fija + el 0,5 % + exactamente el gas confirmado', `gas ${ethers.formatUnits(gas6, 6)} USDC`);
+        const num2 = (t) => Number(t.replace(/[^\d,]/g, '').replace(',', '.'));
+        ok(Math.abs(num2(ex.usdc) - Number(salio) / 1e6) < 0.006 && Math.abs(num2(ex.gas) - Number(gas6) / 1e6) < 0.006 && /Gas ↗/.test(ex.links), '«¡Pagado!» dice todo lo que salió, cuánto fue de gas y enlaza la carga', JSON.stringify(ex));
         const reg = JSON.parse(await dev.eval(`localStorage.getItem('cw-p2p-ordenes-${wallet.address.toLowerCase()}')`) || '[]')[0];
         ok(/^0x[0-9a-f]{64}$/.test(reg?.gasTx || ''), 'la compra de gas queda anotada con la orden', reg?.gasTx);
         await tocar('payQrExitoListo');
@@ -432,7 +439,8 @@ try {
         await p.send('anvil_setBalance', [wallet.address, '0x0']);
         const n = await p.getTransactionCount(wallet.address);
         await escanear(armarQr('KIOSCO', '15000.00'));
-        await hasta(x => x.pagar && !x.pagarOff, 30000);
+        const g0 = await hasta(x => x.pagar && !x.pagarOff && x.gas, 30000);
+        ok(/no se puede cargar desde acá/.test(g0.gas), 'sin relayer, el recuadro de gas lo avisa antes de tocar nada', g0.gas);
         await tocar('payQrPay'); await tocar('payQrPay');
         const f = await hasta(x => /gas/.test(x.progreso), 20000);
         ok(/Falta ETH en Base para el gas/.test(f.progreso) && /rojo/.test(f.progresoClase) && await p.getTransactionCount(wallet.address) === n, 'lo dice en rojo y no manda ninguna transacción', f.progreso);

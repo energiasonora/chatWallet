@@ -4368,6 +4368,12 @@
                     <p id="payQrFee" class="hidden text-xs text-gray-400"></p>
                     <p id="payQrRate" class="text-xs text-gray-400"></p>
                 </div>
+                <!-- Gas: si falta ETH en Base se dice aparte, no en la letra chica del desglose (15/12/2026).
+                     Con relayer: la carga, su precio y que ya está en el total. Sin: qué hace falta. -->
+                <div id="payQrGas" class="hidden rounded-lg p-4 space-y-1 border border-amber-500/40 bg-amber-500/10">
+                    <p class="text-sm font-semibold text-amber-300" data-i18n-key="pay_qr_gas_titulo">⛽ Te falta gas en Base</p>
+                    <p id="payQrGasTxt" class="text-sm text-gray-200"></p>
+                </div>
                 <!-- Con qué se paga y cuánto tenés ahí: sin esto no había forma de saber si te
                      alcanzaba, ni en qué red ni con qué token. -->
                 <div id="payQrWithRow" class="bg-gray-900/60 rounded-lg p-4 space-y-1 hidden">
@@ -4409,6 +4415,7 @@
                 <dl class="w-full bg-gray-800/80 rounded-xl px-4 py-3 text-sm space-y-1.5 text-left">
                     <div class="flex justify-between gap-3"><dt class="text-gray-400" data-i18n-key="pay_ok_orden">Orden P2P.me</dt><dd id="payQrExitoOrden" class="font-mono font-semibold"></dd></div>
                     <div class="flex justify-between gap-3"><dt class="text-gray-400" data-i18n-key="pay_ok_usdc">Salieron</dt><dd id="payQrExitoUsdc" class="font-semibold"></dd></div>
+                    <div id="payQrExitoGasFila" class="hidden flex justify-between gap-3"><dt class="text-gray-400" data-i18n-key="pay_ok_gas">Incluye gas cargado</dt><dd id="payQrExitoGas"></dd></div>
                     <div class="flex justify-between gap-3"><dt class="text-gray-400" data-i18n-key="pay_ok_hora">Hora</dt><dd id="payQrExitoHora"></dd></div>
                 </dl>
                 <div id="payQrExitoLinks" class="w-full flex flex-wrap justify-center gap-x-4 gap-y-1 text-sm"></div>
@@ -23283,7 +23290,7 @@
                 if (!r.ok || !j.ok) throw cwP2pError('GAS_COMPRA', j.error || ('HTTP ' + r.status));
                 // El relayer contesta con la transacción ya confirmada; el RPC de acá puede ir un bloque atrás.
                 for (let i = 0; i < 30 && !(await cwGasAlcanza(prov, yo).catch(() => false)); i++) await new Promise(res => setTimeout(res, 1000));
-                return { tx: j.tx, usdc: cot.usdcLegible, eth: cot.ethLegible };
+                return { tx: j.tx, usdc: ethers.formatUnits(valor, 6), eth: cot.ethLegible };
             }
             // La ficha: ¿hace falta gas y se puede comprar? → cwPayQrEstado.gas
             //   null = alcanza · { cot } = falta y el relayer lo vende · { sinVenta } = falta y no hay quién venda
@@ -23566,7 +23573,10 @@
                 if (!cwP2pPagoActivo()) { b.disabled = false; b.textContent = t('pay_qr_btn_activar'); }
                 else if (usdc === null) b.textContent = t('pay_qr_pay_btn_0');
                 // El toque que confirma el pago confirma también la comisión: tiene que decirla.
-                else if (cwPayQrPago.armado) b.textContent = t(cuenta.gas ? 'pay_qr_confirm_btn_cw_gas' : 'pay_qr_confirm_btn_cw', { monto: cwPayQrFiatTxt(monto, info), usdc: cwPayQrUsdcTxt(cuenta.usdc + cuenta.fee, info), cw: cwPayQrUsdcTxt(cuenta.cw, info), gas: cwPayQrUsdcTxt(cuenta.gas || 0, info) });
+                // Con gas el desglose no entra en el botón: dice el total, y el detalle está arriba.
+                else if (cwPayQrPago.armado) b.textContent = cuenta.gas
+                    ? t('pay_qr_confirm_btn_cw_gas', { monto: cwPayQrFiatTxt(monto, info), total: cwPayQrUsdcTxt(cuenta.total, info) })
+                    : t('pay_qr_confirm_btn_cw', { monto: cwPayQrFiatTxt(monto, info), usdc: cwPayQrUsdcTxt(cuenta.usdc + cuenta.fee, info), cw: cwPayQrUsdcTxt(cuenta.cw, info) });
                 else b.textContent = t('pay_qr_pay_btn', { n: cwPayQrUsdcTxt(usdc, info) });
             }
 
@@ -23621,7 +23631,7 @@
                         let g;
                         try { g = await cwGasComprar(firmante, cwPayQrEstado.gas.cot); }
                         catch (e) { if (e.cot) { cwPayQrEstado.gas = { cot: e.cot }; pintarCostoPayQr(); } throw e; }
-                        if (g) reg.gasTx = g.tx;
+                        if (g) { reg.gasTx = g.tx; reg.gasUsdc = g.usdc; }
                         cwPayQrEstado.gas = null;
                     }
                     fin = await cwP2pPagarQr({
@@ -23668,7 +23678,8 @@
                     if (fin.estado === 'completada') {
                         const cwTxt = fin.comisionTx ? ' ' + t('pay_qr_p_comision', { n: u(fin.comision) }) : '';
                         cwPayQrProgreso(t('pay_qr_p_completada', { monto: montoTxt, n: u(fin.usdc), id }) + cwTxt, 'ok'); try { playQRscanned(); } catch (e) { }
-                        cwPayQrMostrarExito({ montoTxt, comercio, id, usdcTxt: u(fin.usdc + (fin.comisionTx ? fin.comision : 0n)), txs: [reg.txOrden, reg.txPago, fin.comisionTx] });
+                        const gas6 = reg.gasUsdc ? ethers.parseUnits(String(reg.gasUsdc), 6) : 0n;
+                        cwPayQrMostrarExito({ montoTxt, comercio, id, usdcTxt: u(fin.usdc + (fin.comisionTx ? fin.comision : 0n) + gas6), gasTxt: gas6 ? u(gas6) : '', txs: [reg.txOrden, reg.txPago, fin.comisionTx, reg.gasTx] });
                     }
                     else if (fin.estado === 'pendiente') cwPayQrProgreso(t('pay_qr_p_pendiente', { id }), 'ambar');
                     else if (fin.estado === 'abandonada') cwPayQrProgreso(t(fin.motivo === 'USUARIO' ? 'pay_qr_p_frenada' : 'pay_qr_p_nadie', { id }), 'ambar');
@@ -23688,7 +23699,7 @@
             document.getElementById('payQrPay')?.addEventListener('click', cwPayQrPagar);
 
             // Pantalla completa de pago hecho: tilde animado, monto, comercio, orden y comprobantes.
-            function cwPayQrMostrarExito({ montoTxt, comercio, id, usdcTxt, txs }) {
+            function cwPayQrMostrarExito({ montoTxt, comercio, id, usdcTxt, gasTxt = '', txs }) {
                 const m = document.getElementById('payQrExito');
                 if (!m) return;
                 const pon = (k, v) => { const e = document.getElementById(k); if (e) e.textContent = v; };
@@ -23696,11 +23707,13 @@
                 pon('payQrExitoComercio', comercio);
                 pon('payQrExitoOrden', '#' + id);
                 pon('payQrExitoUsdc', usdcTxt + ' USDC');
+                pon('payQrExitoGas', gasTxt ? gasTxt + ' USDC' : '');
+                document.getElementById('payQrExitoGasFila')?.classList.toggle('hidden', !gasTxt);
                 pon('payQrExitoHora', new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }));
                 const links = document.getElementById('payQrExitoLinks');
                 if (links) {
                     links.innerHTML = '';
-                    const nombres = [t('pay_ok_tx_orden'), t('pay_ok_tx_pago'), t('pay_ok_tx_cw')];
+                    const nombres = [t('pay_ok_tx_orden'), t('pay_ok_tx_pago'), t('pay_ok_tx_cw'), t('pay_ok_tx_gas')];
                     txs.forEach((h, i) => {
                         if (!h || !/^0x[0-9a-fA-F]{64}$/.test(h)) return;
                         const a = document.createElement('a');
@@ -23867,9 +23880,19 @@
                     elFee.textContent = !cuenta ? '' : cuenta.fee
                         ? t('pay_qr_fee_cw', { usdc: fmt(cuenta.usdc), fee: fmt(cuenta.fee), cw: fmt(cuenta.cw) })
                         : t('pay_qr_fee_cw0', { usdc: fmt(cuenta.usdc), cw: fmt(cuenta.cw) });
-                    if (cuenta?.gas) { const gc = cwPayQrEstado.gas.cot;
-                        elFee.textContent += ' ' + t('pay_qr_fee_gas', { eth: gc.ethLegible.replace('.', ','), usdc: fmt(cuenta.gas), costo: fmt(Number(gc.costoLegible || gc.usdcLegible)), com: fmt(Number(gc.comisionLegible || 0)) }); }
+                    if (cuenta?.gas) elFee.textContent += ' ' + t('pay_qr_fee_gas_corto', { usdc: fmt(cuenta.gas) });
                     elFee.classList.toggle('hidden', !cuenta);
+                }
+                const elGas = document.getElementById('payQrGas'), gasE = cwPayQrEstado.gas;
+                if (elGas) {
+                    const mostrar = !cwPayQrPago.hecho && !!(gasE?.cot || gasE?.sinVenta);
+                    elGas.classList.toggle('hidden', !mostrar);
+                    if (mostrar) {
+                        const gc = gasE.cot;
+                        document.getElementById('payQrGasTxt').textContent = gc
+                            ? t('pay_qr_gas_oferta', { eth: gc.ethLegible.replace('.', ','), usdc: fmt(Number(gc.usdcLegible)), costo: fmt(Number(gc.costoLegible || gc.usdcLegible)), com: fmt(Number(gc.comisionLegible || 0)) })
+                            : t('pay_qr_gas_sin_venta');
+                    }
                 }
                 if (usdc === null) {
                     // Un guion verde no le decía nada a nadie: se dice qué hacer.
@@ -29217,7 +29240,7 @@
                     "pay_qr_rate": "1 USDC = {precio} {moneda} · spread del protocolo {spread} %",
                     "pay_qr_rate_old": "cotización de hace {min} min",
                     "pay_qr_rate_fail": "No pude traer la cotización ahora.",
-                    "pay_qr_status_exp": "Podés pagar este QR (experimental, por P2P.me): un comerciante del protocolo le paga al comercio en pesos y cobra tus USDC. Hace falta un poquito de ETH en Base para el gas.",
+                    "pay_qr_status_exp": "Podés pagar este QR (experimental, por P2P.me): un comerciante del protocolo le paga al comercio en pesos y cobra tus USDC.",
                     "pay_qr_exp_on": "Pago de QR por P2P.me: activado (experimental)",
                     "pay_qr_exp_off": "Pago de QR por P2P.me: desactivado",
                     "p2p_insignia_titulo": "Pagás QR de comercios de {pais} con este USDC (P2P.me)",
@@ -29272,8 +29295,13 @@
                     "p2p_ret_fallo": "No se pudo recuperar el USDC ahora. Probá más tarde.",
                     "pay_qr_fee_cw": "{usdc} USDC + {fee} de comisión del protocolo + {cw} de ChatWallet (0,5 %, solo si se completa)",
                     "pay_qr_fee_cw0": "{usdc} USDC + {cw} de ChatWallet (0,5 %, solo si se completa)",
-                    "pay_qr_fee_gas": "+ gas: te falta ETH en Base, se cargan {eth} ETH por {usdc} USDC ({costo} de costo + {com} del servicio).",
-                    "pay_qr_confirm_btn_cw_gas": "Confirmar {monto}: {usdc} USDC + {cw} de ChatWallet + {gas} de gas",
+                    "pay_qr_fee_gas_corto": "+ {usdc} de gas (abajo).",
+                    "pay_qr_gas_titulo": "⛽ Te falta gas en Base",
+                    "pay_qr_gas_oferta": "Para mandar el pago hace falta un poco de ETH. Se cargan {eth} ETH por {usdc} USDC ({costo} de costo + {com} del servicio): ya está sumado al total y alcanza para unos cuatro pagos.",
+                    "pay_qr_gas_sin_venta": "Para mandar el pago hace falta un poco de ETH en Base (con 0,0001 ETH sobra) y ahora no se puede cargar desde acá.",
+                    "pay_ok_gas": "Incluye gas cargado",
+                    "pay_ok_tx_gas": "Gas",
+                    "pay_qr_confirm_btn_cw_gas": "Confirmar {monto} · {total} USDC",
                     "pay_qr_p_gas": "Cargando gas: {eth} ETH por {usdc} USDC…",
                     "pay_qr_e_gas_compra": "No se pudo cargar el gas ({e}). No se pagó nada.",
                     "pay_qr_e_gas_precio": "El costo del gas cambió: ahora es {n} USDC. Revisalo y tocá Pagar de nuevo. No se pagó nada.",
@@ -30224,7 +30252,7 @@
                     "pay_qr_rate": "1 USDC = {precio} {moneda} · protocol spread {spread} %",
                     "pay_qr_rate_old": "quote is {min} min old",
                     "pay_qr_rate_fail": "Could not fetch the quote right now.",
-                    "pay_qr_status_exp": "You can pay this QR (experimental, via P2P.me): a protocol merchant pays the shop in pesos and takes your USDC. You need a little ETH on Base for gas.",
+                    "pay_qr_status_exp": "You can pay this QR (experimental, via P2P.me): a protocol merchant pays the shop in pesos and takes your USDC.",
                     "pay_qr_exp_on": "QR payment via P2P.me: on (experimental)",
                     "pay_qr_exp_off": "QR payment via P2P.me: off",
                     "p2p_insignia_titulo": "You can pay shop QRs in {pais} with this USDC (P2P.me)",
@@ -30279,8 +30307,13 @@
                     "p2p_ret_fallo": "The USDC couldn't be recovered now. Try later.",
                     "pay_qr_fee_cw": "{usdc} USDC + {fee} protocol fee + {cw} ChatWallet (0.5%, only if it completes)",
                     "pay_qr_fee_cw0": "{usdc} USDC + {cw} ChatWallet (0.5%, only if it completes)",
-                    "pay_qr_fee_gas": "+ gas: you have no ETH on Base, {eth} ETH is loaded for {usdc} USDC ({costo} cost + {com} service).",
-                    "pay_qr_confirm_btn_cw_gas": "Confirm {monto}: {usdc} USDC + {cw} ChatWallet + {gas} gas",
+                    "pay_qr_fee_gas_corto": "+ {usdc} gas (below).",
+                    "pay_qr_gas_titulo": "⛽ You need gas on Base",
+                    "pay_qr_gas_oferta": "Sending the payment needs a little ETH. {eth} ETH is loaded for {usdc} USDC ({costo} cost + {com} service): it is already in the total and covers about four payments.",
+                    "pay_qr_gas_sin_venta": "Sending the payment needs a little ETH on Base (0.0001 ETH is plenty) and it can't be loaded from here right now.",
+                    "pay_ok_gas": "Includes gas loaded",
+                    "pay_ok_tx_gas": "Gas",
+                    "pay_qr_confirm_btn_cw_gas": "Confirm {monto} · {total} USDC",
                     "pay_qr_p_gas": "Loading gas: {eth} ETH for {usdc} USDC…",
                     "pay_qr_e_gas_compra": "Could not load the gas ({e}). Nothing was paid.",
                     "pay_qr_e_gas_precio": "The gas cost changed: it is now {n} USDC. Check it and tap Pay again. Nothing was paid.",
@@ -31231,7 +31264,7 @@
                     "pay_qr_rate": "1 USDC = {precio} {moneda} · spread du protocole {spread} %",
                     "pay_qr_rate_old": "cotation d'il y a {min} min",
                     "pay_qr_rate_fail": "Impossible de récupérer la cotation pour le moment.",
-                    "pay_qr_status_exp": "Tu peux payer ce QR (expérimental, via P2P.me) : un marchand du protocole paie le commerce en pesos et encaisse tes USDC. Il faut un peu d'ETH sur Base pour le gas.",
+                    "pay_qr_status_exp": "Tu peux payer ce QR (expérimental, via P2P.me) : un marchand du protocole paie le commerce en pesos et encaisse tes USDC.",
                     "pay_qr_exp_on": "Paiement de QR via P2P.me : activé (expérimental)",
                     "pay_qr_exp_off": "Paiement de QR via P2P.me : désactivé",
                     "p2p_insignia_titulo": "Tu peux payer les QR des commerces en {pais} avec cet USDC (P2P.me)",
@@ -31286,8 +31319,13 @@
                     "p2p_ret_fallo": "Impossible de récupérer les USDC maintenant. Réessaie plus tard.",
                     "pay_qr_fee_cw": "{usdc} USDC + {fee} de commission du protocole + {cw} pour ChatWallet (0,5 %, seulement s'il aboutit)",
                     "pay_qr_fee_cw0": "{usdc} USDC + {cw} pour ChatWallet (0,5 %, seulement s'il aboutit)",
-                    "pay_qr_fee_gas": "+ gas : il te manque de l'ETH sur Base, on charge {eth} ETH pour {usdc} USDC ({costo} de coût + {com} de service).",
-                    "pay_qr_confirm_btn_cw_gas": "Confirmer {monto} : {usdc} USDC + {cw} pour ChatWallet + {gas} de gas",
+                    "pay_qr_fee_gas_corto": "+ {usdc} de gas (en bas).",
+                    "pay_qr_gas_titulo": "⛽ Il te manque du gas sur Base",
+                    "pay_qr_gas_oferta": "Pour envoyer le paiement il faut un peu d'ETH. On charge {eth} ETH pour {usdc} USDC ({costo} de coût + {com} de service) : c'est déjà dans le total et ça suffit pour environ quatre paiements.",
+                    "pay_qr_gas_sin_venta": "Pour envoyer le paiement il faut un peu d'ETH sur Base (0,0001 ETH suffit) et on ne peut pas le charger d'ici pour l'instant.",
+                    "pay_ok_gas": "Dont gas chargé",
+                    "pay_ok_tx_gas": "Gas",
+                    "pay_qr_confirm_btn_cw_gas": "Confirmer {monto} · {total} USDC",
                     "pay_qr_p_gas": "Chargement du gas : {eth} ETH pour {usdc} USDC…",
                     "pay_qr_e_gas_compra": "Impossible de charger le gas ({e}). Rien n'a été payé.",
                     "pay_qr_e_gas_precio": "Le coût du gas a changé : il est maintenant de {n} USDC. Vérifie et touche Payer à nouveau. Rien n'a été payé.",
