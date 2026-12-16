@@ -17,6 +17,12 @@ Las versiones anteriores a la 3.00 están en los
 
 ## Sin publicar
 
+## 3.152 — 2026-12-16
+
+- **Enviar tiene botón de escanear** al lado de la dirección del destinatario. Escaneás y volvés a Enviar con la dirección puesta, sin perder el monto que ya habías escrito. Entiende también `nombre.eth` y los QR `ethereum:` que traen el monto.
+- **Escanear una dirección suelta desde la pantalla principal ahora te pregunta qué querés hacer: «💸 Enviarle» o «💬 Chatear».** Antes abría un chat directo, y si era la dirección de un exchange o de un contrato el chat decía «todavía no se mudó». Si la dirección no tiene chat de ChatWallet, te lo avisa. El QR de otra ChatWallet y los contactos que ya tenés siguen entrando directo al chat.
+- Los QR `ethereum:0x…@8453` (con la red, como los arman muchas billeteras) se leen bien.
+
 ## 3.151 — 2026-12-15
 
 - **Cambio / Puente** ya no frena a quien tiene USDC en Base y nada de ETH. Antes decía «Te falta ETH» y no había forma de salir de ahí, ni siquiera para cambiar USDC por ETH. Ahora ofrece cargar el gas igual que el pago de QR: «se cargan 0,0001 ETH por 0,41 USDC (0,37 de costo + 0,04 del servicio)», aparte del monto. El confirmar lo dice, se carga y el cambio sigue solo. Con lo que sobra de la carga alcanza para varias transacciones más.
