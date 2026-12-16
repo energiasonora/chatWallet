@@ -150,6 +150,8 @@ class Dev {
     }
     async foto(nombre) {
         if (!FOTO) return;
+        // Los avisos que quedan de casos anteriores taparían la ficha: fuera de la foto.
+        await this.eval(`document.querySelectorAll('.cw-notif').forEach(n => n.remove())`);
         const r = await this.rpc('Page.captureScreenshot', { format: 'png' });
         fs.writeFileSync(`${FOTO}/${nombre}.png`, Buffer.from(r.result.data, 'base64'));
     }
@@ -410,6 +412,7 @@ try {
         await tocar('payQrPay');
         f = await dev.eval(ficha);
         ok(/^Confirmar \$\s?12\.000,00 · \d+,\d{2} USDC$/.test(f.pagarTxt) && f.pagarTxt.includes(f.costo.replace(' USDC', '')) && await p.getBalance(wallet.address) === 0n, 'el confirmar dice el total (gas incluido) en una línea, y hasta ahí no se movió nada', f.pagarTxt + ' | total ' + f.costo);
+        await dev.eval(`document.getElementById('payQrPay').scrollIntoView({ block: 'end' })`);
         await dev.foto('7b-gas-confirmar');
         await tocar('payQrPay');
         if (FOTO) { await hasta(x => /gas/i.test(x.progreso), 15000).catch(() => {}); await dev.foto('7c-gas-cargando'); }
