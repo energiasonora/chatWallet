@@ -3673,6 +3673,33 @@
             </div>
         </div>
 
+        <!-- Comprobante de un pago, para compartir -->
+        <div id="comprobanteModal" class="fixed inset-0 bg-black/70 hidden items-center justify-center p-4 z-[60]">
+            <div class="bg-gray-800 rounded-xl p-4 w-full max-w-sm space-y-3 max-h-[95vh] flex flex-col">
+                <div class="flex justify-between items-center">
+                    <h3 id="comprobanteTitulo" class="text-lg font-bold text-green-300">Comprobante</h3>
+                    <button id="comprobanteCerrar" class="p-1 rounded-full hover:bg-gray-700 text-2xl leading-none">&times;</button>
+                </div>
+                <p id="comprobanteEstado" class="text-sm text-gray-300 text-center py-8"></p>
+                <div class="overflow-y-auto min-h-0 rounded-lg">
+                    <img id="comprobanteImg" alt="" class="hidden w-full rounded-lg">
+                </div>
+                <div id="comprobanteAcciones" class="hidden space-y-2">
+                    <button id="comprobanteCompartir" class="w-full px-4 py-3 rounded-lg bg-indigo-600 hover:bg-indigo-700 font-semibold"
+                        data-i18n-key="comp_compartir">📤 Compartir comprobante</button>
+                    <div class="flex gap-2">
+                        <button id="comprobanteGuardar" class="flex-1 px-3 py-2 rounded-lg bg-gray-700 hover:bg-gray-600 text-sm font-semibold"
+                            data-i18n-key="comp_guardar">⬇ Guardar imagen</button>
+                        <a id="comprobanteVer" target="_blank" rel="noopener noreferrer"
+                            class="flex-1 px-3 py-2 rounded-lg bg-gray-700 hover:bg-gray-600 text-sm font-semibold text-center"
+                            data-i18n-key="comp_ver">Ver en la red ↗</a>
+                    </div>
+                    <p class="text-[11px] text-gray-500 leading-snug" data-i18n-key="comp_privacidad">Quien lo reciba puede ver en la red tu dirección y sus movimientos.</p>
+                </div>
+            </div>
+        </div>
+        <img id="cwLogoComp" src="img/ninjaCatLogoV4White.png" alt="" loading="lazy" class="hidden">
+
         <!-- Escaneaste una dirección suelta: ¿enviarle o chatear? -->
         <div id="scanAddrChoiceModal" class="fixed inset-0 bg-black/60 hidden items-center justify-center p-4 z-[60]">
             <div class="bg-gray-800 rounded-xl p-6 w-full max-w-sm space-y-4">
@@ -7155,6 +7182,14 @@
                     a.className = 'text-indigo-400 underline';
                     a.textContent = `${t('h_ver_explorador')} · ${ev.hash.slice(0, 10)}…`;
                     det.appendChild(a);
+                    if ((c.tipo === 'enviar' || c.tipo === 'recibir') && !ev.fallo && l0 && !l0.permiso && net?.TOKEN_CHAINID) {
+                        const bc = document.createElement('button');
+                        bc.type = 'button';
+                        bc.className = 'block mt-1 text-indigo-300 underline';
+                        bc.textContent = '📤 ' + t('comp_boton');
+                        bc.addEventListener('click', (e) => { e.stopPropagation(); window.cwComprobanteAbrir(ev.hash, net.TOKEN_CHAINID); });
+                        det.appendChild(bc);
+                    }
 
                     fila.append(acc, monto, quien, fiat, det);
                     fila.addEventListener('click', (e) => { if (!e.target.closest('a')) det.classList.toggle('hidden'); });
@@ -9221,7 +9256,12 @@
                     // Resetear estado del botón para la próxima vez
                     setTxStatus('', false);
 
-                    cwNotify({
+                    // Como en las apps de los bancos: al terminar, el comprobante listo para compartir.
+                    // (Un pago stealth no: compartirlo ataría la dirección de un solo uso a la persona.)
+                    if (!datosStealth) {
+                        window.cwCompPista?.(txHash, { fiat: fiat || null, monto: amount });
+                        window.cwComprobanteAbrir?.(txHash, optionsList[currentTokenIndex].TOKEN_CHAINID, { titulo: t('comp_enviado') });
+                    } else cwNotify({
                         type: 'success',
                         duration: 8000,
                         title: '¡Transacción Enviada!',
@@ -24743,6 +24783,269 @@
                     String(o.TOKEN_ADDRESS || '').toLowerCase() === tok);
             }
 
+            // ── Comprobante para compartir (WhatsApp & cía.) ─────────────────────────────────
+            // Se arma con lo que dice la CADENA, no con el mensaje del chat (ése lo escribe la otra
+            // punta): monto, token, de quién, a quién y la hora salen del recibo y del bloque. Lo
+            // único que viene de afuera es el equivalente en pesos, y sólo si coincide el monto.
+            // Diseño «A» elegido el 16/12/2026: claro tipo banco + avatares de quién a quién.
+            const CW_TOPIC_TRANSFER = '0xddf252ad1be2c89b69c2b068fc378daa952ba7f163c4a11628f55a4df523b3ef';
+            const cwCompPistas = new Map();   // txHash → { fiat, monto } que trajo el chat o el envío
+            window.cwCompPista = (hash, pista) => { if (hash && pista) cwCompPistas.set(String(hash).toLowerCase(), pista); };
+
+            async function cwComprobanteDatos(hash, chainId) {
+                const nets = optionsList.filter(o => String(o.TOKEN_CHAINID) === String(chainId));
+                const net = nets.find(o => !o.TOKEN_ADDRESS) || nets[0];
+                if (!net || !net.API) throw new Error(t('comp_err_red'));
+                const urls = [net.API, CW_RPC_REPUESTO[String(chainId)]].filter(Boolean);
+                let prov, tx, rc;
+                for (const u of urls) {
+                    try {
+                        prov = cwProveedor(u, chainId);
+                        [tx, rc] = await Promise.all([prov.getTransaction(hash), prov.getTransactionReceipt(hash)]);
+                        if (rc) break;
+                    } catch (e) { console.warn('[comprobante]', u, e?.message); }
+                }
+                if (!tx || !rc) throw new Error(t('comp_err_no_confirmada'));
+                if (rc.status !== 1) throw new Error(t('comp_err_fallo'));
+                const bloque = await prov.getBlock(rc.blockNumber);
+                const yo = (currentWallet?.address || '').toLowerCase();
+                // ¿Un token? El Transfer que me toca (mío de ida o de vuelta); si no, el primero.
+                const transfers = rc.logs.filter(l => l.topics?.[0] === CW_TOPIC_TRANSFER && l.topics.length === 3);
+                const dirDe = (topic) => ethers.getAddress('0x' + topic.slice(26));
+                let de, para, monto, simbolo;
+                const mio = transfers.find(l => [dirDe(l.topics[1]), dirDe(l.topics[2])].some(a => a.toLowerCase() === yo));
+                const delQueFirma = transfers.find(l => dirDe(l.topics[1]).toLowerCase() === String(tx.from).toLowerCase());
+                const tr = mio || (tx.value > 0n ? null : (delQueFirma || transfers[0]));
+                if (tr) {
+                    de = dirDe(tr.topics[1]); para = dirDe(tr.topics[2]);
+                    const conocido = nets.find(o => (o.TOKEN_ADDRESS || '').toLowerCase() === tr.address.toLowerCase());
+                    let dec = conocido?.DECIMALS, sym = conocido?.TOKEN_SYMBOL;
+                    if (dec == null || !sym) {
+                        const c = new ethers.Contract(tr.address, ['function decimals() view returns (uint8)', 'function symbol() view returns (string)'], prov);
+                        [dec, sym] = await Promise.all([c.decimals().catch(() => 18), c.symbol().catch(() => '?')]);
+                    }
+                    monto = ethers.formatUnits(BigInt(tr.data), Number(dec));
+                    simbolo = String(sym).slice(0, 12);
+                } else if (tx.value > 0n) {
+                    de = tx.from; para = tx.to; monto = ethers.formatEther(tx.value);
+                    simbolo = net.NATIVE_SYMBOL || 'ETH';
+                } else throw new Error(t('comp_err_sin_monto'));
+                const pista = cwCompPistas.get(hash.toLowerCase());
+                const f = pista?.fiat;
+                const fiatOk = f && /^[A-Z]{3}$/.test(String(f.iso)) && +f.monto > 0 && +f.dolar > 0
+                    && (pista.monto == null || Math.abs(parseFloat(pista.monto) - parseFloat(monto)) <= Math.max(1e-6, parseFloat(monto) * 1e-4));
+                return {
+                    hash, chainId: String(chainId), red: String(net.TOKEN_CHAIN_NAME || '').replace(/^.* on /, ''),
+                    explorer: /^https?:\/\//.test(net.EXPLORER || '') ? `${net.EXPLORER}tx/${hash}` : '',
+                    de, para, monto, simbolo, ms: Number(bloque?.timestamp || 0) * 1000,
+                    yoEnvie: de.toLowerCase() === yo, yoRecibi: para.toLowerCase() === yo,
+                    fiat: fiatOk ? { iso: f.iso, monto: +f.monto, dolar: +f.dolar } : null,
+                };
+            }
+
+            function cwCompNombre(addr) {
+                const a = addr.toLowerCase();
+                const corta = `${addr.slice(0, 6)}…${addr.slice(-4)}`;
+                if (a === (currentWallet?.address || '').toLowerCase()) {
+                    let alias = '';
+                    try { alias = (readOwnProfile() || {}).alias || ''; } catch (e) { }
+                    return { nombre: alias || corta, corta };
+                }
+                const c = contacts.find(x => (x.address || '').toLowerCase() === a);
+                const n = c && (c.ensName || c.name);
+                return { nombre: n && !/^0x[0-9a-f]{4}/i.test(n) ? n : corta, corta };
+            }
+
+            function cwMontoLindo(m) {
+                const n = parseFloat(m);
+                const dec = n >= 1 ? 2 : 6;
+                return n.toLocaleString('es-AR', { minimumFractionDigits: 0, maximumFractionDigits: dec });
+            }
+
+            async function cwComprobanteImagen(d) {
+                const S = 2, W = 420, P = 26;
+                const cv = document.createElement('canvas');
+                cv.width = W * S; cv.height = 1100 * S;
+                const x = cv.getContext('2d');
+                x.scale(S, S);
+                const F = (peso, tam) => `${peso} ${tam}px -apple-system, "Segoe UI", Roboto, Inter, sans-serif`;
+                const MONO = (tam, peso = 600) => `${peso} ${tam}px ui-monospace, Menlo, "Roboto Mono", monospace`;
+                x.fillStyle = '#ffffff'; x.fillRect(0, 0, W, 1100);
+                x.textBaseline = 'alphabetic';
+                // Encabezado: gatito + CHATWALLET · Comprobante
+                const logoSrc = document.getElementById('cwLogoComp')?.src;
+                if (logoSrc) {
+                    try {
+                        const img = new Image(); img.src = logoSrc; await img.decode();
+                        x.save(); x.filter = 'invert(1)'; x.drawImage(img, P, 22, 26, 26); x.restore();
+                    } catch (e) { }
+                }
+                x.fillStyle = '#111827'; x.font = F(700, 13);
+                if ('letterSpacing' in x) x.letterSpacing = '2px';
+                x.fillText('CHATWALLET', P + 34, 40);
+                if ('letterSpacing' in x) x.letterSpacing = '0px';
+                x.fillStyle = '#6b7280'; x.font = F(400, 12); x.textAlign = 'right';
+                x.fillText(t('comp_titulo'), W - P, 40); x.textAlign = 'left';
+                // Tilde verde
+                let y = 72;
+                x.fillStyle = '#16a34a'; x.beginPath(); x.arc(P + 28, y + 28, 28, 0, Math.PI * 2); x.fill();
+                x.strokeStyle = '#fff'; x.lineWidth = 4; x.lineCap = 'round'; x.lineJoin = 'round';
+                x.beginPath(); x.moveTo(P + 16, y + 29); x.lineTo(P + 25, y + 38); x.lineTo(P + 41, y + 20); x.stroke();
+                y += 84;
+                const nDe = cwCompNombre(d.de), nPara = cwCompNombre(d.para);
+                const titulo = d.yoRecibi && !d.yoEnvie ? t('comp_recibiste', { n: nDe.nombre })
+                    : d.yoEnvie ? t('comp_enviaste', { n: nPara.nombre }) : t('comp_transferencia');
+                x.fillStyle = '#4b5563'; x.font = F(400, 15); x.fillText(titulo, P, y);
+                y += 46;
+                const mtxt = cwMontoLindo(d.monto);
+                x.fillStyle = '#111827'; x.font = F(800, 44); x.fillText(mtxt, P, y);
+                const wm = x.measureText(mtxt).width;
+                x.fillStyle = '#6b7280'; x.font = F(600, 24); x.fillText(' ' + d.simbolo, P + wm, y);
+                if (d.fiat) {
+                    y += 28; x.fillStyle = '#16a34a'; x.font = F(600, 17);
+                    x.fillText('≈ ' + cwFiatTxt(d.fiat.monto, d.fiat.iso), P, y);
+                }
+                y += 24; x.fillStyle = '#6b7280'; x.font = F(400, 13);
+                const fecha = new Date(d.ms);
+                x.fillText(`${fecha.toLocaleDateString('es-AR', { day: 'numeric', month: 'short', year: 'numeric' })} · ${fecha.toLocaleTimeString('es-AR', { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' })}`, P, y);
+                y += 22; x.fillStyle = '#e5e7eb'; x.fillRect(P, y, W - 2 * P, 1);
+                // De → Para, con avatares
+                const colorDe = (a) => `hsl(${parseInt(a.slice(2, 8), 16) % 360} 55% 45%)`;
+                const persona = (rot, n, addr, yy) => {
+                    x.fillStyle = colorDe(addr); x.beginPath(); x.arc(P + 20, yy + 20, 20, 0, Math.PI * 2); x.fill();
+                    x.fillStyle = '#fff'; x.font = F(700, 16); x.textAlign = 'center';
+                    x.fillText((/^0x/i.test(n.nombre) ? addr.slice(2, 3) : (n.nombre.replace(/^[^\p{L}\p{N}]+/u, '')[0] || '?')).toUpperCase(), P + 20, yy + 26); x.textAlign = 'left';
+                    x.fillStyle = '#6b7280'; x.font = F(400, 12); x.fillText(rot, P + 54, yy + 14);
+                    x.fillStyle = '#111827'; x.font = F(700, 15);
+                    let nom = n.nombre; while (x.measureText(nom).width > W - 2 * P - 54 && nom.length > 4) nom = nom.slice(0, -2);
+                    x.fillText(nom === n.nombre ? nom : nom + '…', P + 54, yy + 32);
+                    if (n.nombre !== n.corta) { x.fillStyle = '#9ca3af'; x.font = MONO(11, 400); x.fillText(addr, P + 54, yy + 47); }
+                };
+                y += 18; persona(t('comp_de'), nDe, d.de, y);
+                y += 58; x.strokeStyle = '#d1d5db'; x.lineWidth = 2; x.setLineDash([3, 4]);
+                x.beginPath(); x.moveTo(P + 20, y - 8); x.lineTo(P + 20, y + 4); x.stroke(); x.setLineDash([]);
+                y += 8; persona(t('comp_para'), nPara, d.para, y);
+                y += 66; x.fillStyle = '#e5e7eb'; x.fillRect(P, y, W - 2 * P, 1);
+                // Filas
+                const fila = (k, v, mono) => {
+                    y += 28; x.fillStyle = '#6b7280'; x.font = F(400, 14); x.fillText(k, P, y);
+                    x.fillStyle = '#111827'; x.font = mono ? MONO(13) : F(600, 14); x.textAlign = 'right';
+                    x.fillText(v, W - P, y); x.textAlign = 'left';
+                };
+                fila(t('comp_red'), d.red);
+                if (d.fiat) fila(t('comp_cotizacion'), t('env_dolar_p2p', { v: cwFiatTxt(d.fiat.dolar, d.fiat.iso, false) }));
+                fila(t('comp_transaccion'), `${d.hash.slice(0, 8)}…${d.hash.slice(-6)}`, true);
+                // QR a la transacción + «verificalo vos mismo»
+                y += 22;
+                const caja = 116;
+                x.fillStyle = '#f3f4f6'; x.beginPath(); x.roundRect(P, y, W - 2 * P, caja, 12); x.fill();
+                if (d.explorer && window.QRCodeStyling) {
+                    try {
+                        const blobQr = await new QRCodeStyling({ width: 240, height: 240, margin: 8, data: d.explorer, type: 'canvas',
+                            dotsOptions: { color: '#111827', type: 'square' }, backgroundOptions: { color: '#f3f4f6' } }).getRawData('png');
+                        const imgQr = await createImageBitmap(blobQr);
+                        x.drawImage(imgQr, P + 10, y + 10, 96, 96);
+                    } catch (e) { console.warn('[comprobante] qr', e); }
+                }
+                const tx0 = P + 118, anchoT = W - P - 12 - tx0;
+                const parrafo = [[t('comp_verif_1'), F(700, 12.5)], [t('comp_verif_2', { red: d.red }), F(400, 12.5)]];
+                let ty = y + 30; x.fillStyle = '#374151';
+                for (const [txt, font] of parrafo) {
+                    x.font = font; let lin = '';
+                    for (const pal of txt.split(' ')) {
+                        const prueba = lin ? lin + ' ' + pal : pal;
+                        if (x.measureText(prueba).width > anchoT && lin) { x.fillText(lin, tx0, ty); ty += 17; lin = pal; } else lin = prueba;
+                    }
+                    if (lin) { x.fillText(lin, tx0, ty); ty += 17; }
+                }
+                y += caja + 22;
+                x.fillStyle = '#9ca3af'; x.font = F(400, 11); x.textAlign = 'center';
+                x.fillText('chatwallet.org', W / 2, y); x.textAlign = 'left';
+                y += 16;
+                const out = document.createElement('canvas');
+                out.width = W * S; out.height = Math.ceil(y * S);
+                out.getContext('2d').drawImage(cv, 0, 0);
+                return await new Promise(r => out.toBlob(r, 'image/png'));
+            }
+
+            async function cwCompartirImagen(blob, nombre, texto) {
+                const Cap = window.Capacitor;
+                const nativo = Cap?.isNativePlatform?.() && Cap.Plugins?.Files;
+                if (nativo) {
+                    const b64 = await new Promise((ok, mal) => { const fr = new FileReader(); fr.onload = () => ok(String(fr.result).split(',')[1]); fr.onerror = mal; fr.readAsDataURL(blob); });
+                    await nativo.share({ base64: b64, name: nombre, mime: 'image/png', text: texto, title: t('comp_compartir') });
+                    return 'compartido';
+                }
+                const file = new File([blob], nombre, { type: 'image/png' });
+                if (navigator.canShare && navigator.canShare({ files: [file] })) {
+                    try { await navigator.share({ files: [file], text: texto }); return 'compartido'; }
+                    catch (e) { if (e?.name === 'AbortError') return 'cancelado'; throw e; }
+                }
+                await window.cwGuardarBytes(nombre, new Uint8Array(await blob.arrayBuffer()), 'image/png');
+                return 'descargado';
+            }
+
+            let cwCompActual = null;
+            async function cwComprobanteAbrir(hash, chainId, opts = {}) {
+                if (!/^0x[0-9a-fA-F]{64}$/.test(String(hash)) || !/^\d+$/.test(String(chainId))) return;
+                const m = document.getElementById('comprobanteModal');
+                const img = document.getElementById('comprobanteImg');
+                const est = document.getElementById('comprobanteEstado');
+                const acc = document.getElementById('comprobanteAcciones');
+                document.getElementById('comprobanteTitulo').textContent = opts.titulo || t('comp_titulo');
+                img.classList.add('hidden'); acc.classList.add('hidden');
+                est.className = 'text-sm text-gray-300 text-center py-8';
+                est.textContent = t('comp_armando');
+                m.classList.remove('hidden'); m.classList.add('flex');
+                const token = cwCompActual = { hash };
+                try {
+                    const d = await cwComprobanteDatos(hash, chainId);
+                    const blob = await cwComprobanteImagen(d);
+                    if (cwCompActual !== token) return;
+                    token.blob = blob; token.d = d;
+                    if (img.src.startsWith('blob:')) URL.revokeObjectURL(img.src);
+                    img.src = URL.createObjectURL(blob);
+                    img.classList.remove('hidden'); acc.classList.remove('hidden');
+                    est.className = 'hidden';
+                    const ver = document.getElementById('comprobanteVer');
+                    ver.classList.toggle('hidden', !d.explorer);
+                    if (d.explorer) ver.href = d.explorer;
+                } catch (e) {
+                    if (cwCompActual !== token) return;
+                    est.className = 'text-sm text-amber-300 text-center py-8';
+                    est.textContent = e?.message || String(e);
+                }
+            }
+            window.cwComprobanteAbrir = cwComprobanteAbrir;
+            window.cwComprobanteDatos = cwComprobanteDatos;   // para los tests
+
+            function cwCompTexto(d) {
+                const monto = `${cwMontoLindo(d.monto)} ${d.simbolo}`;
+                return t('comp_texto', { monto, red: d.red, url: d.explorer || '' }).trim();
+            }
+            document.getElementById('comprobanteCompartir')?.addEventListener('click', async (e) => {
+                const c = cwCompActual; if (!c?.blob) return;
+                const b = e.currentTarget; b.disabled = true;
+                try {
+                    const r = await cwCompartirImagen(c.blob, `comprobante-${c.hash.slice(2, 10)}.png`, cwCompTexto(c.d));
+                    if (r === 'descargado') showToast(t('comp_descargado'), 'success', 4000);
+                } catch (err) {
+                    showToast(t('comp_err_compartir', { e: err?.message || err }), 'error', 5000);
+                } finally { b.disabled = false; }
+            });
+            document.getElementById('comprobanteGuardar')?.addEventListener('click', async () => {
+                const c = cwCompActual; if (!c?.blob) return;
+                try {
+                    const donde = await window.cwGuardarBytes(`comprobante-${c.hash.slice(2, 10)}.png`, new Uint8Array(await c.blob.arrayBuffer()), 'image/png');
+                    showToast(t('comp_guardado', { donde }), 'success', 4000);
+                } catch (err) { showToast(String(err?.message || err), 'error', 5000); }
+            });
+            document.getElementById('comprobanteCerrar')?.addEventListener('click', () => {
+                cwCompActual = null;
+                const m = document.getElementById('comprobanteModal');
+                m.classList.add('hidden'); m.classList.remove('flex');
+            });
+
             function createTransactionCard(txData, type) {
                 // Un pedido viejo sólo trae chainId: la lectura honesta es la moneda nativa de esa
                 // cadena, no "la primera red de mi lista con ese chainId" (que puede ser un token).
@@ -24775,6 +25078,13 @@
                 const explorerBase = /^https?:\/\//i.test(String(network.EXPLORER || '')) ? String(network.EXPLORER) : '';
                 const explorerUrl = (hashValido && explorerBase) ? `${explorerBase}tx/${txData.txHash}` : '';
                 const explorerLink = explorerUrl ? `<a href="${esc(explorerUrl)}" target="_blank" rel="noopener noreferrer" class="text-xs text-indigo-400 hover:underline mt-2 inline-block">Ver en explorador ↗</a>` : '';
+                // Comprobante para compartir: sólo de un pago hecho, con hash y red conocida.
+                const chainCard = String(network.TOKEN_CHAINID || txData.chainId || '');
+                let comprobanteBtn = '';
+                if (!isRequest && hashValido && /^\d+$/.test(chainCard)) {
+                    window.cwCompPista?.(txData.txHash, { fiat: fiatOk ? f : null, monto: txData.amount });
+                    comprobanteBtn = `<button type="button" onclick="cwComprobanteAbrir('${txData.txHash}','${chainCard}')" class="text-xs text-indigo-300 hover:underline mt-2 ml-3 inline-block">📤 ${esc(t('comp_boton'))}</button>`;
+                }
 
                 if (isRequest) {
                     title = isSentByMe ? `Solicitaste un pago` : `Te solicitaron un pago`;
@@ -24817,7 +25127,7 @@
                         </div>
                     </div>
                     ${verificationBadge}
-                    <div class="mt-2 text-left">${explorerLink}</div>
+                    <div class="mt-2 text-left">${explorerLink}${comprobanteBtn}</div>
                     ${(() => {
                         if (isSentByMe || !txData.network) return '';
 
@@ -29660,6 +29970,32 @@
                     "paste_from_clipboard": "Pegar del portapapeles",
                     "paste_submit": "Continuar",
                     "paste_empty": "Pegá el link o el código primero.",
+                    "comp_titulo": "Comprobante",
+                    "comp_enviado": "✓ Enviado",
+                    "comp_boton": "Compartir comprobante",
+                    "comp_compartir": "📤 Compartir comprobante",
+                    "comp_guardar": "⬇ Guardar imagen",
+                    "comp_ver": "Ver en la red ↗",
+                    "comp_privacidad": "Quien lo reciba puede ver en la red tu dirección y sus movimientos.",
+                    "comp_armando": "Armando el comprobante con lo que dice la red…",
+                    "comp_recibiste": "Recibiste de {n}",
+                    "comp_enviaste": "Le transferiste a {n}",
+                    "comp_transferencia": "Transferencia",
+                    "comp_de": "De",
+                    "comp_para": "Para",
+                    "comp_red": "Red",
+                    "comp_cotizacion": "Cotización",
+                    "comp_transaccion": "Transacción",
+                    "comp_verif_1": "Verificalo vos mismo.",
+                    "comp_verif_2": "Escaneá el QR: la transacción está en la red {red} y nadie la puede falsificar.",
+                    "comp_texto": "Comprobante: {monto} por {red}. Verificalo en la red: {url}",
+                    "comp_descargado": "Comprobante descargado: mandalo desde la galería o tus descargas.",
+                    "comp_guardado": "Guardado en {donde}",
+                    "comp_err_compartir": "No se pudo compartir: {e}",
+                    "comp_err_red": "No tenés esa red configurada para leer la transacción.",
+                    "comp_err_no_confirmada": "La transacción todavía no aparece confirmada en la red. Probá en un rato.",
+                    "comp_err_fallo": "Esa transacción falló en la red: no hay comprobante.",
+                    "comp_err_sin_monto": "Esa transacción no movió fondos.",
                     "scan_addr_title": "Escaneaste una dirección",
                     "scan_addr_desc": "¿Qué querés hacer con ella?",
                     "scan_addr_send": "💸 Enviarle",
@@ -30686,6 +31022,32 @@
                     "paste_from_clipboard": "Paste from clipboard",
                     "paste_submit": "Continue",
                     "paste_empty": "Paste the link or code first.",
+                    "comp_titulo": "Receipt",
+                    "comp_enviado": "✓ Sent",
+                    "comp_boton": "Share receipt",
+                    "comp_compartir": "📤 Share receipt",
+                    "comp_guardar": "⬇ Save image",
+                    "comp_ver": "View on-chain ↗",
+                    "comp_privacidad": "Whoever gets it can see your address and its activity on-chain.",
+                    "comp_armando": "Building the receipt from what the network says…",
+                    "comp_recibiste": "You received from {n}",
+                    "comp_enviaste": "You sent to {n}",
+                    "comp_transferencia": "Transfer",
+                    "comp_de": "From",
+                    "comp_para": "To",
+                    "comp_red": "Network",
+                    "comp_cotizacion": "Rate",
+                    "comp_transaccion": "Transaction",
+                    "comp_verif_1": "Check it yourself.",
+                    "comp_verif_2": "Scan the QR: the transaction is on the {red} network and nobody can fake it.",
+                    "comp_texto": "Receipt: {monto} on {red}. Check it on-chain: {url}",
+                    "comp_descargado": "Receipt downloaded: send it from your gallery or downloads.",
+                    "comp_guardado": "Saved to {donde}",
+                    "comp_err_compartir": "Could not share: {e}",
+                    "comp_err_red": "You don't have that network set up to read the transaction.",
+                    "comp_err_no_confirmada": "The transaction isn't confirmed on the network yet. Try again shortly.",
+                    "comp_err_fallo": "That transaction failed on-chain: no receipt.",
+                    "comp_err_sin_monto": "That transaction moved no funds.",
                     "scan_addr_title": "You scanned an address",
                     "scan_addr_desc": "What do you want to do with it?",
                     "scan_addr_send": "💸 Send to it",
@@ -31712,6 +32074,32 @@
                     "paste_from_clipboard": "Coller depuis le presse-papiers",
                     "paste_submit": "Continuer",
                     "paste_empty": "Collez d'abord le lien ou le code.",
+                    "comp_titulo": "Reçu",
+                    "comp_enviado": "✓ Envoyé",
+                    "comp_boton": "Partager le reçu",
+                    "comp_compartir": "📤 Partager le reçu",
+                    "comp_guardar": "⬇ Enregistrer l'image",
+                    "comp_ver": "Voir sur la chaîne ↗",
+                    "comp_privacidad": "Qui le reçoit peut voir votre adresse et ses mouvements sur la chaîne.",
+                    "comp_armando": "Préparation du reçu à partir du réseau…",
+                    "comp_recibiste": "Reçu de {n}",
+                    "comp_enviaste": "Vous avez envoyé à {n}",
+                    "comp_transferencia": "Transfert",
+                    "comp_de": "De",
+                    "comp_para": "À",
+                    "comp_red": "Réseau",
+                    "comp_cotizacion": "Cours",
+                    "comp_transaccion": "Transaction",
+                    "comp_verif_1": "Vérifiez-le vous-même.",
+                    "comp_verif_2": "Scannez le QR : la transaction est sur le réseau {red} et personne ne peut la falsifier.",
+                    "comp_texto": "Reçu : {monto} sur {red}. Vérifiez sur la chaîne : {url}",
+                    "comp_descargado": "Reçu téléchargé : envoyez-le depuis la galerie ou les téléchargements.",
+                    "comp_guardado": "Enregistré dans {donde}",
+                    "comp_err_compartir": "Impossible de partager : {e}",
+                    "comp_err_red": "Ce réseau n'est pas configuré pour lire la transaction.",
+                    "comp_err_no_confirmada": "La transaction n'est pas encore confirmée. Réessayez dans un moment.",
+                    "comp_err_fallo": "Cette transaction a échoué : pas de reçu.",
+                    "comp_err_sin_monto": "Cette transaction n'a déplacé aucun fonds.",
                     "scan_addr_title": "Vous avez scanné une adresse",
                     "scan_addr_desc": "Que voulez-vous en faire ?",
                     "scan_addr_send": "💸 Lui envoyer",

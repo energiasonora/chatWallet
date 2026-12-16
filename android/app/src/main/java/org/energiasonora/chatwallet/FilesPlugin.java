@@ -1,5 +1,6 @@
 package org.energiasonora.chatwallet;
 
+import android.content.ClipData;
 import android.content.ContentValues;
 import android.content.Intent;
 import android.net.Uri;
@@ -115,5 +116,50 @@ public class FilesPlugin extends Plugin {
         } catch (Exception e) {
             call.reject("No hay una app para abrir este archivo: " + e.getMessage());
         }
+    }
+
+    /**
+     * Compartir un archivo (el comprobante de un pago) con el menú de compartir de Android:
+     * WhatsApp, Telegram, mail… El WebView no trae navigator.share, así que la página manda la
+     * imagen en base64, se escribe en la caché (la expone el FileProvider) y se abre el selector.
+     */
+    @PluginMethod
+    public void share(PluginCall call) {
+        final String base64 = call.getString("base64");
+        final String mime = call.getString("mime", "image/png");
+        final String text = call.getString("text");
+        final String title = call.getString("title");
+        String nombre = call.getString("name", "comprobante.png");
+        final String name = nombre.replaceAll("[^A-Za-z0-9._-]", "_");
+        if (base64 == null || base64.isEmpty()) { call.reject("Falta el contenido"); return; }
+        new Thread(() -> {
+            try {
+                File dir = new File(getContext().getCacheDir(), "compartir");
+                if (!dir.exists()) dir.mkdirs();
+                File f = new File(dir, name);
+                FileOutputStream out = new FileOutputStream(f);
+                try { out.write(Base64.decode(base64, Base64.DEFAULT)); } finally { out.close(); }
+                Uri uri = FileProvider.getUriForFile(getContext(),
+                        getContext().getPackageName() + ".fileprovider", f);
+                Intent send = new Intent(Intent.ACTION_SEND);
+                send.setType(mime);
+                send.putExtra(Intent.EXTRA_STREAM, uri);
+                if (text != null && !text.isEmpty()) send.putExtra(Intent.EXTRA_TEXT, text);
+                send.setClipData(ClipData.newRawUri(name, uri));
+                send.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+                Intent chooser = Intent.createChooser(send, title);
+                chooser.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+                getActivity().runOnUiThread(() -> {
+                    try {
+                        getActivity().startActivity(chooser);
+                        call.resolve();
+                    } catch (Exception e) {
+                        call.reject("No hay una app para compartir: " + e.getMessage());
+                    }
+                });
+            } catch (Exception e) {
+                call.reject("No se pudo compartir: " + e.getMessage());
+            }
+        }).start();
     }
 }
