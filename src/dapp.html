@@ -3673,6 +3673,28 @@
             </div>
         </div>
 
+        <!-- Escaneaste una dirección suelta: ¿enviarle o chatear? -->
+        <div id="scanAddrChoiceModal" class="fixed inset-0 bg-black/60 hidden items-center justify-center p-4 z-[60]">
+            <div class="bg-gray-800 rounded-xl p-6 w-full max-w-sm space-y-4">
+                <div class="flex justify-between items-center">
+                    <h3 class="text-lg font-bold text-indigo-300" data-i18n-key="scan_addr_title">Escaneaste una dirección</h3>
+                    <button id="scanAddrChoiceClose"
+                        class="p-1 rounded-full hover:bg-gray-700 text-2xl leading-none">&times;</button>
+                </div>
+                <p id="scanAddrChoiceAddr" class="text-xs font-mono break-all text-gray-300 bg-gray-900 rounded-lg p-2"></p>
+                <p class="text-sm text-gray-400" data-i18n-key="scan_addr_desc">¿Qué querés hacer con ella?</p>
+                <div class="flex flex-col gap-2">
+                    <button id="scanAddrChoiceSend"
+                        class="w-full px-4 py-3 rounded-lg bg-indigo-600 hover:bg-indigo-700 font-semibold"
+                        data-i18n-key="scan_addr_send">💸 Enviarle</button>
+                    <button id="scanAddrChoiceChat"
+                        class="w-full px-4 py-3 rounded-lg bg-gray-700 hover:bg-gray-600 font-semibold"
+                        data-i18n-key="scan_addr_chat">💬 Chatear</button>
+                    <p id="scanAddrChoiceNota" class="text-xs text-gray-500 text-center min-h-[1rem]"></p>
+                </div>
+            </div>
+        </div>
+
         <!-- Modal Confirmar Transaccion -->
         <div id="confirmTxModal" class="fixed inset-0 bg-black/60 hidden items-center justify-center p-4 z-50">
             <div class="bg-gray-800 rounded-xl p-6 w-full max-w-sm space-y-4">
@@ -3720,9 +3742,21 @@
                     <div>
                         <label for="recipientAddress" class="block text-sm text-gray-400 mb-1"
                             data-i18n-key="recipient_label">Dirección del destinatario</label>
+                        <div class="flex items-center gap-2">
                         <input type="text" id="recipientAddress" required placeholder="0x… o nombre.eth"
                             autocapitalize="off" autocorrect="off" spellcheck="false"
-                            class="w-full bg-gray-700 rounded-lg p-2 outline-none focus:ring-2 focus:ring-indigo-500 font-mono">
+                            class="flex-grow min-w-0 bg-gray-700 rounded-lg p-2 outline-none focus:ring-2 focus:ring-indigo-500 font-mono">
+                        <button type="button" id="scanForRecipientBtn" data-i18n-title="send_scan_title" title="Escanear dirección"
+                            class="p-2 bg-gray-700 hover:bg-gray-600 rounded-lg flex-shrink-0">
+                            <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24"
+                                fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"
+                                stroke-linejoin="round">
+                                <path d="M3 7V5a2 2 0 0 1 2-2h2"></path><path d="M17 3h2a2 2 0 0 1 2 2v2"></path>
+                                <path d="M21 17v2a2 2 0 0 1-2 2h-2"></path><path d="M7 21H5a2 2 0 0 1-2-2v-2"></path>
+                                <line x1="7" y1="12" x2="17" y2="12"></line>
+                            </svg>
+                        </button>
+                        </div>
                         <p id="recipientEnsHint" class="hidden text-xs mt-1 font-mono break-all"></p>
                     </div>
                     <!-- Selector de Token/Red en el Modal -->
@@ -20139,6 +20173,8 @@
                 }
             }
 
+            // Para los tests: lo mismo que si la cámara leyera ese texto (con el contexto del escáner).
+            window.cwAlEscanear = (texto) => onScanSuccess(texto, null);
             async function onScanSuccess(decodedText, decodedResult) {
                 // Congelar ANTES de cortar la cámara: el frame leído queda a la vista mientras se
                 // apaga el stream, en vez del parpadeo a negro de antes.
@@ -20163,6 +20199,25 @@
                     addContactModal.classList.add('flex');
                     // Reset context
                     delete document.body.dataset.scannerContext;
+                } else if (document.body.dataset.scannerContext === 'sendTo') {
+                    delete document.body.dataset.scannerContext;
+                    const address = extractAddressFromData(decodedText);
+                    let nombre = '';
+                    if (!address) {
+                        const d = String(window.cwDestinoDeLink?.(decodedText) || '').replace(/^@/, '');
+                        if (/\.eth$/i.test(d)) nombre = d;
+                    }
+                    if (address || nombre) {
+                        recipientAddressInput.value = address || nombre;
+                        recipientAddressInput.dispatchEvent(new Event('input'));
+                        const monto = window.cwMontoDeUriEth?.(decodedText) || '';
+                        const montoEl = document.getElementById('amount');
+                        if (monto && montoEl && !montoEl.value) { montoEl.value = monto; montoEl.dispatchEvent(new Event('input')); }
+                    } else {
+                        showToast(t('send_scan_sin_dir'), 'error', 4000);
+                    }
+                    sendModal.classList.remove('hidden');
+                    sendModal.classList.add('flex');
                 } else if (document.body.dataset.scannerContext === 'coldTxFrom'
                     || document.body.dataset.scannerContext === 'coldTxTo') {
                     // Escanear una dirección (wallet fría o destinatario) desde el modal de preparación
@@ -21333,7 +21388,8 @@
                 }
 
                 if (data.toLowerCase().startsWith('ethereum:')) {
-                    const address = data.split(':')[1].split('?')[0];
+                    // EIP-681: ethereum:0x…@8453/transfer?… — la dirección termina en ?, @ o /.
+                    const address = data.slice(9).split(/[?@/]/)[0];
                     if (ethers.isAddress(address) || isStealthAddress(address)) return address;
                 }
 
@@ -24247,6 +24303,16 @@
                 const address = extractAddressFromData(data);
                 if (address) {
                     playQRscanned();
+                    // Una 0x suelta (o ethereum:0x…) no dice si es para pagar o para chatear: la de
+                    // un exchange, un relayer o un contrato no tiene chat. Si no es un contacto ni un
+                    // QR de ChatWallet, se pregunta en vez de abrir un chat que va a decir «todavía
+                    // no se mudó». Los QR/links de ChatWallet (?address=, ?pk=) siguen entrando directo.
+                    const pelada = cwEsDireccionPelada(data);
+                    const conocida = contacts.some(c => (c.address || '').toLowerCase() === address.toLowerCase());
+                    if (pelada && currentWallet && !conocida && !isStealthAddress(address)) {
+                        await preguntarQueHacerConDireccion(address, { ...opts, monto: cwMontoDeUriEth(data) });
+                        return;
+                    }
                     await handleScannedAddress(address, extractPubKeyFromData(data), { greet: opts.greet || 'qr' });
                     return;
                 }
@@ -24266,6 +24332,66 @@
                     return;
                 }
                 alert("QR no reconocido o no contiene una dirección ni llave válida.");
+            }
+
+            function cwEsDireccionPelada(data) {
+                const d = String(data || '').trim();
+                if (ethers.isAddress(d)) return true;
+                return /^ethereum:/i.test(d);
+            }
+
+            // Abre Enviar con el destinatario puesto (y el monto, si el QR ethereum: lo traía).
+            async function abrirEnviarA(destino, monto) {
+                const btn = document.getElementById('sendBtn');
+                if (!btn || !sendModal) return;
+                btn.click();
+                try { await sendModal._abriendo; } catch (e) { }
+                recipientAddressInput.value = destino;
+                recipientAddressInput.dispatchEvent(new Event('input'));
+                const montoEl = document.getElementById('amount');
+                if (monto && montoEl) { montoEl.value = monto; montoEl.dispatchEvent(new Event('input')); }
+                (monto ? sendTxBtn : montoEl)?.focus?.();
+            }
+
+            // ethereum:0x…?amount=1.5 (lo que ponen muchas billeteras): monto legible, si viene.
+            function cwMontoDeUriEth(data) {
+                const d = String(data || '').trim();
+                if (!/^ethereum:/i.test(d) || !d.includes('?')) return '';
+                const q = new URLSearchParams(d.split('?')[1]);
+                const a = q.get('amount');
+                return a && /^\d+(\.\d+)?$/.test(a) ? a : '';
+            }
+
+            window.cwMontoDeUriEth = cwMontoDeUriEth;
+            window.cwHayContacto = (a) => contacts.some(c => (c.address || '').toLowerCase() === String(a).toLowerCase());   // para los tests
+
+            function preguntarQueHacerConDireccion(address, opts = {}) {
+                const m = document.getElementById('scanAddrChoiceModal');
+                document.getElementById('scanAddrChoiceAddr').textContent = address;
+                const nota = document.getElementById('scanAddrChoiceNota');
+                nota.textContent = '';
+                const cerrar = () => { m.classList.add('hidden'); m.classList.remove('flex'); };
+                m.classList.remove('hidden'); m.classList.add('flex');
+                // ¿Tiene chat? Se averigua mientras el usuario lee; no frena nada.
+                if (chatwalletxmtp) {
+                    peerEnLaRed(address).then(r => {
+                        if (r === false && document.getElementById('scanAddrChoiceAddr').textContent === address)
+                            nota.textContent = t('scan_addr_sin_chat');
+                    });
+                }
+                return new Promise(resolve => {
+                    const listo = (fn) => async () => {
+                        document.getElementById('scanAddrChoiceSend').onclick = null;
+                        document.getElementById('scanAddrChoiceChat').onclick = null;
+                        document.getElementById('scanAddrChoiceClose').onclick = null;
+                        cerrar();
+                        try { await fn(); } finally { resolve(); }
+                    };
+                    document.getElementById('scanAddrChoiceSend').onclick = listo(() => abrirEnviarA(address, opts.monto));
+                    document.getElementById('scanAddrChoiceChat').onclick = listo(() =>
+                        handleScannedAddress(address, null, { greet: opts.greet || 'qr' }));
+                    document.getElementById('scanAddrChoiceClose').onclick = listo(async () => { });
+                });
             }
 
             // Mismo pipeline que un QR escaneado, para payloads que llegan por otra vía
@@ -26903,6 +27029,16 @@
                 }
             });
 
+            // Escanear el destinatario desde Enviar: el modal se esconde (sin perder lo escrito)
+            // y vuelve con la dirección puesta.
+            document.getElementById('scanForRecipientBtn')?.addEventListener('click', () => {
+                if (recipientAddressInput.readOnly) return;   // envío desde el chat: el destino ya está fijo
+                document.body.dataset.scannerContext = 'sendTo';
+                sendModal.classList.remove('flex');
+                sendModal.classList.add('hidden');
+                startScanner();
+            });
+
             const scanForContactBtn = document.getElementById('scanForContactAddressBtn');
             if (scanForContactBtn) {
                 scanForContactBtn.addEventListener('click', () => {
@@ -26996,7 +27132,8 @@
             }
 
             if (sendBtn) {
-                sendBtn.addEventListener('click', async () => {
+                sendBtn.addEventListener('click', () => { sendModal._abriendo = abrirModalEnviar(); });
+                async function abrirModalEnviar() {
                     if (sendModal) delete sendModal.dataset.desdeChat;
                     renderAndBindSendModalMenu();      // sin la opción Ğ1 del chat
                     await updateBalance();
@@ -27014,7 +27151,7 @@
                         sendModal.classList.add('flex');
                     }
                     if (recipientAddressInput) recipientAddressInput.readOnly = false; // Asegurarse de que no esté bloqueado
-                });
+                }
             }
             if (cancelSendBtn) {
                 cancelSendBtn.addEventListener('click', () => {
@@ -27666,7 +27803,11 @@
 
             closeScannerBtn.addEventListener('click', () => {
                 stopScanner();
-                if (document.body.dataset.scannerContext === 'addContact') {
+                if (document.body.dataset.scannerContext === 'sendTo') {
+                    sendModal.classList.remove('hidden');
+                    sendModal.classList.add('flex');
+                    delete document.body.dataset.scannerContext;
+                } else if (document.body.dataset.scannerContext === 'addContact') {
                     addContactModal.classList.remove('hidden');
                     addContactModal.classList.add('flex');
                     delete document.body.dataset.scannerContext;
@@ -29519,6 +29660,13 @@
                     "paste_from_clipboard": "Pegar del portapapeles",
                     "paste_submit": "Continuar",
                     "paste_empty": "Pegá el link o el código primero.",
+                    "scan_addr_title": "Escaneaste una dirección",
+                    "scan_addr_desc": "¿Qué querés hacer con ella?",
+                    "scan_addr_send": "💸 Enviarle",
+                    "scan_addr_chat": "💬 Chatear",
+                    "scan_addr_sin_chat": "Esta dirección no tiene chat de ChatWallet: sirve para enviarle.",
+                    "send_scan_title": "Escanear dirección",
+                    "send_scan_sin_dir": "Ese QR no trae una dirección.",
                     "paste_clipboard_err": "No pude leer el portapapeles. Pegalo a mano en el recuadro.",
                     "scanner_cancel": "Cancelar",
                     "scanner_capture_hint": "¿No lo lee? Tocá la imagen para enfocar, o capturá: analiza la foto a máxima resolución y con el contraste normalizado.",
@@ -30538,6 +30686,13 @@
                     "paste_from_clipboard": "Paste from clipboard",
                     "paste_submit": "Continue",
                     "paste_empty": "Paste the link or code first.",
+                    "scan_addr_title": "You scanned an address",
+                    "scan_addr_desc": "What do you want to do with it?",
+                    "scan_addr_send": "💸 Send to it",
+                    "scan_addr_chat": "💬 Chat",
+                    "scan_addr_sin_chat": "This address has no ChatWallet chat: you can send to it.",
+                    "send_scan_title": "Scan address",
+                    "send_scan_sin_dir": "That QR has no address.",
                     "paste_clipboard_err": "Could not read the clipboard. Paste it by hand in the box.",
                     "scanner_cancel": "Cancel",
                     "scanner_capture_hint": "Not reading? Tap the image to focus, or capture: it analyses the photo at full resolution with normalised contrast.",
@@ -31557,6 +31712,13 @@
                     "paste_from_clipboard": "Coller depuis le presse-papiers",
                     "paste_submit": "Continuer",
                     "paste_empty": "Collez d'abord le lien ou le code.",
+                    "scan_addr_title": "Vous avez scanné une adresse",
+                    "scan_addr_desc": "Que voulez-vous en faire ?",
+                    "scan_addr_send": "💸 Lui envoyer",
+                    "scan_addr_chat": "💬 Discuter",
+                    "scan_addr_sin_chat": "Cette adresse n'a pas de chat ChatWallet : vous pouvez lui envoyer.",
+                    "send_scan_title": "Scanner une adresse",
+                    "send_scan_sin_dir": "Ce QR ne contient pas d'adresse.",
                     "paste_clipboard_err": "Impossible de lire le presse-papiers. Collez-le à la main dans le cadre.",
                     "scanner_cancel": "Annuler",
                     "scanner_capture_hint": "Ça ne lit pas ? Touchez l'image pour faire la mise au point, ou capturez : la photo est analysée en pleine résolution avec le contraste normalisé.",
