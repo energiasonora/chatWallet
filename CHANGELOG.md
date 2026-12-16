@@ -17,6 +17,10 @@ Las versiones anteriores a la 3.00 están en los
 
 ## Sin publicar
 
+## 3.153 — 2026-12-16
+
+- **Comprobante para compartir, como en las apps de los bancos.** Al terminar un envío se abre el comprobante con **📤 Compartir comprobante**, y lo mandás por WhatsApp, Telegram o lo que uses. También está en la tarjeta del pago en el chat y en cada envío o cobro del Historial. Lleva el monto, los pesos si tenés P2P.me activo, de quién a quién, la fecha y un QR a la transacción: quien lo recibe puede comprobar que el pago es real, porque los datos salen de la red y no se pueden falsificar. Ojo: quien lo reciba puede ver tu dirección y sus movimientos.
+
 ## 3.152 — 2026-12-16
 
 - **Enviar tiene botón de escanear** al lado de la dirección del destinatario. Escaneás y volvés a Enviar con la dirección puesta, sin perder el monto que ya habías escrito. Entiende también `nombre.eth` y los QR `ethereum:` que traen el monto.
