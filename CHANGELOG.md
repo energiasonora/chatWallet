@@ -17,6 +17,8 @@ Las versiones anteriores a la 3.00 están en los
 
 ## Sin publicar
 
+- Al mandar un **audio**, ya no desaparece hasta que llega: la burbuja aparece en el acto con una ruedita y «Enviando…», y la reemplaza la definitiva cuando la red la confirma. Si el envío falla, el audio queda en el chat con **Reintentar** o **Descartar**, en vez de perderse.
+
 ## 3.154 — 2026-12-16
 
 - **El ojo para ocultar el saldo ahora también está en Balances y en el Historial.** Antes, si tenías el saldo oculto, había que volver a la billetera para verlo. Ahora lo mostrás u ocultás desde ahí mismo, y los ojos de las tres pantallas cambian juntos.

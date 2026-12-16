@@ -11,7 +11,7 @@ import os from 'node:os';
 import fs from 'node:fs';
 import { Wallet } from 'ethers';
 
-const CHROME = '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome';
+const CHROME = process.env.CHROME || `${os.homedir()}/.cache/puppeteer/chrome-headless-shell/mac_arm-156.0.8078.47/chrome-headless-shell-mac-arm64/chrome-headless-shell`;
 const BASE = process.env.BASE || 'http://127.0.0.1:8847/dapp.html';
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 let fails = 0;
@@ -140,6 +140,18 @@ try {
     ok(grabando.barra && grabando.form && /^0:0[23]$/.test(grabando.reloj) && grabando.barras > 5,
         'la barra roja reemplaza al campo, con reloj y onda en vivo', JSON.stringify(grabando));
     await B.ev(`document.getElementById('vozEnviar').click(); true`);
+    await sleep(250);
+    const pend = await B.ev(`(() => { const f = document.querySelector('#messagesContainer .voz-pendiente');
+        return f ? { texto: f.innerText, rueda: !!f.querySelector('.voz-rueda') } : null; })()`);
+    await captura(B, '1b-enviando');
+    ok(pend && /Enviando/.test(pend.texto) && pend.rueda, 'al soltar, el audio queda a la vista con «Enviando…» y la ruedita', JSON.stringify(pend));
+    let reemplazo = null;
+    for (let i = 0; i < 40 && !reemplazo; i++) {
+        await sleep(500);
+        reemplazo = await B.ev(`(() => { const p = document.querySelectorAll('#messagesContainer .voz-pendiente').length;
+            const v = document.querySelectorAll('#messagesContainer .voz').length; return !p && v === 1 ? { p, v } : null; })()`);
+    }
+    ok(!!reemplazo, 'al volver el eco, la burbuja real reemplaza a la pendiente (sin duplicar)', JSON.stringify(reemplazo));
     ok(await esperarVoces(B, 1), 'B ve su mensaje de voz en el hilo');
     const volvio = await B.ev(`!vozBarra.classList.contains('activa') && !sendMessageForm.classList.contains('hidden')`);
     ok(volvio, 'después de enviar vuelve el campo de texto');
@@ -200,6 +212,25 @@ try {
     ok(await esperarVoces(B, 2), 'B recibe el audio reenviado como audio');
     await B.ev(`document.body.classList.add('theme-light'); true`);
     await captura(B, '4-claro');
+
+    console.log('\n── si falla, el audio queda para reintentar ──');
+    await B.ev(`document.body.classList.remove('theme-light'); currentConversation.sendAttachment = async () => { throw new Error('red caída (prueba)'); }; true`);
+    await B.ev(`vozMicBtn.click(); true`);
+    await sleep(1800);
+    await B.ev(`document.getElementById('vozEnviar').click(); true`);
+    await sleep(2500);
+    const fallo = await B.ev(`(() => { const f = document.querySelector('#messagesContainer .voz-pendiente');
+        return f ? { fallo: f.classList.contains('fallo'), botones: [...f.querySelectorAll('.voz-acciones button')].map(b => b.textContent), voz: !!f.querySelector('.voz-play') } : null; })()`);
+    await captura(B, '5-fallo');
+    ok(fallo && fallo.fallo && fallo.voz && fallo.botones.join() === 'Descartar,Reintentar', 'el audio no se pierde: «No se envió» con Descartar / Reintentar', JSON.stringify(fallo));
+    const antes = await cuantasVoces(B);
+    await B.ev(`delete currentConversation.sendAttachment; [...document.querySelectorAll('.voz-pendiente .voz-acciones button')].pop().click(); true`);
+    let reintento = false;
+    for (let i = 0; i < 40 && !reintento; i++) {
+        await sleep(500);
+        reintento = await B.ev(`!document.querySelector('#messagesContainer .voz-pendiente') && document.querySelectorAll('#messagesContainer .voz').length === ${antes}`);
+    }
+    ok(reintento, 'Reintentar lo manda y la pendiente se va');
 
     console.log('\n── sin errores de página ──');
     const errs = [...A.errores, ...B.errores].filter(e => !/favicon|ERR_|Failed to fetch|NetworkError/i.test(e));

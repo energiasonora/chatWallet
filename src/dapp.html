@@ -485,6 +485,18 @@
         #vozVivo i { width: 3px; flex-shrink: 0; border-radius: 2px; background: #f87171; }
         #vozMicBtn.grabando { background: #dc2626; }
         @media (prefers-reduced-motion: reduce) { #vozBarra .voz-rec-punto { animation: none; } }
+        /* Audio que se está mandando: la burbuja aparece al soltar, con su ruedita, hasta que
+           vuelve el eco de la red y la reemplaza la de verdad. */
+        .voz-pendiente .message-bubble { opacity: .85; }
+        .voz-pendiente .voz-estado { display: inline-flex; align-items: center; gap: .35rem; }
+        .voz-rueda { width: .8rem; height: .8rem; border-radius: 999px; border: 2px solid currentColor;
+            border-right-color: transparent; animation: vozGira .8s linear infinite; flex-shrink: 0; }
+        @keyframes vozGira { to { transform: rotate(360deg); } }
+        @media (prefers-reduced-motion: reduce) { .voz-rueda { animation-duration: 2.4s; } }
+        .voz-pendiente.fallo .message-bubble { opacity: 1; outline: 2px solid #f59e0b; }
+        .voz-pendiente .voz-acciones { display: flex; gap: .4rem; justify-content: flex-end; margin-top: .35rem; }
+        .voz-pendiente .voz-acciones button { font-size: .78rem; font-weight: 600; padding: .25rem .7rem; border-radius: 999px; background: rgba(255,255,255,.18); }
+        body.theme-light .voz-pendiente .voz-acciones button { background: rgba(0,0,0,.1); }
 
         /* --- NUEVOS ESTILOS PARA METADATOS DEL MENSAJE --- */
         .message-metadata {
@@ -16473,7 +16485,11 @@
                     }
 
                     const contentSpan = document.createElement('span');
-                    if (adjunto) contentSpan.appendChild(cwVistaAdjunto(adjunto));
+                    if (adjunto) {
+                        contentSpan.appendChild(cwVistaAdjunto(adjunto));
+                        // Llegó el eco de un audio mío: se va la burbuja «Enviando…» que lo esperaba.
+                        if (type === 'sent') messagesContainer.querySelector('.voz-pendiente:not(.fallo)')?.remove();
+                    }
                     else renderTextWithLinks(contentSpan, messageContent);
 
                     const metadataDiv = document.createElement('div');
@@ -27121,12 +27137,80 @@
                     vozTerminar(true);
                 }
             }
+            // Burbuja «Enviando…»: aparece apenas se suelta el audio (antes, la barra se iba y
+            // el audio no se veía hasta que volvía el eco de la red: parecía perdido). La
+            // reemplaza la burbuja real cuando llega el eco (ver addMessageToUI); si falla,
+            // queda con «Reintentar» / «Descartar».
+            function vozFilaPendiente() {
+                const fila = document.createElement('div');
+                fila.className = 'w-full flex justify-end voz-pendiente';
+                const burbuja = document.createElement('div');
+                burbuja.className = 'message-bubble sent';
+                const cuerpo = document.createElement('span');
+                const meta = document.createElement('div');
+                meta.className = 'message-metadata';
+                const estado = document.createElement('span');
+                estado.className = 'voz-estado';
+                meta.appendChild(estado);
+                burbuja.append(cuerpo, meta);
+                fila.appendChild(burbuja);
+                const ponerEstado = (clave, rueda) => {
+                    estado.innerHTML = rueda ? '<i class="voz-rueda"></i>' : '';
+                    const tx = document.createElement('span');
+                    tx.textContent = t(clave);
+                    estado.appendChild(tx);
+                };
+                ponerEstado('voz_enviando', true);
+                messagesContainer.appendChild(fila);
+                messagesContainer.scrollTop = messagesContainer.scrollHeight;
+                let timer = null;
+                return {
+                    fila,
+                    poner(adjunto) {
+                        cuerpo.innerHTML = '';
+                        cuerpo.appendChild(cwVistaAdjunto({
+                            mimeType: adjunto.mimeType, filename: adjunto.filename,
+                            bytes: adjunto.content, dur: cwVozDurDeNombre(adjunto.filename)
+                        }));
+                        messagesContainer.scrollTop = messagesContainer.scrollHeight;
+                    },
+                    enviando() {
+                        fila.classList.remove('fallo');
+                        burbuja.querySelector('.voz-acciones')?.remove();
+                        ponerEstado('voz_enviando', true);
+                    },
+                    // Ya está en la red: espera el eco. Si el eco no llega (stream caído), queda
+                    // como está; al reabrir el chat el historial trae la de verdad.
+                    enviado() {
+                        fila.classList.add('enviada');
+                        timer = setTimeout(() => { if (fila.isConnected) estado.innerHTML = cwTildeHtml(); }, 15000);
+                    },
+                    fallo(reintentar) {
+                        fila.classList.add('fallo');
+                        ponerEstado('voz_no_enviado', false);
+                        const acc = document.createElement('div');
+                        acc.className = 'voz-acciones';
+                        const b1 = document.createElement('button'); b1.type = 'button'; b1.textContent = t('voz_descartar');
+                        const b2 = document.createElement('button'); b2.type = 'button'; b2.textContent = t('voz_reintentar');
+                        b1.onclick = (e) => { e.stopPropagation(); fila.remove(); };
+                        b2.onclick = (e) => { e.stopPropagation(); reintentar(); };
+                        acc.append(b1, b2);
+                        burbuja.appendChild(acc);
+                    },
+                    quitar() { clearTimeout(timer); fila.remove(); },
+                };
+            }
+            function cwTildeHtml() {
+                return '<span class="status-icon">' + TILDE_UNO + '</span>';
+            }
             async function vozTerminar(enviar) {
                 const v = vozRec;
                 if (!v) return;
                 vozRec = null;
                 clearInterval(v.timer);
                 const seg = (Date.now() - v.t0) / 1000;
+                // La burbuja va YA, mientras el grabador termina de cerrar el archivo.
+                const pend = (enviar && seg >= 1 && currentConversation === v.conv) ? vozFilaPendiente() : null;
                 const parado = new Promise(r => { v.rec.onstop = r; });
                 try { if (v.rec.state !== 'inactive') v.rec.stop(); } catch (e) { }
                 await Promise.race([parado, new Promise(r => setTimeout(r, 1500))]);
@@ -27140,16 +27224,21 @@
                 const tipo = v.mime.split(';')[0].trim() || 'audio/webm';
                 const ext = tipo.includes('mp4') ? 'm4a' : (tipo.includes('ogg') ? 'ogg' : 'webm');
                 const bytes = new Uint8Array(await new Blob(v.chunks, { type: tipo }).arrayBuffer());
-                if (!bytes.length) { showToast(t('voz_sin_mic'), 'error'); return; }
-                if (bytes.length > VOZ_MAX_BYTES) { showToast(t('voz_grande'), 'error'); return; }
-                await vozMandar(v.conv, { filename: `mensaje-de-voz-${Math.round(seg)}s.${ext}`, mimeType: tipo, content: bytes });
+                if (!bytes.length) { pend?.quitar(); showToast(t('voz_sin_mic'), 'error'); return; }
+                if (bytes.length > VOZ_MAX_BYTES) { pend?.quitar(); showToast(t('voz_grande'), 'error'); return; }
+                const adjunto = { filename: `mensaje-de-voz-${Math.round(seg)}s.${ext}`, mimeType: tipo, content: bytes };
+                pend?.poner(adjunto);
+                await vozMandar(v.conv, adjunto, pend);
             }
-            async function vozMandar(conv, adjunto) {
-                if (!conv) { showToast(t('voz_chat_no_listo'), 'info'); return; }
+            window.cwVozPendientesDePrueba = () => messagesContainer.querySelectorAll('.voz-pendiente').length;
+            async function vozMandar(conv, adjunto, pend) {
+                if (!conv) { pend?.quitar(); showToast(t('voz_chat_no_listo'), 'info'); return; }
                 vozMicBtn.disabled = true;
                 try {
-                    // La burbuja la dibuja el stream al volver el eco del mensaje, igual que un texto.
+                    // La burbuja real la dibuja el stream al volver el eco del mensaje, igual que
+                    // un texto; mientras tanto se ve la pendiente.
                     await conv.sendAttachment(adjunto);
+                    pend?.enviado();
                     if (convIsGroup(conv)) pingWakeGroup(conv);
                     else { pingWake(conv); maybeSendProfile(conv, conv.peerAddress); }
                     const chatKey = convIsGroup(conv) ? groupKeyOf(conv.id) : conv.peerAddress;
@@ -27162,6 +27251,8 @@
                 } catch (error) {
                     console.error('[voz] no se pudo enviar:', error);
                     showToast(t('voz_error'), 'error');
+                    // El audio no se pierde: queda en la burbuja para reintentar.
+                    pend?.fallo(() => { pend.enviando(); vozMandar(conv, adjunto, pend); });
                     if (/inactive/i.test(String(error && error.message || '')) && currentConversation) {
                         cwAvisarChatSinSync(currentConversation, error, chatOpenToken).catch(() => { });
                     }
@@ -29284,6 +29375,10 @@
                     "voz_corto": "El audio fue demasiado corto.",
                     "voz_grande": "El audio quedó demasiado pesado para enviarlo.",
                     "voz_error": "No se pudo enviar el mensaje de voz.",
+                    "voz_enviando": "Enviando…",
+                    "voz_no_enviado": "No se envió",
+                    "voz_reintentar": "Reintentar",
+                    "voz_descartar": "Descartar",
                     "voz_chat_no_listo": "El chat todavía no está listo. Probá en un momento.",
                     "voz_no_reproduce": "Este audio no se puede reproducir en este dispositivo.",
                     "voz_limite": "Llegaste a los 2 minutos: el audio se envía.",
@@ -30336,6 +30431,10 @@
                     "voz_corto": "The recording was too short.",
                     "voz_grande": "The recording is too large to send.",
                     "voz_error": "Couldn't send the voice message.",
+                    "voz_enviando": "Sending…",
+                    "voz_no_enviado": "Not sent",
+                    "voz_reintentar": "Retry",
+                    "voz_descartar": "Discard",
                     "voz_chat_no_listo": "The chat isn't ready yet. Try again in a moment.",
                     "voz_no_reproduce": "This audio can't be played on this device.",
                     "voz_limite": "You reached 2 minutes: the recording is being sent.",
@@ -31388,6 +31487,10 @@
                     "voz_corto": "L'enregistrement était trop court.",
                     "voz_grande": "L'enregistrement est trop lourd pour être envoyé.",
                     "voz_error": "Impossible d'envoyer le message vocal.",
+                    "voz_enviando": "Envoi…",
+                    "voz_no_enviado": "Non envoyé",
+                    "voz_reintentar": "Réessayer",
+                    "voz_descartar": "Supprimer",
                     "voz_chat_no_listo": "La conversation n'est pas encore prête. Réessayez dans un instant.",
                     "voz_no_reproduce": "Cet audio ne peut pas être lu sur cet appareil.",
                     "voz_limite": "2 minutes atteintes : l'enregistrement est envoyé.",
