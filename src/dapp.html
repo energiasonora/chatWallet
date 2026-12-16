@@ -3283,7 +3283,16 @@
                 <!-- VISTA DE HISTORIAL -->
                 <div id="historyView" class="view flex-col h-full space-y-4">
                     <div class="flex-shrink-0 text-center">
-                        <h2 class="text-xl font-bold mb-2">Historial de Transacciones</h2>
+                        <div class="relative mb-2">
+                            <h2 class="text-xl font-bold">Historial de Transacciones</h2>
+                            <div class="absolute right-0 top-1/2 -translate-y-1/2">
+                                <button type="button" id="histHideBtn" title="Ocultar saldo"
+                                    class="cw-ojo p-2 text-gray-400 hover:text-white rounded-full hover:bg-gray-700/50">
+                                    <svg class="cw-ojo-abierto" xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7-10-7-10-7z" /><circle cx="12" cy="12" r="3" /></svg>
+                                    <svg class="cw-ojo-cerrado hidden" xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-10-8-10-8a18.45 18.45 0 0 1 5.06-5.94M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 10 8 10 8a18.5 18.5 0 0 1-2.16 3.19m-6.72-1.07a3 3 0 1 1-4.24-4.24" /><line x1="1" y1="1" x2="23" y2="23" /></svg>
+                                </button>
+                            </div>
+                        </div>
                         <div class="relative inline-block w-full max-w-xs">
                             <select id="historyNetworkSelector"
                                 class="w-full bg-gray-700 rounded-lg p-2 outline-none focus:ring-2 focus:ring-indigo-500 appearance-none text-center">
@@ -3327,6 +3336,11 @@
                         <div class="flex items-center justify-between gap-2">
                             <h2 class="text-xl font-bold" data-i18n-key="bal_title">Tus balances</h2>
                             <div class="flex items-center gap-1">
+                                <button type="button" id="balHideBtn" title="Ocultar saldo"
+                                    class="cw-ojo p-2 text-gray-400 hover:text-white rounded-full hover:bg-gray-700/50">
+                                    <svg class="cw-ojo-abierto" xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7-10-7-10-7z" /><circle cx="12" cy="12" r="3" /></svg>
+                                    <svg class="cw-ojo-cerrado hidden" xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-10-8-10-8a18.45 18.45 0 0 1 5.06-5.94M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 10 8 10 8a18.5 18.5 0 0 1-2.16 3.19m-6.72-1.07a3 3 0 1 1-4.24-4.24" /><line x1="1" y1="1" x2="23" y2="23" /></svg>
+                                </button>
                                 <select id="balCurrency" aria-label="Moneda"
                                     class="bg-gray-700 rounded-lg px-2 py-1 text-sm outline-none focus:ring-2 focus:ring-indigo-500">
                                     <option value="USD">USD</option>
@@ -7956,8 +7970,15 @@
                 if (btn) btn.title = hidden ? t('settings_show_balance') : t('settings_hide_balance');
                 const sw = document.getElementById('hideBalanceToggle');
                 if (sw) sw.checked = hidden;
+                // El mismo ojo en Balances y en el Historial: no hace falta volver a la billetera.
+                document.querySelectorAll('.cw-ojo').forEach(b => {
+                    b.querySelector('.cw-ojo-abierto')?.classList.toggle('hidden', hidden);
+                    b.querySelector('.cw-ojo-cerrado')?.classList.toggle('hidden', !hidden);
+                    b.title = hidden ? t('settings_show_balance') : t('settings_hide_balance');
+                });
                 renderBalances();
                 if (document.getElementById('balancesView')?.classList.contains('active')) cwPintarBalances(false, { soloRepintar: true });
+                if (document.getElementById('historyView')?.classList.contains('active')) fetchTransactionHistory();
             }
 
             function toggleHideBalance() {
@@ -7973,6 +7994,7 @@
             });
 
             document.getElementById('hideBalanceToggle')?.addEventListener('change', toggleHideBalance);
+            document.querySelectorAll('.cw-ojo').forEach(b => b.addEventListener('click', (e) => { e.stopPropagation(); toggleHideBalance(); }));
 
             // "Abrir en la red del último cobro": global (no por-wallet) y prendido por defecto.
             const openOnLastPaidToggle = document.getElementById('openOnLastPaidToggle');
