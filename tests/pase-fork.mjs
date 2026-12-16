@@ -10,7 +10,7 @@ import os from 'node:os';
 import fs from 'node:fs';
 import * as ethers from 'ethers';
 
-const CHROME = '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome';
+const CHROME = process.env.CHROME || '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome';
 const BASE = process.env.BASE || 'http://127.0.0.1:8865/dapp.html';
 const RPC_BASE = process.env.RPC_BASE || 'http://127.0.0.1:8571';
 const RPC_ETH = process.env.RPC_ETH || 'http://127.0.0.1:8572';
@@ -31,17 +31,37 @@ await pB.send('anvil_setBalance', [wallet.address, ethers.toQuantity(ethers.pars
 await pB.send('anvil_setStorageAt', [USDC_BASE, slot(wallet.address), ethers.toBeHex(20_000_000n, 32)]);
 await pE.send('anvil_setBalance', [wallet.address, ethers.toQuantity(ethers.parseEther('0.05'))]);
 
+// ── El relayer de verdad (relay/relay-server.mjs) acá, contra el fork de Base: vende gas ──
+const PK_RELAY = ethers.hexlify(ethers.randomBytes(32));
+Object.assign(process.env, { RELAYER_PRIVATE_KEY: PK_RELAY, RPC_8453: RPC_BASE, NODE_ENV: 'test',
+    RELAY_LEDGER: fs.mkdtempSync(os.tmpdir() + '/cw-relay-') + '/libro.jsonl' });
+const { app: relayApp } = await import('../relay/relay-server.mjs');
+const relaySrv = relayApp.listen(0);
+const RELAY_LOCAL = `http://127.0.0.1:${relaySrv.address().port}`;
+await pB.send('anvil_setBalance', [new ethers.Wallet(PK_RELAY).address, ethers.toQuantity(ethers.parseEther('1'))]);
+
 // La página cree que habla con los nodos de siempre: se desvían a los forks. Arbitrum y el resto
 // quedan sin red (no hace falta y no se le pega a mainnet con la wallet de prueba).
 // Across: /swap/approval va a la API real (salvo que el test la quiera adulterar);
 // /deposit/status lo contesta el test con window.__acrossEstado.
 const INICIO = `
 try { localStorage.setItem('xmtp-chat-wallet', '${wallet.privateKey}'); localStorage.setItem('chatwallet-lang', 'es'); } catch (e) {}
-window.__acrossEstado = 'pending'; window.__acrossAdulterar = false;
+window.__acrossEstado = 'pending'; window.__acrossAdulterar = false; window.__propinaReal = false;
 const fetchReal = window.fetch.bind(window);
 window.fetch = async (url, opts) => {
     const u = typeof url === 'string' ? url : (url && url.url) || '';
-    if (/^https:\\/\\/(mainnet\\.base\\.org|base-rpc\\.publicnode\\.com)/.test(u)) return fetchReal('${RPC_BASE}', opts);
+    // Con __propinaReal, la propina del fork (1 gwei) se reescribe a la de Base real (~0,001 gwei):
+    // si no, 0,0001 ETH de gas comprado no alcanza ni para el permiso.
+    if (/^https:\\/\\/(mainnet\\.base\\.org|base-rpc\\.publicnode\\.com)/.test(u)) return fetchReal('${RPC_BASE}', opts).then(async r => {
+        if (!window.__propinaReal) return r;
+        const b = opts && opts.body;
+        let pedido; try { pedido = JSON.parse(typeof b === 'string' ? b : b ? new TextDecoder().decode(b) : 'null'); } catch (e) { return r; }
+        const ids = new Set((Array.isArray(pedido) ? pedido : [pedido]).filter(x => x && x.method === 'eth_maxPriorityFeePerGas').map(x => x.id));
+        if (!ids.size) return r;
+        const j = await r.json(), fijar = x => ids.has(x.id) ? { ...x, result: '0xf4240' } : x;
+        return new Response(JSON.stringify(Array.isArray(j) ? j.map(fijar) : fijar(j)), { headers: { 'content-type': 'application/json' } });
+    });
+    if (u.startsWith('https://relay.chatwallet.org')) return fetchReal('${RELAY_LOCAL}' + u.slice('https://relay.chatwallet.org'.length), opts);
     if (/^https:\\/\\/(ethereum-rpc\\.publicnode\\.com|eth\\.llamarpc\\.com|eth\\.drpc\\.org|1rpc\\.io|rpc\\.mevblocker\\.io|cloudflare-eth\\.com)/.test(u)) return fetchReal('${RPC_ETH}', opts);
     if (/arbitrum|optimism|polygon|arb1/.test(u)) throw new TypeError('Failed to fetch');
     if (u.startsWith('https://app.across.to/api/deposit/status')) return new Response(JSON.stringify({ status: window.__acrossEstado, fillTx: '0x' + 'ab'.repeat(32) }));
@@ -110,6 +130,12 @@ class Dev {
         if (r.result?.exceptionDetails) throw new Error(JSON.stringify(r.result.exceptionDetails).slice(0, 400));
         return r.result?.result?.value;
     }
+    async foto(nombre) {
+        if (!process.env.FOTO) return;
+        await this.eval(`document.querySelectorAll('.cw-notif').forEach(n => n.remove())`).catch(() => {});
+        const r = await this.rpc('Page.captureScreenshot', { format: 'png' });
+        fs.writeFileSync(`${process.env.FOTO}/${nombre}.png`, Buffer.from(r.result.data, 'base64'));
+    }
     async kill() {
         try { this.ws.close(); } catch { }
         if (!this.proc || this.proc.exitCode !== null) return;
@@ -166,7 +192,51 @@ const confirmar = async () => {
 };
 const eth = x => Number(ethers.formatEther(x));
 
+async function casoGas() {
+    let f;
+    // ── 8. Sin ETH: el gas se le compra al relayer y el cambio sale ──
+    console.log('\n▶ Sin ETH en Base: se carga gas con USDC al relayer y 5 USDC pasan a ETH');
+    await pB.send('anvil_setBalance', [wallet.address, '0x0']);
+    await pB.send('anvil_setStorageAt', [USDC_BASE, slot(wallet.address), ethers.toBeHex(20_000_000n, 32)]);
+    await levantar();
+    await dev.eval(`window.__propinaReal = true`);
+    await abrir();
+    await elegir('USDC', '8453', 'ETH', '8453');
+    await tipear('5');
+    f = await hasta(x => !x.goOff || (x.err && !x.errAmbar), 40000);
+    ok(!f.goOff && /Gas \(se carga\)\s*0,\d+ USDC/.test(f.cotiz) && /Te falta gas en Base/.test(f.cotiz) && /Se cargan 0,0001 ETH por 0,\d+ USDC \(0,\d+ de costo \+ 0,0\d+ del servicio\)/.test(f.cotiz),
+        'sin ETH no frena: ofrece cargar gas con su precio y su servicio', f.cotiz.slice(-260));
+    await dev.eval(`document.getElementById('paseGas')?.scrollIntoView({ block: 'center' })`);
+    await dev.foto('c1-cambio-gas');
+    const gasU = Number(/Gas \(se carga\)\s*(0,\d+) USDC/.exec(f.cotiz)?.[1].replace(',', '.'));
+    const n0 = await dev.eval(`cwPaseLista().length`);
+    const f8 = await hasta(x => !x.goOff, 40000);
+    await dev.eval(`document.getElementById('cctpGo').click(); document.getElementById('cctpGo').scrollIntoView({ block: 'end' })`);
+    await dev.foto('c2-cambio-confirmar');
+    const g8 = await dev.eval(ficha);
+    await dev.eval(`document.getElementById('cctpGo').click()`);
+    await sleep(400); await dev.foto('c3-cambio-cargando');
+    void f8;
+    ok(/^Confirmar: 5,00 USDC → .* \(\+ 0,\d+ USDC de gas\)$/.test(g8.go), 'el confirmar dice también el gas', g8.go);
+    // El último pase (por fecha): esperar a que termine. Chrome headless puede morirse en el medio.
+    const ultimo = `cwPaseLista().slice().sort((a, b) => b.t - a.t)[0]?.estado`;
+    for (let i = 0; i < 300; i++) {
+        let e = ''; try { e = await dev.eval(ultimo); } catch { await levantar(); await dev.eval(`window.__propinaReal = true`); }
+        if (['listo', 'error'].includes(e) && (await dev.eval(`cwPaseLista().length`)) > n0) break;
+        await sleep(300);
+    }
+    const fin = await dev.eval(`cwPaseLista().slice().sort((a, b) => b.t - a.t)[0]`);
+    await dev.eval(`document.getElementById('cctpModal')?.scrollTo?.(0, 0); document.querySelector('#cctpModal > div')?.scrollTo(0, 0)`).catch(() => {});
+    await dev.foto('c4-cambio-listo');
+    ok(fin?.estado === 'listo' && (await dev.eval(`cwPaseLista().length`)) === n0 + 1, 'el cambio se hizo', JSON.stringify(fin).slice(0, 200));
+    const usdcFin = await usdcB.balanceOf(wallet.address), ethFin = await pB.getBalance(wallet.address);
+    const salioGas = Number(15_000_000n - usdcFin) / 1e6;
+    ok(Math.abs(salioGas - gasU) < 0.0002, 'salieron los 5 USDC y exactamente el gas confirmado', `gas ${salioGas.toFixed(6)} USDC`);
+    ok(ethFin > BigInt(fin?.recibe || 0) * 9n / 10n, 'llegó el ETH del cambio (y sobra algo de la carga)', `${eth(ethFin).toFixed(8)} ETH`);
+}
+
 try {
+    if (process.env.SOLO_GAS) { await casoGas(); throw Object.assign(new Error('solo'), { solo: true }); }
     // ── 1. Uniswap en Base: 10 USDC → ETH ──
     console.log('\n▶ Uniswap en la misma red: 10 USDC → ETH en Base');
     await levantar();
@@ -294,9 +364,9 @@ try {
 
     // ── 6. Costo alto ──
     console.log('\n▶ Monto chico de Base a Ethereum: avisa que el costo es alto');
-    await tipear('0,0004');
+    await tipear('0,0002');
     await elegir('ETH', '8453', 'ETH', '1');
-    await tipear('0,0004');
+    await tipear('0,0002');
     f = await hasta(x => x.errAmbar || (x.err && !x.errAmbar), 40000);
     ok(f.errAmbar && /Ojo: el costo es el \d+ %/.test(f.err) && !f.goOff, 'aviso en amarillo, pero deja seguir', f.err);
 
@@ -306,10 +376,13 @@ try {
     await tipear('1');
     f = await hasta(x => !x.goOff || (x.err && !x.errAmbar), 40000);
     ok(/Circle/.test(f.ruta) && f.velocidad && !/ChatWallet/.test(f.cotiz), 'ruta Circle, con velocidad y sin comisión de ChatWallet', f.ruta);
+
+    await casoGas();
 } catch (e) {
-    ok(false, 'el test se cortó', e.stack?.slice(0, 400));
+    if (!e.solo) ok(false, 'el test se cortó', e.stack?.slice(0, 400));
 } finally {
     if (dev) await dev.kill();
+    relaySrv.close();
     try { fs.rmSync(DIR, { recursive: true, force: true }); } catch { }
 }
 console.log(fallas ? `\n❌ ${fallas} fallas` : '\n✅ todo bien');

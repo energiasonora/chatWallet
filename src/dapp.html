@@ -22958,6 +22958,15 @@
                 }
                 if (gen !== cwCctpUi.gen) return;
                 q = { ...q, ruta, src: p.src, dst: p.dst, coinIn: p.coinIn, coinOut: p.coinOut, monto };
+                // Sin ETH en Base y saliendo con USDC: el gas se le compra al relayer, como en el pago
+                // de QR (15/12/2026). Antes un recién llegado con sólo USDC no podía ni cambiarlo a ETH.
+                if (!q.alcanzaGasS && p.src === '8453' && p.coinIn === 'USDC') {
+                    try {
+                        const cot = await window.cwGasCotizar(currentWallet.address);
+                        if (cot.fondeado && cot.leCorresponde !== false) q.gasCompra = cot;
+                    } catch (e) { console.warn('[pase] sin venta de gas:', e?.message || e); }
+                    if (gen !== cwCctpUi.gen) return;
+                }
                 const recibe = q.recibe > 0n ? q.recibe : 0n;
                 if (cwCctpUi.lado !== 'out') llega.value = cwPaseValor(recibe, p.coinOut);
                 const filas = [[t('cctp_q_in'), `≈ ${cwPaseFmt(recibe, p.coinOut)} · ${D.nombre}`]];
@@ -22973,17 +22982,20 @@
                     } else filas.push([t('pase_q_fee'), t('cctp_q_nofee')]);
                     filas.push([t('cctp_q_time'), q.demora]);
                 }
-                filas.push([t('cctp_q_gas_src', { red: S.nombre }), `≈ ${cwCctpFmtGas(q.gasS)} ETH`]);
+                const gc = q.gasCompra, fmtU = (v) => Number(v).toLocaleString(cwCctpLang(), { minimumFractionDigits: 2, maximumFractionDigits: 4 });
+                filas.push(gc ? [t('pase_q_gas_compra'), `${fmtU(gc.usdcLegible)} USDC`] : [t('cctp_q_gas_src', { red: S.nombre }), `≈ ${cwCctpFmtGas(q.gasS)} ETH`]);
                 if (ruta === 'cctp' && q.entrega === 'yo') filas.push([t('cctp_q_gas_dst', { red: D.nombre }), `≈ ${cwCctpFmtGas(q.gasD)} ${D.gas}`]);
                 quote.innerHTML = filas.map(([k, v]) => `<div class="flex justify-between gap-3"><span class="text-gray-400">${escHtml(k)}</span><span class="text-right font-semibold">${escHtml(v)}</span></div>`).join('')
-                    + `<p class="text-xs text-gray-500 pt-1">${escHtml(t('cctp_q_to_self'))}</p>`;
+                    + `<p class="text-xs text-gray-500 pt-1">${escHtml(t('cctp_q_to_self'))}</p>`
+                    + (gc ? `<div id="paseGas" class="mt-2 rounded-lg p-3 space-y-1" style="border:1px solid rgba(245,158,11,.4);background:rgba(245,158,11,.1)"><p class="text-sm font-semibold text-amber-300">${escHtml(t('pay_qr_gas_titulo'))}</p><p class="text-xs text-gray-200">${escHtml(t('pase_gas_oferta', { eth: String(gc.ethLegible).replace('.', ','), usdc: fmtU(gc.usdcLegible), costo: fmtU(gc.costoLegible || gc.usdcLegible), com: fmtU(gc.comisionLegible || 0) }))}</p></div>` : '');
                 if (ruta === 'cctp') document.getElementById('cctpDeliveryNote').textContent = q.entrega === 'circle'
                     ? t('cctp_ent_circle_note', { n: cwCctpFmt(q.entregaCircle) })
                     : t('cctp_ent_yo_note', { red: D.nombre, gas: D.gas });
                 let problema = '';
                 if (q.saldo < monto) problema = t('pase_err_balance', { n: cwPaseFmt(q.saldo, p.coinIn), red: S.nombre });
                 else if (q.recibe <= 0n) problema = t('cctp_err_too_small');
-                else if (!q.alcanzaGasS) problema = t('cctp_err_gas', { gas: 'ETH', red: S.nombre });
+                else if (gc && q.saldo < monto + BigInt(gc.usdc)) problema = t('pase_err_gas_saldo', { n: fmtU(gc.usdcLegible) });
+                else if (!q.alcanzaGasS && !gc) problema = t('cctp_err_gas', { gas: 'ETH', red: S.nombre });
                 else if (ruta === 'cctp' && q.entrega === 'yo' && !q.alcanzaGasD) problema = t('cctp_err_gas_dst', { gas: D.gas, red: D.nombre });
                 if (problema) { err.textContent = problema; err.classList.remove('hidden'); return; }
                 // Un costo que se come más del 10 % de lo que pasás se avisa en amarillo (no se frena).
@@ -23122,14 +23134,31 @@
                         go.textContent = q.ruta === 'cctp'
                             ? t('cctp_confirm', { n: cwCctpFmt(q.monto), red: CW_CCTP_REDES[q.dst].nombre })
                             : t('pase_confirm', { a: cwPaseFmt(q.monto, q.coinIn), b: `${cwPaseFmt(q.recibe, q.coinOut)} · ${CW_CCTP_REDES[q.dst].nombre}` });
+                        if (q.gasCompra) go.textContent += ' ' + t('pase_confirm_gas', { n: Number(q.gasCompra.usdcLegible).toLocaleString(cwCctpLang(), { minimumFractionDigits: 2, maximumFractionDigits: 4 }) });
                         return;
                     }
                     cwCctpUi.q = null; cwCctpUi.confirmar = false;
                     go.disabled = true;
+                    // Sin ETH: primero la carga de gas (lo confirmó con el monto), después el cambio.
+                    if (q.gasCompra) {
+                        go.textContent = t('pase_gas_cargando');
+                        const err = document.getElementById('cctpErr');
+                        try { await window.cwGasComprar(currentWallet.connect(await cwCctpProv('8453')), q.gasCompra); }
+                        catch (e) {
+                            console.warn('[pase gas]', e);
+                            // Se recotiza (si el gas subió, aparece el precio nuevo) y el motivo queda a la vista.
+                            await cwCctpRecotizar();
+                            err.textContent = e.codigo === 'GAS_PRECIO' ? t('pase_err_gas_precio') : t('pase_err_gas_compra', { err: String(e.message || e).slice(0, 120) });
+                            err.classList.replace('text-amber-300', 'text-red-400'); err.classList.remove('hidden');
+                            return;
+                        }
+                    }
                     go.textContent = t('cctp_sending');
                     borrarMontos();
                     if (q.ruta === 'cctp') await cwCctpEjecutar(q);
                     else await cwPaseEjecutar(q);
+                    // La cotización ya se usó: si quedaba, seguía diciendo «te falta gas» con el gas cargado.
+                    document.getElementById('cctpQuote').innerHTML = '';
                     go.textContent = t('cctp_review');
                     cwCctpLeerSaldos().then(cwPasePintar);
                 });
@@ -23292,6 +23321,9 @@
                 for (let i = 0; i < 30 && !(await cwGasAlcanza(prov, yo).catch(() => false)); i++) await new Promise(res => setTimeout(res, 1000));
                 return { tx: j.tx, usdc: ethers.formatUnits(valor, 6), eth: cot.ethLegible };
             }
+            // «Cambio / Puente» vive en otro bloque y no ve estas funciones: se le pasan por window
+            // (sin esto, el try de allá se tragaba el ReferenceError y decía «te falta ETH»).
+            window.cwGasCotizar = cwGasCotizar; window.cwGasComprar = cwGasComprar;
             // La ficha: ¿hace falta gas y se puede comprar? → cwPayQrEstado.gas
             //   null = alcanza · { cot } = falta y el relayer lo vende · { sinVenta } = falta y no hay quién venda
             async function cwPayQrMirarGas(gen) {
@@ -29137,6 +29169,13 @@
                     "pase_err_swap": "el cambio no se hizo (el precio se movió); no perdiste nada salvo el gas",
                     "pase_err_slow": "todavía no vimos la llegada",
                     "pase_confirm": "Confirmar: {a} → {b}",
+                    "pase_confirm_gas": "(+ {n} USDC de gas)",
+                    "pase_q_gas_compra": "Gas (se carga)",
+                    "pase_gas_oferta": "Para hacer el cambio hace falta un poco de ETH. Se cargan {eth} ETH por {usdc} USDC ({costo} de costo + {com} del servicio), aparte del monto, y te sobra para varias transacciones más.",
+                    "pase_gas_cargando": "Cargando gas…",
+                    "pase_err_gas_saldo": "Además del monto hacen falta {n} USDC para el gas: bajá un poco el monto.",
+                    "pase_err_gas_compra": "No se pudo cargar el gas: {err}. No se movió nada.",
+                    "pase_err_gas_precio": "El costo del gas cambió y ya está actualizado arriba: revisalo y confirmá de nuevo. No se movió nada.",
                     "pase_st_approve": "Aprobando el {c}…",
                     "pase_st_send": "1/2 · Firmando en {red}…",
                     "pase_st_wait": "1/2 · Esperando que {red} confirme…",
@@ -30149,6 +30188,13 @@
                     "pase_err_swap": "the swap didn't go through (the price moved); you lost nothing but gas",
                     "pase_err_slow": "we haven't seen it arrive yet",
                     "pase_confirm": "Confirm: {a} → {b}",
+                    "pase_confirm_gas": "(+ {n} USDC gas)",
+                    "pase_q_gas_compra": "Gas (loaded)",
+                    "pase_gas_oferta": "The swap needs a little ETH. {eth} ETH is loaded for {usdc} USDC ({costo} cost + {com} service), on top of the amount, with plenty left for more transactions.",
+                    "pase_gas_cargando": "Loading gas…",
+                    "pase_err_gas_saldo": "Besides the amount you need {n} USDC for gas: lower the amount a little.",
+                    "pase_err_gas_compra": "Gas couldn't be loaded: {err}. Nothing moved.",
+                    "pase_err_gas_precio": "The gas cost changed and is updated above: check it and confirm again. Nothing moved.",
                     "pase_st_approve": "Approving the {c}…",
                     "pase_st_send": "1/2 · Signing on {red}…",
                     "pase_st_wait": "1/2 · Waiting for {red} to confirm…",
@@ -31161,6 +31207,13 @@
                     "pase_err_swap": "l'échange ne s'est pas fait (le prix a bougé) ; tu n'as perdu que le gas",
                     "pase_err_slow": "nous n'avons pas encore vu l'arrivée",
                     "pase_confirm": "Confirmer : {a} → {b}",
+                    "pase_confirm_gas": "(+ {n} USDC de gas)",
+                    "pase_q_gas_compra": "Gas (chargé)",
+                    "pase_gas_oferta": "L'échange demande un peu d'ETH. On charge {eth} ETH pour {usdc} USDC ({costo} de coût + {com} de service), en plus du montant, et il en reste pour d'autres transactions.",
+                    "pase_gas_cargando": "Chargement du gas…",
+                    "pase_err_gas_saldo": "En plus du montant il faut {n} USDC pour le gas : baisse un peu le montant.",
+                    "pase_err_gas_compra": "Impossible de charger le gas : {err}. Rien n'a bougé.",
+                    "pase_err_gas_precio": "Le coût du gas a changé et il est à jour plus haut : vérifie-le et confirme à nouveau. Rien n'a bougé.",
                     "pase_st_approve": "Approbation des {c}…",
                     "pase_st_send": "1/2 · Signature sur {red}…",
                     "pase_st_wait": "1/2 · En attente de confirmation sur {red}…",
