@@ -14750,7 +14750,7 @@
                         // ¿Falló porque del otro lado no se mudaron todavía, o de verdad se rompió algo?
                         const enRed = await peerEnLaRed(recipientAddress);
                         if (enRed === false) {
-                            statusEl.textContent = 'Tu contacto todavía no se mudó.';
+                            statusEl.textContent = t('peer_sin_chat_titulo');
                             showPeerNotMigrated(recipientAddress);
                         } else {
                             statusEl.textContent = `Error: No se pudo iniciar la conversación. ¿Está la dirección en la red?`;
@@ -14821,29 +14821,52 @@
                 }
             }
 
+            // La otra dirección no tiene cuenta de chat en la red. Desde la mudanza de agosto de
+            // 2026 casi nunca es "se quedó en la red vieja": es alguien que recién instaló y
+            // todavía no terminó de conectarse, o una dirección que nunca abrió ChatWallet. Antes
+            // decía "cambió de red… tiene que actualizar la app" y asustaba a quien acababa de
+            // instalarla (caso real 20/12/2026: QR de una APK recién instalada). Ahora lo dice
+            // llano y se reintenta solo: cuando aparece en la red, el chat se abre sin tocar nada.
+            let cwEsperaPeer = null;
             function showPeerNotMigrated(address) {
                 if (!messagesContainer) return;
                 const corto = `${address.slice(0, 6)}…${address.slice(-4)}`;
                 messagesContainer.innerHTML = `
-                <div class="flex flex-col items-center justify-center h-full p-6 text-center">
+                <div class="flex flex-col items-center justify-center h-full p-6 text-center" id="peerSinChat">
                     <div class="w-14 h-14 mb-3 rounded-full flex items-center justify-center bg-violet-500/10 border border-violet-400/30">
                         <svg xmlns="http://www.w3.org/2000/svg" width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="#a78bfa" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M22 2 11 13"/><path d="m22 2-7 20-4-9-9-4Z"/></svg>
                     </div>
-                    <p class="text-white font-semibold">Todavía no se mudó</p>
-                    <p class="text-gray-400 text-xs mt-2 leading-relaxed max-w-xs">
-                        ChatWallet cambió de red y <span class="text-gray-300">${corto}</span> sigue en la anterior.
-                        Tus mensajes viejos con esta persona están acá abajo y no se perdieron, pero para
-                        volver a escribirle tiene que actualizar la app.
-                    </p>
+                    <p class="text-white font-semibold">${escHtml(t('peer_sin_chat_titulo'))}</p>
+                    <p class="text-gray-400 text-xs mt-2 leading-relaxed max-w-xs">${t('peer_sin_chat_texto', { dir: `<span class="text-gray-300">${escHtml(corto)}</span>` })}</p>
+                    <p class="text-gray-500 text-[11px] mt-3 inline-flex items-center gap-2" id="peerSinChatEstado"><i class="voz-rueda"></i><span>${escHtml(t('peer_sin_chat_esperando'))}</span></p>
                     <button type="button" id="invitarAMudarseBtn"
-                        class="mt-4 px-4 py-2 rounded-lg bg-violet-600 hover:bg-violet-500 text-white text-xs font-semibold">
-                        Pasarle el link para actualizar
-                    </button>
+                        class="mt-4 px-4 py-2 rounded-lg bg-violet-600 hover:bg-violet-500 text-white text-xs font-semibold">${escHtml(t('peer_sin_chat_invitar'))}</button>
                     <button type="button" onclick="window.reloadCurrentChat && window.reloadCurrentChat()"
-                        class="mt-2 px-4 py-1.5 rounded-lg text-gray-400 hover:text-white text-xs">Ya actualizó, reintentar</button>
+                        class="mt-2 px-4 py-1.5 rounded-lg text-gray-400 hover:text-white text-xs">${escHtml(t('peer_sin_chat_reintentar'))}</button>
                 </div>`;
                 const b = document.getElementById('invitarAMudarseBtn');
-                if (b) b.onclick = () => compartirUrlInvitacion(buildInviteUrl()); // el link común: es para que actualice
+                if (b) b.onclick = () => compartirUrlInvitacion(buildInviteUrl());
+                // Reintento solo: cada 10 s durante 10 min, mientras esta pantalla siga a la vista.
+                if (cwEsperaPeer) clearInterval(cwEsperaPeer.timer);
+                const espera = { address: address.toLowerCase(), t0: Date.now(), ocupado: false };
+                espera.timer = setInterval(async () => {
+                    const caja = document.getElementById('peerSinChat');
+                    if (!caja || Date.now() - espera.t0 > 10 * 60 * 1000) {
+                        clearInterval(espera.timer);
+                        const est = document.getElementById('peerSinChatEstado');
+                        if (caja && est) est.classList.add('hidden');
+                        return;
+                    }
+                    if (espera.ocupado) return;
+                    espera.ocupado = true;
+                    try {
+                        if (await peerEnLaRed(espera.address) === true && document.getElementById('peerSinChat')) {
+                            clearInterval(espera.timer);
+                            window.reloadCurrentChat && window.reloadCurrentChat();
+                        }
+                    } finally { espera.ocupado = false; }
+                }, window.cwEsperaPeerMs || 10000);
+                cwEsperaPeer = espera;
             }
 
             function showChatLoadError(title, error) {
@@ -29375,6 +29398,11 @@
                     "voz_corto": "El audio fue demasiado corto.",
                     "voz_grande": "El audio quedó demasiado pesado para enviarlo.",
                     "voz_error": "No se pudo enviar el mensaje de voz.",
+                    "peer_sin_chat_titulo": "Todavía no tiene chat",
+                    "peer_sin_chat_texto": "{dir} todavía no tiene cuenta de chat en ChatWallet. Si recién instaló la app, puede tardar un minuto en conectarse; si nunca la usó, mandale una invitación.",
+                    "peer_sin_chat_esperando": "Esperando… se abre solo",
+                    "peer_sin_chat_invitar": "Mandarle una invitación",
+                    "peer_sin_chat_reintentar": "Reintentar ahora",
                     "voz_enviando": "Enviando…",
                     "voz_no_enviado": "No se envió",
                     "voz_reintentar": "Reintentar",
@@ -30431,6 +30459,11 @@
                     "voz_corto": "The recording was too short.",
                     "voz_grande": "The recording is too large to send.",
                     "voz_error": "Couldn't send the voice message.",
+                    "peer_sin_chat_titulo": "No chat account yet",
+                    "peer_sin_chat_texto": "{dir} doesn't have a ChatWallet chat account yet. If they just installed the app, it can take a minute to connect; if they never used it, send them an invite.",
+                    "peer_sin_chat_esperando": "Waiting… opens by itself",
+                    "peer_sin_chat_invitar": "Send an invite",
+                    "peer_sin_chat_reintentar": "Retry now",
                     "voz_enviando": "Sending…",
                     "voz_no_enviado": "Not sent",
                     "voz_reintentar": "Retry",
@@ -31487,6 +31520,11 @@
                     "voz_corto": "L'enregistrement était trop court.",
                     "voz_grande": "L'enregistrement est trop lourd pour être envoyé.",
                     "voz_error": "Impossible d'envoyer le message vocal.",
+                    "peer_sin_chat_titulo": "Pas encore de chat",
+                    "peer_sin_chat_texto": "{dir} n'a pas encore de compte de chat ChatWallet. S'il vient d'installer l'app, la connexion peut prendre une minute ; s'il ne l'a jamais utilisée, envoie-lui une invitation.",
+                    "peer_sin_chat_esperando": "En attente… s'ouvre tout seul",
+                    "peer_sin_chat_invitar": "Envoyer une invitation",
+                    "peer_sin_chat_reintentar": "Réessayer maintenant",
                     "voz_enviando": "Envoi…",
                     "voz_no_enviado": "Non envoyé",
                     "voz_reintentar": "Réessayer",
