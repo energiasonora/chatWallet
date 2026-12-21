@@ -17,6 +17,8 @@ Las versiones anteriores a la 3.00 están en los
 
 ## Sin publicar
 
+## 3.155 — 2026-12-20
+
 - Al mandar un **audio**, ya no desaparece hasta que llega: la burbuja aparece en el acto con una ruedita y «Enviando…», y la reemplaza la definitiva cuando la red la confirma. Si el envío falla, el audio queda en el chat con **Reintentar** o **Descartar**, en vez de perderse.
 
 ## 3.154 — 2026-12-16
