@@ -12459,7 +12459,12 @@
             }
 
             function renderContacts() {
-                contacts.sort((a, b) => (b.lastMessageTimestamp || 0) - (a.lastMessageTimestamp || 0));
+                // Un contacto que agregaste a propósito (escaneado o a mano) y que todavía no tiene
+                // mensajes se ordena por cuándo lo agregaste. Antes iba con fecha 0 al FONDO de la
+                // lista y parecía que no se había guardado (caso real 20/12/2026: una APK recién
+                // instalada sin chat todavía; no había cómo volver a intentarlo).
+                const cwOrdenChat = (c) => (c.lastMessageTimestamp || c.addedAt || 0);
+                contacts.sort((a, b) => cwOrdenChat(b) - cwOrdenChat(a));
 
                 // Archivado = fuera de la lista, sin borrar nada. Si te escriben después de
                 // archivarlo, vuelve solo (no leídos > 0 y mensaje posterior). Se mira acá y no en
@@ -12742,7 +12747,8 @@
                         lastMessage: null,
                         lastMessageTimestamp: 0,
                         status: 'offline',
-                        lastSeen: null
+                        lastSeen: null,
+                        addedAt: Date.now()
                     };
                     if (ensDelAlta) newContact.ensName = ensDelAlta;
                     contacts.push(newContact);
@@ -24555,7 +24561,7 @@
                     await startChatWithContact(existingContact);
                 } else {
                     const shortName = `${address.slice(0, 6)}...${address.slice(-4)}`;
-                    const newContact = { name: shortName, address: address, unreadCount: 0, status: 'offline', lastSeen: null, avatar: ANON_AVATAR, pubKey: pubKey || null };
+                    const newContact = { name: shortName, address: address, unreadCount: 0, status: 'offline', lastSeen: null, avatar: ANON_AVATAR, pubKey: pubKey || null, addedAt: Date.now() };
                     contacts.push(newContact);
                     await clearTombstone(address); // escaneaste su QR a propósito → levanta el borrado/bloqueo
                     saveContacts();

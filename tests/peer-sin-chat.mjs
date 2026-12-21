@@ -100,12 +100,31 @@ try {
     if (!b) throw new Error('XMTP no arrancó en B');
     ok(!!b, 'B conectada');
     await B.ev(`window.cwEsperaPeerMs = 3000; true`);
-    await B.ev(`(async () => { const c = { name: 'Nuevo', address: '${wc.address}', unreadCount: 0, status: 'offline' };
-        contacts.push(c); await saveContacts(); showView && showView('chatView'); startChatWithContact(c); return true; })()`);
+    await B.ev(`(async () => { contacts.push({ name: 'Viejo', address: '${Wallet.createRandom().address}', unreadCount: 0, status: 'offline', lastMessage: 'hola', lastMessageTimestamp: Date.now() - 86400000 }); await saveContacts(); return true; })()`);
+    // Como en la vida real: escanea la 0x suelta y elige «Chatear».
+    await B.ev(`void window.cwAlEscanear('${wc.address}'); true`);
+    const modal = await B.listo(`(() => { const m = document.getElementById('scanAddrChoiceModal'); return m && !m.classList.contains('hidden'); })()`, 20);
+    ok(!!modal, 'escanear la dirección pregunta Enviarle / Chatear');
+    await B.ev(`document.getElementById('scanAddrChoiceChat').click(); true`);
     const pantalla = await B.listo(`(() => { const p = document.getElementById('peerSinChat'); return p ? p.innerText : null; })()`, 60);
     await captura(B, 'peer-1-esperando');
     ok(pantalla && /Todavía no tiene chat/.test(pantalla) && /Esperando/.test(pantalla), 'B ve «Todavía no tiene chat» y que espera', JSON.stringify(pantalla));
     ok(pantalla && !/mudó|cambió de red|actualizar/i.test(pantalla), 'ya no habla de mudanza ni de actualizar la app');
+
+    console.log('\n── queda en la lista aunque no haya chat ──');
+    const enLista = await B.ev(`!!contacts.find(c => c.address.toLowerCase() === '${wc.address.toLowerCase()}')`);
+    ok(enLista, 'la dirección quedó en los contactos');
+    await B.rpc('Page.reload');
+    await B.listo(`!!(window.chatwalletxmtp && chatwalletxmtp.inboxId) && currentWallet.address`, 120);
+    await sleep(4000);
+    const trasRecargar = await B.ev(`({ mem: !!contacts.find(c => c.address.toLowerCase() === '${wc.address.toLowerCase()}'),
+        barra: document.getElementById('contactsListSidebar')?.innerText.toLowerCase().includes('${wc.address.slice(0, 6).toLowerCase()}') })`);
+    ok(trasRecargar.mem && trasRecargar.barra, 'después de recargar sigue en la barra lateral', JSON.stringify(trasRecargar));
+    // Que no quede escondida al fondo: B ya tiene otros chats con mensajes viejos.
+    const primero = await B.ev(`(document.querySelector('#contactsListSidebar [data-address]')?.dataset.address || contacts[0]?.address || '').toLowerCase()`);
+    ok(primero === wc.address.toLowerCase(), 'y aparece arriba de todo, no al fondo de la lista', primero);
+    await B.ev(`window.cwEsperaPeerMs = 3000; (async () => { const c = contacts.find(c => c.address.toLowerCase() === '${wc.address.toLowerCase()}'); if (c) { showView && showView('chatView'); startChatWithContact(c); } return !!c; })()`);
+    await B.listo(`!!document.getElementById('peerSinChat')`, 60);
 
     console.log('\n── C instala y se conecta ──');
     C = await chrome(9434);

@@ -17,6 +17,8 @@ Las versiones anteriores a la 3.00 están en los
 
 ## Sin publicar
 
+- Un contacto que **escaneaste o agregaste a mano y todavía no tiene mensajes** ahora aparece **arriba** en la lista de chats. Antes iba al fondo, debajo de todos, y parecía que no se había guardado.
+
 - Abrir el chat con alguien que **todavía no tiene cuenta de chat** (por ejemplo, porque recién instaló la app y no terminó de conectarse) ya no dice «Todavía no se mudó… tiene que actualizar la app», un aviso que quedó de la mudanza de agosto y confundía. Ahora dice **«Todavía no tiene chat»**, ofrece mandarle una invitación y **se reintenta solo**: cuando la otra persona aparece en la red, el chat se abre sin tocar nada.
 
 ## 3.155 — 2026-12-20
