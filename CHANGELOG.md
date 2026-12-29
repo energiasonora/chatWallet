@@ -17,6 +17,12 @@ Las versiones anteriores a la 3.00 están en los
 
 ## Sin publicar
 
+## 3.157 — 2026-12-22
+
+- En **Modo frío** ahora podés firmar el **registro de autoría de MusicLog**: escaneás el QR de la compu y ChatWallet te muestra, sin conexión, cuántos archivos se registran, la huella, la red y el gas máximo antes de firmar. Sigue sin firmar contratos que no sabe leer.
+
+- El QR de una **transacción firmada larga** ahora tiene los cuadraditos más grandes, para que la cámara lo lea más fácil.
+
 ## 3.156 — 2026-12-21
 
 - Un contacto que **escaneaste o agregaste a mano y todavía no tiene mensajes** ahora aparece **arriba** en la lista de chats. Antes iba al fondo, debajo de todos, y parecía que no se había guardado.
