@@ -184,9 +184,9 @@ try {
     ok(BigInt(antesPropio) - BigInt(e3.total) === BigInt(e3.com), 'el saldo sólo baja la comisión', `${antesPropio} → ${e3.total}`);
     await A.ev(`(async () => { document.querySelector('[data-view="historyView"]').click(); await new Promise(r => setTimeout(r, 300)); historyNetworkSelector.value = 'xmr'; await fetchTransactionHistory(); return true; })()`);
     const f0 = await A.listo(`document.querySelector('#transactionList .hist-quien')?.textContent`, 20);
-    const f1 = await A.ev(`(() => { const f = document.querySelector('#transactionList .hist-fila'); return { monto: f.querySelector('.hist-monto').textContent, det: f.querySelector('.hist-detalle').textContent, entero: f.querySelector('.hist-quien').scrollWidth <= f.querySelector('.hist-quien').clientWidth + 1 }; })()`);
+    const f1 = await A.ev(`(() => { const [f, g] = document.querySelectorAll('#transactionList .hist-fila'); return { sale: g.querySelector('.hist-monto').textContent, det2: g.querySelector('.hist-detalle').textContent, monto: f.querySelector('.hist-monto').textContent, det: f.querySelector('.hist-detalle').textContent, entero: f.querySelector('.hist-quien').scrollWidth <= f.querySelector('.hist-quien').clientWidth + 1 }; })()`);
     ok(f0 === 'Subdir. #' + mia.i && f1.entero && f1.det.includes('A tu subdirección #' + mia.i), 'el historial dice a qué subdirección propia fue, sin cortar el número', f0);
-    ok(/^−0,00\d+ XMR$/.test(f1.monto), 'y resta sólo la comisión', f1.monto);
+    ok(f1.monto === '+0,7 XMR' && /^−0,70\d+ XMR$/.test(f1.sale) && f1.det2.includes('A tu subdirección #' + mia.i), 'y se ven la entrada y la salida', f1.monto + ' / ' + f1.sale);
 
     console.log('\n── cobro nuevo ──');
     // C le paga a la subdirección de A; A se entera sola, sin tocar nada.

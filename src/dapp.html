@@ -17585,7 +17585,7 @@
                 for (const m of movs) {
                     const entra = m.sale === '0';
                     const detalle = [];
-                    let quien, propia = null;
+                    let quien, vuelve = null;   // vuelve: lo que entró en una dirección propia
                     if (entra) {
                         const peers = m.subdirs.map(i => porIndice.get(i)).filter(Boolean);
                         if (peers.length) quien = peers.map(p => nombreContactoPorDir(p) || cortoHist(p)).join(', ');
@@ -17596,12 +17596,12 @@
                         const e = envioDe.get(m.hash);
                         const destino = (e && e.destino) || (m.destinos[0] && m.destinos[0].direccion) || null;
                         quien = (e && e.peer && (nombreContactoPorDir(e.peer) || cortoHist(e.peer))) || (destino ? cortoHist(destino) : t('hist_xmr_sent'));
-                        propia = numeroPropioXmr(destino);
+                        const propia = numeroPropioXmr(destino);
                         if (propia !== null) {
                             quien = propia > 0 ? t('hist_xmr_sub_corta', { i: propia }) : t('hist_xmr_main');
                             if (propia > 0) detalle.push(t('hist_xmr_sub', { i: propia }));
                             detalle.push(t('hist_xmr_propio'));
-                            if (e && e.monto) detalle.push(`${t('hist_xmr_movido')}: ${formatoXmr(e.monto, 12)} XMR`);
+                            if (e && e.monto) { vuelve = e.monto; detalle.push(`${t('hist_xmr_movido')}: ${formatoXmr(e.monto, 12)} XMR`); }
                         }
                         if (destino) detalle.push(`${t('hist_to')}: ${destino}`);
                         detalle.push(`${t('hist_fee')}: ${formatoXmr(m.comision, 12)} XMR`);
@@ -17609,9 +17609,13 @@
                     }
                     detalle.push(`tx ${m.hash}`);
                     detalle.push(m.altura ? (m.bloqueada ? t('hist_xmr_locked', { n: m.confirmaciones }) : t('hist_confs', { n: m.confirmaciones })) : t('hist_pending'));
+                    // wallet2 no informa como cobro lo que uno se manda a sí mismo: la entrada se arma acá.
+                    if (vuelve) transactionList.appendChild(filaHistorial({
+                        ms: m.t, entra: true, quien, nota: null, detalle, monto: `+${formatoXmr(vuelve)} XMR`,
+                    }));
                     transactionList.appendChild(filaHistorial({
                         ms: m.t, entra, quien, nota: null, detalle,
-                        monto: entra ? `+${formatoXmr(m.entra)} XMR` : `−${formatoXmr(propia !== null ? m.comision : BigInt(m.sale) + BigInt(m.comision))} XMR`,   // a una propia, el monto vuelve
+                        monto: entra ? `+${formatoXmr(m.entra)} XMR` : `−${formatoXmr(BigInt(m.sale) + BigInt(m.comision))} XMR`,
                     }));
                 }
             }
