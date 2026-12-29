@@ -104,7 +104,8 @@ async function abrirAlDia({ privEvm, nodo, nacimiento, datos, alProgreso, regtes
 // Cada movimiento: { hash, t (ms, null si está en el pool), altura, entra (piconero que te
 // llegaron), sale (piconero mandados, sin el vuelto), comision, subdirs (índices de
 // subdirección que recibieron: dicen qué contacto te pagó), destinos [{ direccion, monto }],
-// confirmaciones, bloqueada }. Del más nuevo al más viejo.
+// confirmaciones, bloqueada, esSalida }. Lo que uno se manda a sí mismo, ya confirmado, wallet2
+// lo da como salida de 0 (sólo costó la comisión): por eso esSalida va aparte. Del más nuevo al más viejo.
 async function movimientos(w) {
     const txs = await w.getTxs();
     const lista = txs.map((tx) => {
@@ -119,6 +120,7 @@ async function movimientos(w) {
             t: ts ? Number(ts) * 1000 : null,
             altura: bloque && bloque.getHeight ? bloque.getHeight() : null,
             entra: String(cobros.reduce((n, x) => n + BigInt(x.getAmount() || 0), 0n)),
+            esSalida: !!salida,
             sale: salida ? String(salida.getAmount() || 0n) : '0',
             comision: salida ? String(tx.getFee() || 0n) : '0',
             subdirs: [...new Set(cobros.map((x) => x.getSubaddressIndex()))],
@@ -126,7 +128,7 @@ async function movimientos(w) {
             confirmaciones: tx.getNumConfirmations() || 0,
             bloqueada: !!tx.getIsLocked(),
         };
-    }).filter((m) => m.entra !== '0' || m.sale !== '0');
+    }).filter((m) => m.entra !== '0' || m.esSalida);
     return lista.sort((a, b) => (b.altura ?? Infinity) - (a.altura ?? Infinity));
 }
 

@@ -188,6 +188,21 @@ try {
     ok(f0 === 'Subdir. #' + mia.i && f1.entero && f1.det.includes('A tu subdirección #' + mia.i), 'el historial dice a qué subdirección propia fue, sin cortar el número', f0);
     ok(f1.monto === '+0,7 XMR' && /^−0,70\d+ XMR$/.test(f1.sale) && f1.det2.includes('A tu subdirección #' + mia.i), 'y se ven la entrada y la salida', f1.monto + ' / ' + f1.sale);
 
+    console.log('\n── lo propio también avisa ──');
+    const suena = `(document.body.innerText.match(/Llegaron 0,7 XMR[\\s\\S]{0,60}/) || [])[0] || null`;
+    ok(!await A.ev(suena), 'recién mandado, todavía no avisa');
+    await minar(1, dirs.c);
+    await A.ev(`pintarRedXmr(true).then(() => true)`);
+    const avisoPropio = await A.listo(suena, 20);
+    ok(!!avisoPropio && avisoPropio.includes('subdirección #' + mia.i), 'cuando entra en un bloque avisa que llegó', String(avisoPropio).replace(/\s+/g, ' '));
+    await A.ev(`(async () => { document.querySelector('[data-view="historyView"]').click(); historyNetworkSelector.value = 'xmr'; await fetchTransactionHistory(); return true; })()`);
+    const montos = await A.listo(`(() => { const m = [...document.querySelectorAll('#transactionList .hist-monto')].slice(0, 2).map(x => x.textContent); return m.length === 2 && m; })()`, 20);
+    ok(montos[0] === '+0,7 XMR' && /^−0,70\d+ XMR$/.test(montos[1]), 'ya confirmado sigue en el historial, con entrada y salida', montos.join(' / '));
+    await A.ev(`window.__avisos = 0; window.__cwN = cwNotify; cwNotify = function (o) { if (o.tag === 'xmr-cobro') __avisos++; return __cwN(o); }; true`);
+    await minar(1, dirs.c);
+    await A.ev(`pintarRedXmr(true).then(() => true)`);
+    ok(await A.ev(`__avisos === 0`), 'y avisa una sola vez');
+
     console.log('\n── cobro nuevo ──');
     // C le paga a la subdirección de A; A se entera sola, sin tocar nada.
     await A.ev(`(async () => { const M = await cwCargarMonero(); const s = await M.prepararEnvio({ privEvm: '${pkC}', nodo: '${NODO}', nacimiento: 0, datos: null, regtest: true, destino: '${mia.dir}', monto: '300000000000' }); await s.confirmar();

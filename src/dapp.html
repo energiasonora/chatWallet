@@ -3020,7 +3020,7 @@
                                 <p id="xmrWalletEstado"></p>
                                 <p id="xmrWalletPendiente" class="hidden"></p>
                                 <p class="flex gap-4 justify-center">
-                                    <button type="button" id="xmrPalabrasBtn" data-i18n-key="xmr_palabras_link">Mis 25 palabras</button>
+                                    <button type="button" id="xmrPalabrasBtn" data-i18n-key="xmr_palabras_link">Respaldar Monero</button>
                                     <button type="button" id="xmrAjustesBtn" data-i18n-key="xmr_ajustes_link">Ajustes de Monero</button>
                                 </p>
                             </div>
@@ -17563,6 +17563,8 @@
                 }
             }
 
+            // ¿Es un cobro? Las listas guardadas antes de la 3.159 no traen esSalida.
+            function entraXmr(m) { return m.esSalida === undefined ? m.sale === '0' : !m.esSalida; }
             async function historialXmr() {
                 const vuelta = historialVuelta;
                 if (!currentWallet) return;
@@ -17583,9 +17585,10 @@
                 const envioDe = new Map();
                 for (const e of (leerJSONLocal(claveEnviosXmr(dir)) || [])) (e.hashes || []).forEach((h, i) => envioDe.set(h, { ...e, clave: e.claves && e.claves[i] }));
                 for (const m of movs) {
-                    const entra = m.sale === '0';
+                    const entra = entraXmr(m);
                     const detalle = [];
                     let quien, vuelve = null;   // vuelve: lo que entró en una dirección propia
+                    let sale = BigInt(m.sale);
                     if (entra) {
                         const peers = m.subdirs.map(i => porIndice.get(i)).filter(Boolean);
                         if (peers.length) quien = peers.map(p => nombreContactoPorDir(p) || cortoHist(p)).join(', ');
@@ -17601,8 +17604,9 @@
                             quien = propia > 0 ? t('hist_xmr_sub_corta', { i: propia }) : t('hist_xmr_main');
                             if (propia > 0) detalle.push(t('hist_xmr_sub', { i: propia }));
                             detalle.push(t('hist_xmr_propio'));
-                            if (e && e.monto) { vuelve = e.monto; detalle.push(`${t('hist_xmr_movido')}: ${formatoXmr(e.monto, 12)} XMR`); }
+                            if (e && e.monto) { vuelve = e.monto; sale = BigInt(e.monto); detalle.push(`${t('hist_xmr_movido')}: ${formatoXmr(e.monto, 12)} XMR`); }
                         }
+                        else if (!sale) detalle.push(t('hist_xmr_propio'));   // sin el envío anotado (otro dispositivo)
                         if (destino) detalle.push(`${t('hist_to')}: ${destino}`);
                         detalle.push(`${t('hist_fee')}: ${formatoXmr(m.comision, 12)} XMR`);
                         if (e && e.clave) detalle.push(`${t('hist_xmr_txkey')}: ${e.clave}`);
@@ -17615,7 +17619,7 @@
                     }));
                     transactionList.appendChild(filaHistorial({
                         ms: m.t, entra, quien, nota: null, detalle,
-                        monto: entra ? `+${formatoXmr(m.entra)} XMR` : `−${formatoXmr(BigInt(m.sale) + BigInt(m.comision))} XMR`,
+                        monto: entra ? `+${formatoXmr(m.entra)} XMR` : `−${formatoXmr(sale + BigInt(m.comision))} XMR`,
                     }));
                 }
             }
@@ -17638,7 +17642,16 @@
             // saldo: así también se avisa lo que se encontró mientras se preparaba un envío.
             function avisarCobrosXmr(antes, movs) {
                 const vistos = new Set(antes.map(m => m.hash));
-                const nuevos = movs.filter(m => m.sale === '0' && m.entra !== '0' && !vistos.has(m.hash));
+                // Lo que uno se manda a sí mismo wallet2 lo da sólo como salida: cuenta como llegado
+                // cuando entra en un bloque (antes sería avisar en el mismo momento de mandarlo).
+                const esperando = new Set(antes.filter(m => !m.altura).map(m => m.hash));
+                const envios = leerJSONLocal(claveEnviosXmr(currentWallet.address)) || [];
+                const propios = movs.filter(m => !entraXmr(m) && m.altura && esperando.has(m.hash)).map(m => {
+                    const e = envios.find(x => (x.hashes || [])[0] === m.hash);
+                    const i = e && e.monto ? numeroPropioXmr(e.destino) : null;
+                    return i === null ? null : { ...m, entra: e.monto, subdirs: [i] };
+                }).filter(Boolean);
+                const nuevos = movs.filter(m => entraXmr(m) && m.entra !== '0' && !vistos.has(m.hash)).concat(propios);
                 if (!nuevos.length) return;
                 const total = nuevos.reduce((n, m) => n + BigInt(m.entra), 0n);
                 const titulo = t('xmr_llego', { monto: formatoXmr(total, 12) });
@@ -18348,6 +18361,7 @@
                 if (!caja) return;
                 if (!est || !redXmrActiva()) { caja.classList.add('hidden'); return; }
                 caja.classList.remove('hidden');
+                document.getElementById('xmrPalabrasBtn').classList.toggle('hidden', localStorage.getItem(claveRespaldoXmr(currentWallet.address)) === '1');
                 const lineaEstado = document.getElementById('xmrWalletEstado');
                 const lineaPend = document.getElementById('xmrWalletPendiente');
                 lineaEstado.replaceChildren();
@@ -18437,8 +18451,62 @@
                 return xmrSincronizando;
             }
 
-            // Las 25 palabras: la cuenta de Monero entera, para abrirla en otra billetera.
-            function abrirPalabrasXmr() {
+            // Las 25 palabras: la cuenta de Monero entera, para abrirla en otra billetera. Igual que la
+            // frase: se anotan, se comprueban (tres al azar) y no se ofrecen más. No están guardadas:
+            // salen de la llave EVM. Restaurar la billetera vuelve a ofrecer el respaldo.
+            function claveRespaldoXmr(dir) { return `cw-xmr-respaldo-${String(dir).toLowerCase()}`; }
+            function comprobarPalabrasXmr(palabras, dir) {
+                modalXmr(t('xmr_palabras_titulo'), (caja, cerrar) => {
+                    caja.appendChild(parrafoXmr(t('xmr_resp_comprobar')));
+                    // Tres distintas y nunca la primera, que es la que todos anotan bien.
+                    const nums = [];
+                    while (nums.length < 3) {
+                        const n = 1 + Math.floor(Math.random() * (palabras.length - 1));
+                        if (!nums.includes(n)) nums.push(n);
+                    }
+                    nums.sort((a, b) => a - b);
+                    const campos = nums.map(n => {
+                        const l = document.createElement('label');
+                        l.className = 'flex items-center gap-3 text-sm text-gray-200';
+                        const num = document.createElement('span');
+                        num.className = 'shrink-0 w-24';
+                        num.textContent = t('xmr_resp_num', { n: n + 1 });
+                        const c = document.createElement('input');
+                        c.type = 'text';
+                        c.autocomplete = 'off'; c.autocapitalize = 'none'; c.spellcheck = false;
+                        c.setAttribute('autocorrect', 'off');
+                        c.dataset.n = n;
+                        c.translate = false;
+                        c.className = 'min-w-0 flex-1 bg-gray-700 rounded-lg p-2 font-mono';
+                        c.onkeydown = (e) => { if (e.key === 'Enter') { e.preventDefault(); comprobar(); } };
+                        l.append(num, c);
+                        caja.appendChild(l);
+                        return c;
+                    });
+                    const error = parrafoXmr('', 'text-sm text-red-400 min-h-[1.25rem]');
+                    error.setAttribute('role', 'alert');
+                    caja.appendChild(error);
+                    const comprobar = () => {
+                        const mal = campos.filter(c => normalizarPalabra(c.value) !== palabras[c.dataset.n]);
+                        if (mal.length) {
+                            error.textContent = t('xmr_resp_mal', { n: mal.map(c => Number(c.dataset.n) + 1).join(', ') });
+                            mal[0].select();
+                            return;
+                        }
+                        localStorage.setItem(claveRespaldoXmr(dir), '1');
+                        cerrar();
+                        renderInfoXmr();
+                        showToast(t('xmr_resp_ok'), 'success', 9000);
+                    };
+                    const fila = document.createElement('div');
+                    fila.className = 'flex justify-end gap-3';
+                    fila.append(botonXmr(t('xmr_resp_volver'), 'bg-gray-600 hover:bg-gray-500', () => abrirPalabrasXmr(palabras)),
+                        botonXmr(t('backup_verify_btn'), 'bg-indigo-600 hover:bg-indigo-700', comprobar));
+                    caja.appendChild(fila);
+                    setTimeout(() => campos[0].focus(), 50);
+                });
+            }
+            function abrirPalabrasXmr(yaVistas = null) {
                 const est = estadoXmr();
                 if (!est || !currentWallet) return;
                 modalXmr(t('xmr_palabras_titulo'), (caja, cerrar) => {
@@ -18448,23 +18516,24 @@
                     caja.appendChild(zona);
                     const fila = document.createElement('div');
                     fila.className = 'flex justify-end gap-3';
+                    const dir = currentWallet.address, priv = currentWallet.privateKey;
                     const mostrar = botonXmr(t('xmr_palabras_mostrar'), 'bg-indigo-600 hover:bg-indigo-700', async () => {
                         mostrar.disabled = true;
                         mostrar.textContent = t('xmr_preparando');
                         try {
-                            const M = await window.cwCargarMonero();
-                            const c = await M.cuenta(currentWallet.privateKey);
+                            const palabras = yaVistas || (await (await window.cwCargarMonero()).cuenta(priv)).palabras.split(' ');
                             const grilla = document.createElement('div');
                             grilla.className = 'xmr-palabras';
-                            c.palabras.split(' ').forEach((p, i) => {
+                            palabras.forEach((p, i) => {
                                 const s = document.createElement('span');
                                 const n = document.createElement('i');
                                 n.textContent = String(i + 1);
                                 s.append(n, p);
                                 grilla.appendChild(s);
                             });
-                            zona.replaceChildren(grilla, parrafoXmr(t('xmr_palabras_altura', { altura: est.nacimiento.toLocaleString('en').replace(/,/g, '') }), 'text-xs text-gray-400 mt-3'));
-                            mostrar.remove();
+                            zona.replaceChildren(grilla, parrafoXmr(t('xmr_palabras_altura', { altura: est.nacimiento.toLocaleString('en').replace(/,/g, '') }), 'text-xs text-gray-400 mt-3'),
+                                parrafoXmr(t('xmr_resp_despues'), 'text-xs text-gray-400 mt-2'));
+                            mostrar.replaceWith(botonXmr(t('backup_words_written'), 'bg-indigo-600 hover:bg-indigo-700', () => comprobarPalabrasXmr(palabras, dir)));
                         } catch (e) {
                             zona.replaceChildren(parrafoXmr(t('xmr_err', { e: e?.message || e }), 'text-sm text-red-400'));
                             mostrar.disabled = false;
@@ -18473,6 +18542,7 @@
                     });
                     fila.append(botonXmr(t('g1_cancel_close'), 'bg-gray-600 hover:bg-gray-500', cerrar), mostrar);
                     caja.appendChild(fila);
+                    if (yaVistas) mostrar.click();
                 });
             }
 
@@ -30366,7 +30436,7 @@
                     "settings_hide_balance": "Ocultar el saldo",
                     "settings_hide_balance_desc": "Muestra •••• en vez del monto. También se prende y apaga con el ojo, al lado del saldo.",
                     "settings_read_receipts": "Confirmaciones de lectura",
-                    "xmr_palabras_link": "Mis 25 palabras",
+                    "xmr_palabras_link": "Respaldar Monero",
                     "xmr_ajustes_link": "Ajustes de Monero",
                     "xmr_primera_titulo": "Monero en este dispositivo",
                     "xmr_primera_cuerpo": "Tu cuenta de Monero sale de tu misma frase y queda solo en este teléfono. ¿Ya usaste Monero con esta billetera en otro dispositivo? Si no, empieza desde hoy y se pone al día en segundos. Si sí, la busca desde que ChatWallet tiene Monero (tarda más).",
@@ -30383,10 +30453,16 @@
                     "xmr_actualizar": "Actualizar",
                     "xmr_pendiente": "{monto} XMR esperando confirmaciones",
                     "xmr_llego": "Llegaron {monto} XMR",
-                    "xmr_palabras_titulo": "Tus 25 palabras de Monero",
+                    "xmr_palabras_titulo": "Respaldar Monero: 25 palabras",
                     "xmr_palabras_aviso": "Con estas palabras cualquiera puede gastar tu Monero. No las compartas ni les saques foto.",
                     "xmr_palabras_para": "Sirven para abrir esta misma cuenta en otra billetera de Monero (Feather, Cake Wallet, Monerujo…). ChatWallet no las necesita: salen de tu frase de siempre.",
                     "xmr_palabras_mostrar": "Mostrar",
+                    "xmr_resp_despues": "Cuando compruebes que las anotaste, ChatWallet no las muestra más. Tu frase de siempre también recupera este Monero.",
+                    "xmr_resp_comprobar": "Comprobemos que quedaron bien anotadas. Mirá tu papel y escribí estas tres palabras:",
+                    "xmr_resp_num": "Palabra {n}",
+                    "xmr_resp_mal": "No coincide la palabra {n}. Revisá tu papel o volvé a verlas.",
+                    "xmr_resp_volver": "Volver a verlas",
+                    "xmr_resp_ok": "¡Listo! Tu Monero quedó respaldado. Guardá bien tu papel: las palabras no se muestran más.",
                     "xmr_palabras_altura": "Al restaurarlas en otra billetera, como altura de restauración poné {altura}.",
                     "xmr_ajustes_titulo": "Ajustes de Monero",
                     "xmr_ajustes_nodo": "Nodo: de dónde se bajan los bloques. Tu llave de lectura nunca sale del teléfono, pero el nodo ve tu IP.",
@@ -30443,7 +30519,7 @@
                     "xmr_revisar": "Revisar",
                     "xmr_preparando": "Preparando…",
                     "xmr_poniendose": "Poniéndose al día…",
-                    "xmr_conf_propia": "Esta dirección es tuya: la plata vuelve a esta misma billetera y solo pagás la comisión. No vas a ver un aviso de cobro.",
+                    "xmr_conf_propia": "Esta dirección es tuya: la plata vuelve a esta misma billetera y solo pagás la comisión.",
                     "xmr_llego_espera": "Se puede gastar en unos 20 minutos",
                     "hist_xmr_propio": "Movimiento entre tus propias direcciones: solo pagaste la comisión",
                     "hist_xmr_movido": "Monto movido",
@@ -31437,7 +31513,7 @@
                     "settings_hide_balance": "Hide the balance",
                     "settings_hide_balance_desc": "Shows •••• instead of the amount. You can also toggle it with the eye next to the balance.",
                     "settings_read_receipts": "Read receipts",
-                    "xmr_palabras_link": "My 25 words",
+                    "xmr_palabras_link": "Back up Monero",
                     "xmr_ajustes_link": "Monero settings",
                     "xmr_primera_titulo": "Monero on this device",
                     "xmr_primera_cuerpo": "Your Monero account comes from your same phrase and stays only on this phone. Have you already used Monero with this wallet on another device? If not, it starts from today and catches up in seconds. If you have, it searches from when ChatWallet got Monero (takes longer).",
@@ -31454,10 +31530,16 @@
                     "xmr_actualizar": "Refresh",
                     "xmr_pendiente": "{monto} XMR waiting for confirmations",
                     "xmr_llego": "{monto} XMR arrived",
-                    "xmr_palabras_titulo": "Your 25 Monero words",
+                    "xmr_palabras_titulo": "Back up Monero: 25 words",
                     "xmr_palabras_aviso": "Anyone with these words can spend your Monero. Don't share them or take photos of them.",
                     "xmr_palabras_para": "They open this same account in another Monero wallet (Feather, Cake Wallet, Monerujo…). ChatWallet doesn't need them: they come from your usual phrase.",
                     "xmr_palabras_mostrar": "Show",
+                    "xmr_resp_despues": "Once you confirm you wrote them down, ChatWallet won't show them again. Your usual phrase also recovers this Monero.",
+                    "xmr_resp_comprobar": "Let's check they were written correctly. Look at your paper and type these three words:",
+                    "xmr_resp_num": "Word {n}",
+                    "xmr_resp_mal": "Word {n} doesn't match. Check your paper or view them again.",
+                    "xmr_resp_volver": "View them again",
+                    "xmr_resp_ok": "Done! Your Monero is backed up. Keep your paper safe: the words won't be shown again.",
                     "xmr_palabras_altura": "When restoring them in another wallet, use {altura} as the restore height.",
                     "xmr_ajustes_titulo": "Monero settings",
                     "xmr_ajustes_nodo": "Node: where blocks are downloaded from. Your view key never leaves the phone, but the node sees your IP.",
@@ -31514,7 +31596,7 @@
                     "xmr_revisar": "Review",
                     "xmr_preparando": "Preparing…",
                     "xmr_poniendose": "Catching up…",
-                    "xmr_conf_propia": "This address is yours: the money comes back to this same wallet and you only pay the fee. You won't get an incoming alert.",
+                    "xmr_conf_propia": "This address is yours: the money comes back to this same wallet and you only pay the fee.",
                     "xmr_llego_espera": "Spendable in about 20 minutes",
                     "hist_xmr_propio": "Moved between your own addresses: you only paid the fee",
                     "hist_xmr_movido": "Amount moved",
@@ -32508,7 +32590,7 @@
                     "settings_hide_balance": "Masquer le solde",
                     "settings_hide_balance_desc": "Affiche •••• au lieu du montant. L'œil à côté du solde fait la même chose.",
                     "settings_read_receipts": "Confirmations de lecture",
-                    "xmr_palabras_link": "Mes 25 mots",
+                    "xmr_palabras_link": "Sauvegarder Monero",
                     "xmr_ajustes_link": "Réglages Monero",
                     "xmr_primera_titulo": "Monero sur cet appareil",
                     "xmr_primera_cuerpo": "Votre compte Monero vient de votre même phrase et reste uniquement sur ce téléphone. Avez-vous déjà utilisé Monero avec ce portefeuille sur un autre appareil ? Sinon, il part d'aujourd'hui et se met à jour en quelques secondes. Si oui, il cherche depuis l'arrivée de Monero dans ChatWallet (plus long).",
@@ -32525,10 +32607,16 @@
                     "xmr_actualizar": "Actualiser",
                     "xmr_pendiente": "{monto} XMR en attente de confirmations",
                     "xmr_llego": "{monto} XMR reçus",
-                    "xmr_palabras_titulo": "Vos 25 mots Monero",
+                    "xmr_palabras_titulo": "Sauvegarder Monero : 25 mots",
                     "xmr_palabras_aviso": "Avec ces mots, n'importe qui peut dépenser vos Monero. Ne les partagez pas et ne les photographiez pas.",
                     "xmr_palabras_para": "Ils ouvrent ce même compte dans un autre portefeuille Monero (Feather, Cake Wallet, Monerujo…). ChatWallet n'en a pas besoin : ils viennent de votre phrase habituelle.",
                     "xmr_palabras_mostrar": "Afficher",
+                    "xmr_resp_despues": "Une fois que vous aurez confirmé les avoir notés, ChatWallet ne les affichera plus. Votre phrase habituelle récupère aussi ces Monero.",
+                    "xmr_resp_comprobar": "Vérifions qu'ils sont bien notés. Regardez votre papier et écrivez ces trois mots :",
+                    "xmr_resp_num": "Mot {n}",
+                    "xmr_resp_mal": "Le mot {n} ne correspond pas. Vérifiez votre papier ou revoyez-les.",
+                    "xmr_resp_volver": "Les revoir",
+                    "xmr_resp_ok": "C'est fait ! Vos Monero sont sauvegardés. Gardez bien votre papier : les mots ne seront plus affichés.",
                     "xmr_palabras_altura": "En les restaurant dans un autre portefeuille, indiquez {altura} comme hauteur de restauration.",
                     "xmr_ajustes_titulo": "Réglages Monero",
                     "xmr_ajustes_nodo": "Nœud : d'où les blocs sont téléchargés. Votre clé de lecture ne quitte jamais le téléphone, mais le nœud voit votre IP.",
@@ -32585,7 +32673,7 @@
                     "xmr_revisar": "Vérifier",
                     "xmr_preparando": "Préparation…",
                     "xmr_poniendose": "Mise à jour…",
-                    "xmr_conf_propia": "Cette adresse est à vous : l'argent revient dans ce même portefeuille et vous ne payez que les frais. Aucun avis de réception.",
+                    "xmr_conf_propia": "Cette adresse est à vous : l'argent revient dans ce même portefeuille et vous ne payez que les frais.",
                     "xmr_llego_espera": "Utilisable dans environ 20 minutes",
                     "hist_xmr_propio": "Mouvement entre vos propres adresses : vous n'avez payé que les frais",
                     "hist_xmr_movido": "Montant déplacé",

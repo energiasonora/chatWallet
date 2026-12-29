@@ -125,7 +125,23 @@ try {
     ok(pal === 25, 'muestra las 25 palabras', String(pal));
     ok(await A.ev(`document.getElementById('xmrModal').textContent.includes('${est.nacimiento}')`), 'y la altura de restauración');
     await captura(A, 'xmr-4-palabras');
-    await A.ev(`document.getElementById('xmrModal').remove(); true`);
+    const lista = await A.ev(`[...document.querySelectorAll('#xmrModal .xmr-palabras span')].map(s => s.lastChild.textContent)`);
+    const campos = `[...document.querySelectorAll('#xmrModal input[data-n]')]`;
+    await botonConTexto(A, 'Ya las anoté');
+    const pide = await A.ev(`${campos}.map(c => +c.dataset.n)`);
+    ok(pide.length === 3 && new Set(pide).size === 3 && !pide.includes(0) && !await A.ev(`!!document.querySelector('#xmrModal .xmr-palabras')`), 'pide tres palabras distintas, con la lista ya tapada', pide.map(n => n + 1).join(', '));
+    await captura(A, 'xmr-4b-comprobar');
+    await A.ev(`(() => { const l = ${JSON.stringify(lista)}; ${campos}.forEach((c, i) => c.value = i === 1 ? 'nada' : l[c.dataset.n]); return true; })()`);
+    await botonConTexto(A, 'Comprobar');
+    ok(await A.ev(`document.getElementById('xmrModal').textContent.includes('No coincide la palabra ${pide[1] + 1}.') && !document.getElementById('xmrPalabrasBtn').classList.contains('hidden')`), 'una mal: dice cuál y no da el respaldo por hecho');
+    await botonConTexto(A, 'Volver a verlas');
+    ok(await A.listo(`document.querySelectorAll('#xmrModal .xmr-palabras span').length === 25`, 10), 'se pueden volver a ver');
+    await botonConTexto(A, 'Ya las anoté');
+    await A.ev(`(() => { const l = ${JSON.stringify(lista)}; ${campos}.forEach(c => c.value = ' ' + l[c.dataset.n].toUpperCase()); return true; })()`);
+    await botonConTexto(A, 'Comprobar');
+    ok(await A.ev(`!document.getElementById('xmrModal') && document.getElementById('xmrPalabrasBtn').classList.contains('hidden')`), 'bien las tres: se cierra y el botón desaparece');
+    await A.ev(`renderInfoXmr(); true`);
+    ok(await A.ev(`document.getElementById('xmrPalabrasBtn').classList.contains('hidden') && !document.getElementById('xmrAjustesBtn').classList.contains('hidden')`), 'y no vuelve; Ajustes sigue');
 
     console.log('\n── ajustes ──');
     await clic(A, '#xmrAjustesBtn');
