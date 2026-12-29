@@ -10,7 +10,7 @@ import os from 'node:os';
 import fs from 'node:fs';
 import { Wallet } from 'ethers';
 
-const CHROME = '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome';
+const CHROME = process.env.CHROME || '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome';
 const BASE = process.env.BASE || 'http://127.0.0.1:8847/dapp.html';
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 let fails = 0;
@@ -64,7 +64,7 @@ async function captura(C, nombre) {
 }
 
 const w = Wallet.createRandom();
-const A = await chrome(9431);
+const A = await chrome(+process.env.CDP || 9431);
 try {
     await A.rpc('Page.navigate', { url: BASE });
     await A.listo(`typeof renderContacts === 'function'`);
@@ -98,10 +98,19 @@ try {
     await captura(A, 'xmr-2-saldo');
 
     console.log('\n── recibir ──');
-    await clic(A, '#receiveBtn');
-    const rec = await A.ev(`({ dir: document.getElementById('receiveStandardAddress').textContent, visible: !document.getElementById('receiveModal').classList.contains('hidden'),
-        qr: !!document.querySelector('#receiveStandardQr svg') })`);
-    ok(rec.visible && rec.dir === est.direccion && rec.qr, 'Recibir muestra la dirección de Monero con su QR');
+    const recibir = async () => {
+        await clic(A, '#receiveBtn');
+        await A.listo(`/^[48]/.test(document.getElementById('receiveStandardAddress').textContent) && !!document.querySelector('#receiveStandardQr svg')`, 20);
+        return A.ev(`({ dir: document.getElementById('receiveStandardAddress').textContent, nota: document.getElementById('receiveXmrNota').textContent,
+            visible: !document.getElementById('receiveModal').classList.contains('hidden'), qr: !!document.querySelector('#receiveStandardQr svg') })`);
+    };
+    const rec = await recibir(), rec2 = await recibir();
+    ok(rec.visible && rec.qr && /^8[1-9A-HJ-NP-Za-km-z]{94}$/.test(rec.dir) && /#1\)/.test(rec.nota), 'Recibir estrena una subdirección con su QR', rec.dir.slice(0, 12) + '… ' + rec.nota);
+    ok(/^8/.test(rec2.dir) && rec2.dir !== rec.dir && /#2\)/.test(rec2.nota), 'tocar Recibir otra vez da otra distinta');
+    ok(await A.ev(`nuevaSubdirXmr(currentWallet.address, currentWallet.privateKey, '0xcontacto').then(x => x.i === 3)`), 'un contacto no pisa los números de Recibir');
+    await A.ev(`(() => { const k = claveSubdirsXmr(currentWallet.address), m = leerJSONLocal(k); m['0xlejos'] = { i: 150, dir: 'x' }; localStorage.setItem(k, JSON.stringify(m)); return true; })()`);
+    const rep = await recibir();
+    ok(rep.dir === rec2.dir && /repite/.test(rep.nota), 'con 150 sin cobrar repite la última en vez de pasarse', rep.nota);
     await captura(A, 'xmr-3-recibir');
     await A.ev(`document.getElementById('receiveModal').classList.add('hidden'); true`);
     await clic(A, '#sendBtn');

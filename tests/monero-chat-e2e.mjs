@@ -11,7 +11,7 @@ import os from 'node:os';
 import fs from 'node:fs';
 import { Wallet } from 'ethers';
 
-const CHROME = '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome';
+const CHROME = process.env.CHROME || '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome';
 const BASE = process.env.BASE || 'http://127.0.0.1:8847/dapp.html';
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 let fails = 0;
@@ -92,6 +92,7 @@ const NODO = process.env.NODO_REGTEST || 'http://127.0.0.1:18091';
 const rpcNodo = async (method, params) => (await (await fetch(NODO + '/json_rpc', { method: 'POST', body: JSON.stringify({ jsonrpc: '2.0', id: '0', method, params }) })).json()).result;
 const minar = (n, addr) => rpcNodo('generateblocks', { amount_of_blocks: n, wallet_address: addr });
 const botonXmr = (C, txt) => C.ev(`(() => { const b = [...document.querySelectorAll('#xmrModal button')].find(b => b.textContent.trim() === ${JSON.stringify(txt)} && !b.disabled); if (!b) return false; b.click(); return true; })()`);
+const deslizar = (C, v = 100) => C.ev(`(() => { const r = document.querySelector('#xmrModal .xmr-deslizador input[type=range]'); if (!r || !r.offsetWidth || r.disabled) return false; r.value = ${v}; r.dispatchEvent(new Event('input')); r.dispatchEvent(new Event('change')); return true; })()`);
 const textoTarjetas = (C) => C.ev(`[...document.querySelectorAll('#messagesContainer .xmr-tarjeta')].map(c => c.innerText.replace(/\\s+/g, ' ').trim())`);
 async function esperarTarjeta(C, re, seg = 60) {
     for (let i = 0; i < seg / 3; i++) {
@@ -152,7 +153,7 @@ try {
     ok(pre.d === sub.dir && pre.m === '0.4', 'Mandar se abre con la subdirección y el monto del pedido');
     await botonXmr(A, 'Revisar');
     await A.listo(`/Comisión/.test(document.getElementById('xmrModal')?.innerText || '')`, 120);
-    await botonXmr(A, 'Mandar');
+    await deslizar(A);
     ok(!!await A.listo(`/Mandaste/.test(document.getElementById('xmrModal')?.innerText || '')`, 60), 'A mandó');
     await botonXmr(A, 'Cerrar');
     ta = await esperarTarjeta(A, /Enviaste/, 60);

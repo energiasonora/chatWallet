@@ -13,6 +13,7 @@
 
 import moneroTs from 'monero-ts';
 import { keccak_256 } from '@noble/hashes/sha3';
+import { ed25519 } from '@noble/curves/ed25519';
 
 const RED = moneroTs.MoneroNetworkType.MAINNET;
 export const ATOMICAS = 1000000000000n;                 // 1 XMR = 10^12 piconero
@@ -205,17 +206,44 @@ export async function prepararEnvio({ destino, monto, todo, ...opciones }) {
     };
 }
 
+// Base58 de Monero: bloques de 8 bytes → 11 letras (el último, más corto).
+const LETRAS = '123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz';
+const LARGOS = [0, 2, 3, 5, 6, 7, 9, 10, 11];
+function base58(bytes) {
+    let out = '';
+    for (let i = 0; i < bytes.length; i += 8) {
+        const b = bytes.subarray(i, i + 8);
+        let n = 0n; for (const x of b) n = (n << 8n) | BigInt(x);
+        let s = ''; for (let k = 0; k < LARGOS[b.length]; k++) { s = LETRAS[Number(n % 58n)] + s; n /= 58n; }
+        out += s;
+    }
+    return out;
+}
+const aEscalar = (b) => { let n = 0n; for (let i = 31; i >= 0; i--) n = (n << 8n) | BigInt(b[i]); return n; };
+
 /**
- * Subdirección (cuenta 0, índice `indice`) — una por contacto: quien te paga ve una dirección
- * que no se puede unir con las que les diste a otros. Sin red. wallet2 detecta los pagos a las
- * primeras 200 sin hacer nada (su "lookahead"); igual se pueden pasar como `subdirecciones`.
+ * Dirección número `indice` de la cuenta 0 (0 = principal), sin WASM ni worker: es instantánea y
+ * no espera a que termine una puesta al día. wallet2 detecta los pagos hasta 200 números más
+ * allá del último que cobró, sin hacer nada (su "lookahead").
+ *   m = Hs("SubAddr\0" || a || cuenta || índice) ; D = B + m·G ; C = a·D
+ * tests/monero-subdir.mjs la compara con wallet2.
  */
-export async function subdireccion(privEvm, indice) {
-    let w;
-    try {
-        w = await moneroTs.createWalletFull({ networkType: RED, password: contrasena(privEvm), privateSpendKey: llaveDeGasto(privEvm) });
-        return await w.getAddress(0, indice);
-    } finally { await liberar(w); }
+export function direccionLocal(privEvm, indice) {
+    if (!Number.isInteger(indice) || indice < 0 || indice > 0xffffffff) throw new Error('índice inválido');
+    const G = ed25519.ExtendedPoint.BASE;
+    const gasto = deHex(llaveDeGasto(privEvm));
+    const vista = reducir(keccak_256(gasto));
+    const B = G.multiply(aEscalar(gasto));
+    let D = B, C = G.multiply(aEscalar(vista));
+    if (indice > 0) {
+        const idx = new Uint8Array(8);                       // cuenta 0 + índice, little endian
+        new DataView(idx.buffer).setUint32(4, indice, true);
+        const m = aEscalar(reducir(keccak_256(unir(texto('SubAddr\0'), vista, idx))));
+        D = B.add(G.multiply(m));
+        C = D.multiply(aEscalar(vista));
+    }
+    const cuerpo = unir(Uint8Array.of(indice > 0 ? 42 : 18), D.toRawBytes(), C.toRawBytes());
+    return base58(unir(cuerpo, keccak_256(cuerpo).subarray(0, 4)));
 }
 
 /**

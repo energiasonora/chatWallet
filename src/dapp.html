@@ -1063,13 +1063,25 @@
         body.red-xmr #receiveTabStealth {
             display: none !important;
         }
-        body:not(.red-xmr) #xmrWalletInfo { display: none; }
+        body:not(.red-xmr) #xmrWalletInfo,
+        body:not(.red-xmr) #receiveXmrNota { display: none; }
         #xmrWalletInfo button { text-decoration: underline; text-underline-offset: 2px; }
         #xmrWalletInfo .xmr-error, #xmrWalletEstado.xmr-error { color: #f87171; }
         .xmr-palabras { display: grid; grid-template-columns: repeat(3, 1fr); gap: .35rem; }
         .xmr-palabras span { background: rgba(0, 0, 0, .25); border-radius: .4rem; padding: .3rem .45rem; font: 12px ui-monospace, monospace; }
         .xmr-palabras span i { opacity: .5; font-style: normal; margin-right: .3rem; }
         body.theme-light .xmr-palabras span { background: #f3f4f6; }
+        /* Mandar Monero: botón apagado que se vea apagado, avance, dirección entera y tilde final. */
+        #xmrModal button:disabled { opacity: .45; cursor: not-allowed; }
+        .xmr-barra { height: 6px; border-radius: 3px; background: rgba(127, 127, 127, .3); overflow: hidden; }
+        .xmr-barra > div { height: 100%; border-radius: 3px; background: #6366f1; transition: width .3s; }
+        .xmr-barra-sin-fin > div { width: 35%; animation: xmrVaiven 1.3s ease-in-out infinite alternate; }
+        @keyframes xmrVaiven { from { transform: translateX(0); } to { transform: translateX(186%); } }
+        .xmr-dir-entera { display: flex; flex-wrap: wrap; gap: .15rem .5rem; font: 14px ui-monospace, monospace; color: #d1d5db; padding: .25rem 0; }
+        .xmr-dir-entera b { color: #fbbf24; }
+        body.theme-light .xmr-dir-entera { color: #374151; }
+        body.theme-light .xmr-dir-entera b { color: #b45309; }
+        .xmr-tilde { width: 3.5rem; height: 3.5rem; margin: 0 auto .5rem; border-radius: 50%; border: 3px solid currentColor; font-size: 1.9rem; line-height: 3.1rem; }
 
         #userCardG1 {
             display: flex;
@@ -4165,6 +4177,7 @@
                     <p id="receiveStandardAddress"
                         class="w-full bg-gray-900 rounded-lg p-3 font-mono text-xs text-gray-300 select-all break-all">
                     </p>
+                    <p id="receiveXmrNota" class="text-xs text-gray-400"></p>
                     <button id="copyReceiveStandardAddress"
                         class="w-full px-4 py-2 rounded-lg bg-gray-600 hover:bg-gray-500">Copiar Dirección</button>
                 </div>
@@ -17565,24 +17578,31 @@
                 }
                 if (!movs.length) return historialMensaje(t('hist_empty'));
                 // Quién te pagó: cada contacto tiene su subdirección (ver pedirXmrEnChat).
-                const porIndice = new Map(Object.entries(leerJSONLocal(claveSubdirsXmr(dir)) || {}).map(([peer, x]) => [x.i, peer]));
+                const porIndice = new Map(Object.entries(leerJSONLocal(claveSubdirsXmr(dir)) || {}).filter(([k]) => !k.startsWith('recibir:')).map(([peer, x]) => [x.i, peer]));
                 // A quién mandaste: lo anotado al enviar (wallet2 no guarda el destino al reabrir).
                 const envioDe = new Map();
                 for (const e of (leerJSONLocal(claveEnviosXmr(dir)) || [])) (e.hashes || []).forEach((h, i) => envioDe.set(h, { ...e, clave: e.claves && e.claves[i] }));
                 for (const m of movs) {
                     const entra = m.sale === '0';
                     const detalle = [];
-                    let quien;
+                    let quien, propia = null;
                     if (entra) {
                         const peers = m.subdirs.map(i => porIndice.get(i)).filter(Boolean);
                         if (peers.length) quien = peers.map(p => nombreContactoPorDir(p) || cortoHist(p)).join(', ');
-                        else if (m.subdirs.length === 1 && m.subdirs[0] > 0) quien = t('hist_xmr_sub', { i: m.subdirs[0] });
+                        else if (m.subdirs.length === 1 && m.subdirs[0] > 0) { quien = t('hist_xmr_sub_corta', { i: m.subdirs[0] }); detalle.push(t('hist_xmr_sub', { i: m.subdirs[0] })); }
                         else quien = t('hist_xmr_main');
                         if (peers.length) detalle.push(t('hist_xmr_via_sub', { i: m.subdirs.join(', ') }));
                     } else {
                         const e = envioDe.get(m.hash);
                         const destino = (e && e.destino) || (m.destinos[0] && m.destinos[0].direccion) || null;
                         quien = (e && e.peer && (nombreContactoPorDir(e.peer) || cortoHist(e.peer))) || (destino ? cortoHist(destino) : t('hist_xmr_sent'));
+                        propia = numeroPropioXmr(destino);
+                        if (propia !== null) {
+                            quien = propia > 0 ? t('hist_xmr_sub_corta', { i: propia }) : t('hist_xmr_main');
+                            if (propia > 0) detalle.push(t('hist_xmr_sub', { i: propia }));
+                            detalle.push(t('hist_xmr_propio'));
+                            if (e && e.monto) detalle.push(`${t('hist_xmr_movido')}: ${formatoXmr(e.monto, 12)} XMR`);
+                        }
                         if (destino) detalle.push(`${t('hist_to')}: ${destino}`);
                         detalle.push(`${t('hist_fee')}: ${formatoXmr(m.comision, 12)} XMR`);
                         if (e && e.clave) detalle.push(`${t('hist_xmr_txkey')}: ${e.clave}`);
@@ -17591,13 +17611,15 @@
                     detalle.push(m.altura ? (m.bloqueada ? t('hist_xmr_locked', { n: m.confirmaciones }) : t('hist_confs', { n: m.confirmaciones })) : t('hist_pending'));
                     transactionList.appendChild(filaHistorial({
                         ms: m.t, entra, quien, nota: null, detalle,
-                        monto: entra ? `+${formatoXmr(m.entra)} XMR` : `−${formatoXmr(BigInt(m.sale) + BigInt(m.comision))} XMR`,
+                        monto: entra ? `+${formatoXmr(m.entra)} XMR` : `−${formatoXmr(propia !== null ? m.comision : BigInt(m.sale) + BigInt(m.comision))} XMR`,   // a una propia, el monto vuelve
                     }));
                 }
             }
             // Después de una puesta al día: si la pestaña Historial está mostrando Monero, se repinta.
             async function guardarMovimientosXmr(dir, movs) {
                 if (!movs) return;
+                let antes = null;
+                try { antes = await leerDatosXmr(dir + '#movs'); } catch (e) { }
                 try { await guardarDatosXmr(dir + '#movs', movs); } catch (e) { console.warn('[monero] guardar historial:', e); return; }
                 if (currentWallet?.address === dir && historyView.classList.contains('active') && historyNetworkSelector.value === 'xmr') {
                     historialVuelta++;
@@ -17605,6 +17627,42 @@
                     noHistoryMessage.classList.add('hidden');
                     historialXmr();
                 }
+                // La primera vez (sin lista anterior) sólo se anota: si no, avisaría cobros viejos.
+                if (Array.isArray(antes) && currentWallet?.address === dir) avisarCobrosXmr(antes, movs);
+            }
+            // Cobro nuevo = una entrada que no estaba en la lista anterior. Por transacción y no por
+            // saldo: así también se avisa lo que se encontró mientras se preparaba un envío.
+            function avisarCobrosXmr(antes, movs) {
+                const vistos = new Set(antes.map(m => m.hash));
+                const nuevos = movs.filter(m => m.sale === '0' && m.entra !== '0' && !vistos.has(m.hash));
+                if (!nuevos.length) return;
+                const total = nuevos.reduce((n, m) => n + BigInt(m.entra), 0n);
+                const titulo = t('xmr_llego', { monto: formatoXmr(total, 12) });
+                const subs = [...new Set(nuevos.flatMap(m => m.subdirs))];
+                const cuerpo = [subs.map(i => i > 0 ? t('hist_xmr_sub', { i }) : t('hist_xmr_main')).join(' · '),
+                    nuevos.some(m => m.bloqueada || !m.altura) ? t('xmr_llego_espera') : ''].filter(Boolean).join('. ');
+                sonarCobro();
+                vibrar([60, 80, 60]);
+                cwNotify({ type: 'success', tag: 'xmr-cobro', duration: 12000, title: titulo, body: cuerpo });
+                if (NativeKeepAlive && document.hidden) NativeKeepAlive.showMessage({ title: titulo, body: cuerpo, address: null, avatar: null }).catch(() => { });
+            }
+            // Nadie avisa que llegó Monero: con la app a la vista y Monero elegido se vuelve a mirar
+            // cada 2 minutos (antes sólo al abrir o volver a la app). No mientras se manda.
+            var xmrUltimoIntento = 0;
+            setInterval(() => {
+                const est = estadoXmr();
+                if (!est || !est.t || !redXmrActiva() || document.visibilityState !== 'visible' || isOffline) return;
+                if (xmrSincronizando || document.getElementById('xmrModal')) return;
+                if (Date.now() - Math.max(est.t, xmrUltimoIntento) < XMR_REFRESCO_MS) return;
+                xmrUltimoIntento = Date.now();
+                pintarRedXmr();
+            }, 15000);
+            // ¿Es una dirección de esta billetera? → su número (0 = principal) o null.
+            function numeroPropioXmr(direccion) {
+                if (!currentWallet || !direccion) return null;
+                if (estadoXmr()?.direccion === direccion) return 0;
+                const e = Object.values(leerJSONLocal(claveSubdirsXmr(currentWallet.address)) || {}).find(x => x.dir === direccion);
+                return e ? e.i : null;
             }
 
             // ── Enviar Ğ1 ────────────────────────────────────────────────────────────────
@@ -18363,9 +18421,6 @@
                         if (currentWallet?.address !== dir || !redXmrActiva()) return;
                         setBalanceText('main', `${formatoXmr(r.total)} XMR`);
                         if (BigInt(r.total) > 0n) marcarWalletConFondos();
-                        if (antes.t && BigInt(r.total) > BigInt(antes.total || 0)) {
-                            showToast(t('xmr_llego', { monto: formatoXmr(BigInt(r.total) - BigInt(antes.total || 0)) }), 'success', 6000);
-                        }
                     } catch (e) {
                         console.warn('[monero] poner al día:', e?.message || e);
                         xmrInfo = { error: e?.message || String(e) };
@@ -18500,8 +18555,10 @@
                 if (!currentWallet || !currentWallet.privateKey) return;
                 if (!estadoXmr()) { await activarRedXmr(); if (!estadoXmr()) return; }
                 const dir = currentWallet.address, priv = currentWallet.privateKey;
-                let sesion = null, soltar = null, enviado = false;
+                // paso: 1 datos · 2 preparando · 3 revisar · 4 mandando · 5 terminado
+                let sesion = null, soltar = null, enviado = false, paso = 1, cancelado = false, vence = null;
                 const liberar = async () => {
+                    clearTimeout(vence);
                     const s = sesion; sesion = null;
                     if (s && !enviado) { try { await s.cancelar(); } catch (e) { } }
                     if (soltar) { const f = soltar; soltar = null; f(); }
@@ -18536,17 +18593,71 @@
                     form.append(dest, filaMonto);
                     caja.appendChild(form);
                     const estado = parrafoXmr('', 'text-sm min-h-[1.25rem]');
+                    estado.setAttribute('role', 'status');
+                    const barra = document.createElement('div');
+                    barra.className = 'xmr-barra hidden';
+                    const relleno = document.createElement('div');
+                    barra.appendChild(relleno);
+                    // Con fracción, avanza; sin fracción (null), va y viene: no se sabe cuánto falta.
+                    const avance = (f) => {
+                        barra.classList.remove('hidden');
+                        barra.classList.toggle('xmr-barra-sin-fin', f === null);
+                        relleno.style.width = f === null ? '' : `${Math.max(2, Math.floor(f * 100))}%`;
+                    };
+                    const sinAvance = () => barra.classList.add('hidden');
                     const resumen = document.createElement('div');
                     resumen.className = 'hidden bg-gray-900/60 rounded-lg p-3 text-sm space-y-1';
-                    caja.append(resumen, estado);
+                    const listo = document.createElement('div');
+                    listo.className = 'hidden text-center text-green-400';
+                    // Confirmar es deslizar, como en las redes EVM y en Ğ1: nunca un toque suelto.
+                    const cajaDesliz = document.createElement('div');
+                    cajaDesliz.className = 'hidden xmr-deslizador';
+                    let deslizador = null;
+                    caja.append(listo, resumen, estado, barra, cajaDesliz);
                     const fila = document.createElement('div');
                     fila.className = 'flex justify-end gap-3';
-                    const btnCancelar = botonXmr(t('g1_cancel'), 'bg-gray-600 hover:bg-gray-500', async () => { await liberar(); cerrar(); });
+                    const btnCancelar = botonXmr(t('g1_cancel'), 'bg-gray-600 hover:bg-gray-500', async () => {
+                        cancelado = true;
+                        cerrar();
+                        // Preparando, el worker sigue ocupado: lo suelta la preparación cuando termina.
+                        if (paso !== 2) await liberar();
+                    });
                     const btnSeguir = botonXmr(t('xmr_revisar'), 'bg-indigo-600 hover:bg-indigo-700', null);
                     fila.append(btnCancelar, btnSeguir);
                     caja.appendChild(fila);
                     const decir = (txt, clase = 'text-gray-300') => { estado.className = `text-sm min-h-[1.25rem] ${clase}`; estado.textContent = txt; };
-                    let paso = 1;
+                    // El motor informa a saltos (medido 29/12/2026: hasta 28 s callado, sin nada durante la
+                    // apertura ni el armado). Con mucho atraso (1000+ bloques) manda lo que informa; si no,
+                    // la barra avanza según lo que tardó la vez pasada y no llega al final hasta terminar.
+                    const PREP_KEY = 'cw-xmr-preparar-ms';
+                    let reloj = null, inicio = 0, tope = 0;
+                    const sincronizando = (f, faltan) => {
+                        if (f >= 1) { decir(t('xmr_armando')); return; }
+                        if (faltan < 1000) { decir(t('xmr_poniendose')); return; }
+                        tope = Math.max(tope, f * 0.9);
+                        decir(t('xmr_sincronizando', { pct: Math.floor(f * 100), faltan: faltan.toLocaleString(localStorage.getItem(LANGUAGE_STORAGE_KEY) || 'es') }));
+                    };
+                    const pararReloj = () => { clearInterval(reloj); reloj = null; };
+                    const arrancarReloj = () => {
+                        pararReloj(); inicio = Date.now(); tope = 0;
+                        const T = Math.min(180000, Math.max(8000, Number(localStorage.getItem(PREP_KEY)) || 40000));
+                        reloj = setInterval(() => {
+                            if (!modal.isConnected) { pararReloj(); return; }
+                            const x = (Date.now() - inicio) / T;
+                            tope = Math.max(tope, x < 1 ? 0.85 * x : 0.85 + 0.12 * (1 - Math.exp(1 - x)));
+                            avance(tope);
+                        }, 200);
+                    };
+                    const volverADatos = () => {
+                        paso = 1;
+                        pararReloj();
+                        sinAvance();
+                        resumen.classList.add('hidden'); form.classList.remove('hidden');
+                        cajaDesliz.classList.add('hidden');
+                        btnSeguir.classList.remove('hidden');
+                        btnSeguir.textContent = t('xmr_revisar');
+                        btnSeguir.disabled = false; dest.disabled = false; cant.disabled = todo; btnTodo.disabled = false;
+                    };
                     btnSeguir.onclick = async () => {
                         if (paso === 1) {
                             const q = leerQrXmr(dest.value);
@@ -18556,56 +18667,87 @@
                             if (!todo && !atom) { decir(t('xmr_err_monto'), 'text-red-400'); return; }
                             paso = 2;
                             btnSeguir.disabled = true; dest.disabled = true; cant.disabled = true; btnTodo.disabled = true;
-                            decir(t('xmr_armando'));
+                            btnSeguir.textContent = t('xmr_preparando');
+                            avance(0);
+                            arrancarReloj();
+                            decir(t('xmr_preparando'));
+                            // Si el saldo ya se estaba poniendo al día, se espera a que termine mostrando SU avance.
+                            const mirar = setInterval(() => { if (xmrInfo && xmrInfo.progreso < 1) sincronizando(xmrInfo.progreso, xmrInfo.faltan); }, 500);
                             try {
-                                soltar = await turnoXmr();
+                                try { soltar = await turnoXmr(); } finally { clearInterval(mirar); }
+                                if (cancelado || !modal.isConnected) { await liberar(); return; }
                                 const M = await window.cwCargarMonero();
                                 let datos = null;
                                 try { datos = await leerDatosXmr(dir); } catch (e) { }
                                 sesion = await M.prepararEnvio({
                                     privEvm: priv, nodo: nodoXmr(), nacimiento: estadoXmr().nacimiento, datos, regtest: regtestXmr(),
                                     destino: q.direccion, monto: atom, todo,
-                                    alProgreso: (f) => decir(t('xmr_sincronizando_corto', { pct: Math.floor(f * 100) })),
+                                    alProgreso: sincronizando,
                                 });
+                                if (cancelado || !modal.isConnected) { await liberar(); return; }
+                                localStorage.setItem(PREP_KEY, String(Date.now() - inicio));
+                                pararReloj();
+                                avance(1);
+                                await new Promise(r => setTimeout(r, 350));
+                                if (cancelado || !modal.isConnected) { await liberar(); return; }
+                                const propia = numeroPropioXmr(q.direccion);
                                 resumen.replaceChildren(
                                     parrafoXmr(t('xmr_conf_monto', { monto: formatoXmr(sesion.monto, 12) }), 'text-gray-200'),
-                                    parrafoXmr(t('xmr_conf_destino', { dir: `${q.direccion.slice(0, 10)}…${q.direccion.slice(-8)}` }), 'text-gray-300 font-mono text-xs'),
+                                    parrafoXmr(t('xmr_conf_destino'), 'text-gray-400'),
+                                    direccionEnteraXmr(q.direccion),
+                                    ...(propia !== null ? [parrafoXmr(t('xmr_conf_propia'), 'text-amber-300')] : []),
                                     parrafoXmr(t('xmr_conf_comision', { monto: formatoXmr(sesion.comision, 12) }), 'text-gray-400'),
                                     parrafoXmr(t('xmr_conf_total', { monto: formatoXmr(BigInt(sesion.monto) + BigInt(sesion.comision), 12) }), 'text-gray-100 font-semibold'));
                                 resumen.classList.remove('hidden');
                                 form.classList.add('hidden');
+                                sinAvance();
                                 decir(t('xmr_conf_aviso'), 'text-yellow-300');
-                                btnSeguir.textContent = t('xmr_mandar');
-                                btnSeguir.disabled = false;
+                                btnSeguir.classList.add('hidden');
+                                deslizador = crearDeslizador(t('xmr_deslizar', { monto: formatoXmr(sesion.monto, 12) }), mandarAhora);
+                                cajaDesliz.replaceChildren(deslizador.el);
+                                cajaDesliz.classList.remove('hidden');
+                                deslizador.reiniciar();
                                 paso = 3;
                                 // La billetera arma la transacción para 5 minutos: después hay que rehacerla.
-                                setTimeout(() => { if (paso === 3 && modal.isConnected) { liberar(); decir(t('xmr_err_vencido'), 'text-red-400'); btnSeguir.disabled = true; } }, 5 * 60 * 1000 - 5000);
+                                vence = setTimeout(() => { if (paso === 3) { liberar(); volverADatos(); decir(t('xmr_err_vencido'), 'text-red-400'); } }, 5 * 60 * 1000 - 5000);
                             } catch (e) {
                                 console.warn('[monero] preparar envío:', e);
                                 await liberar();
+                                volverADatos();
                                 decir(errorEnvioXmr(e), 'text-red-400');
-                                paso = 1;
-                                btnSeguir.disabled = false; dest.disabled = false; cant.disabled = todo; btnTodo.disabled = false;
                             }
-                        } else if (paso === 3) {
+                        }
+                    };
+                    const mandarAhora = async () => {
+                        if (paso === 3) {
                             paso = 4;
-                            btnSeguir.disabled = true; btnCancelar.disabled = true;
-                            decir(t('xmr_enviando'));
+                            clearTimeout(vence);
+                            btnCancelar.disabled = true;
+                            deslizador.ocupado(t('xmr_enviando'));
+                            decir('');
                             try {
                                 const s = sesion;
                                 const r = await s.confirmar();
                                 enviado = true;
                                 try { await guardarDatosXmr(dir, r.datos); } catch (e) { }
-                                await guardarMovimientosXmr(dir, r.movimientos);
+                                // Ya salió: que falle el guardado no puede mostrarse como un envío fallido.
+                                try { await guardarMovimientosXmr(dir, r.movimientos); } catch (e) { console.warn('[monero] guardar historial:', e); }
                                 const antes = leerJSONLocal(claveEstadoXmr(dir)) || {};
                                 localStorage.setItem(claveEstadoXmr(dir), JSON.stringify({ ...antes, total: r.total, desbloqueado: r.desbloqueado, altura: r.altura, t: Date.now() }));
                                 const envios = leerJSONLocal(claveEnviosXmr(dir)) || [];
                                 envios.unshift({ hashes: r.hashes, claves: r.claves, destino: leerQrXmr(dest.value).direccion, monto: s.monto, comision: s.comision, t: Date.now(), ...(peer ? { peer } : {}) });
                                 localStorage.setItem(claveEnviosXmr(dir), JSON.stringify(envios.slice(0, 200)));
                                 await liberar();
-                                decir(t('xmr_enviado', { monto: formatoXmr(s.monto) }), 'text-green-400');
+                                paso = 5;
+                                cajaDesliz.classList.add('hidden');
+                                disp.classList.add('hidden');
+                                const tilde = document.createElement('div');
+                                tilde.className = 'xmr-tilde';
+                                tilde.textContent = '✓';
+                                listo.replaceChildren(tilde, parrafoXmr(t('xmr_enviado', { monto: formatoXmr(s.monto) }), 'text-lg font-semibold'));
+                                listo.classList.remove('hidden');
+                                decir(t('xmr_enviado_nota'));
                                 resumen.appendChild(parrafoXmr(`tx ${r.hashes[0].slice(0, 16)}…`, 'text-xs text-gray-500 font-mono'));
-                                btnSeguir.classList.add('hidden');
                                 btnCancelar.disabled = false;
                                 btnCancelar.textContent = t('g1_cancel_close');
                                 if (currentWallet?.address === dir && redXmrActiva()) { setBalanceText('main', `${formatoXmr(r.total)} XMR`); renderInfoXmr(); }
@@ -18614,14 +18756,30 @@
                             } catch (e) {
                                 console.warn('[monero] mandar:', e);
                                 await liberar();
+                                paso = 5;
+                                cajaDesliz.classList.add('hidden');
                                 decir(errorEnvioXmr(e), 'text-red-400');
                                 btnCancelar.disabled = false;
+                                btnCancelar.textContent = t('g1_cancel_close');
                             }
                         }
                     };
                 });
-                // Cerrar tocando afuera también suelta la billetera.
-                modal.addEventListener('click', (e) => { if (e.target === modal) liberar(); });
+                // Tocar afuera cierra sólo antes de empezar o al terminar: un toque sin querer no corta un envío.
+                modal.addEventListener('click', (e) => { if (e.target === modal && paso > 1 && paso < 5) e.stopImmediatePropagation(); }, true);
+            }
+            // La dirección completa en grupos de 4 (separados con margen, no con espacios: se copia
+            // entera), con el principio y el final resaltados, que es lo que se compara.
+            function direccionEnteraXmr(dir) {
+                const p = document.createElement('p');
+                p.className = 'xmr-dir-entera';
+                const grupos = dir.match(/.{1,4}/g) || [];
+                grupos.forEach((g, i) => {
+                    const s = document.createElement(i < 2 || i >= grupos.length - 2 ? 'b' : 'span');
+                    s.textContent = g;
+                    p.appendChild(s);
+                });
+                return p;
             }
             // "1,5" / "1.5" → piconero (string), o null.
             function aAtomicasXmr(texto) {
@@ -18656,6 +18814,26 @@
                 if (d.type === 'request') return d.amount ? t('xmr_chat_prev_pedido', { monto: formatoXmr(aAtomicasXmr(d.amount)) }) : '💸 Monero';
                 return t('xmr_chat_prev_pago', { monto: formatoXmr(d.amount) });
             }
+            // Da de alta la subdirección siguiente. La numeración es una sola para contactos y Recibir;
+            // en un dispositivo nuevo (sin mapa) sigue después de la última que haya cobrado.
+            // `dejarMargen`: Recibir estrena una por toque; si ya hay muchas sin cobrar devuelve null,
+            // porque más allá de 200 una billetera restaurada no vería el pago.
+            async function nuevaSubdirXmr(dir, priv, clave, dejarMargen) {
+                const M = await window.cwCargarMonero();
+                let movs = null;
+                try { movs = await leerDatosXmr(dir + '#movs'); } catch (e) { }
+                const cobrada = Math.max(0, ...(movs || []).flatMap(m => m.subdirs || []));
+                // Si la principal calculada no es la de la billetera, algo está mal: no se da ninguna.
+                if (M.direccionLocal(priv, 0) !== estadoXmr()?.direccion) throw new Error('la cuenta de Monero no coincide');
+                // Desde acá sin await: leer y guardar el mapa de una, para no repetir número.
+                const mapa = leerJSONLocal(claveSubdirsXmr(dir)) || {};
+                const i = Math.max(cobrada, ...Object.values(mapa).map(x => x.i)) + 1;
+                if (dejarMargen && i > cobrada + 150) return null;
+                const entrada = { i, dir: M.direccionLocal(priv, i) };
+                mapa[clave || `recibir:${i}`] = entrada;
+                localStorage.setItem(claveSubdirsXmr(dir), JSON.stringify(mapa));
+                return entrada;
+            }
             async function pedirXmrEnChat(conv, peer, montoTexto) {
                 if (!conv || !peer || !currentWallet) return;
                 const monto = String(montoTexto || '').trim();
@@ -18665,20 +18843,12 @@
                 const mapa = leerJSONLocal(claveSubdirsXmr(dir)) || {};
                 const k = String(peer).toLowerCase();
                 let entrada = mapa[k];
-                const soltar = await turnoXmr();
                 try {
-                    if (!entrada) {
-                        const usados = Object.values(mapa).map(x => x.i);
-                        const i = (usados.length ? Math.max(...usados) : 0) + 1;
-                        const M = await window.cwCargarMonero();
-                        entrada = { i, dir: await M.subdireccion(priv, i) };
-                        mapa[k] = entrada;
-                        localStorage.setItem(claveSubdirsXmr(dir), JSON.stringify(mapa));
-                    }
+                    if (!entrada) entrada = await nuevaSubdirXmr(dir, priv, k);
                 } catch (e) {
                     showToast(t('xmr_err', { e: e?.message || e }), 'error');
                     return;
-                } finally { soltar(); }
+                }
                 const montoNorm = monto ? monto.replace(',', '.') : '';
                 await conv.sendText('[XMR]' + JSON.stringify({ v: 1, type: 'request', address: entrada.dir, amount: montoNorm }));
                 try { pingWake(conv); } catch (e) { }
@@ -18780,22 +18950,48 @@
                 const est = estadoXmr();
                 if (est) navigator.clipboard.writeText(est.direccion).then(() => showToast(t('xmr_copiada'), 'success')).catch(() => { });
             });
-            desvioXmr('receiveBtn', () => {
+            // Cada vez que se toca Recibir se estrena una subdirección: quien recibe dos direcciones
+            // tuyas no puede saber que son de la misma persona. Las anteriores siguen sirviendo.
+            let vueltaRecibirXmr = 0;
+            desvioXmr('receiveBtn', async () => {
                 const est = estadoXmr();
                 const modal = document.getElementById('receiveModal');
-                if (!est || !modal) return;
-                document.getElementById('receiveStandardAddress').textContent = est.direccion;
+                if (!est || !modal || !currentWallet) return;
+                const vuelta = ++vueltaRecibirXmr;
+                const dir = currentWallet.address, priv = currentWallet.privateKey;
+                const dirEl = document.getElementById('receiveStandardAddress');
                 const qrEl = document.getElementById('receiveStandardQr');
+                const nota = document.getElementById('receiveXmrNota');
+                const copiar = document.getElementById('copyReceiveStandardAddress');
+                dirEl.textContent = '…';
                 qrEl.innerHTML = '';
-                new QRCodeStyling({
-                    width: 220, height: 220, type: 'svg', data: `monero:${est.direccion}`, margin: 14,
-                    dotsOptions: { color: '#000', type: 'rounded' },
-                    backgroundOptions: { color: '#fff' }
-                }).append(qrEl);
+                nota.textContent = '';
+                copiar.disabled = true;
                 document.getElementById('receiveStandardContent')?.classList.remove('hidden');
                 document.getElementById('receiveStealthContent')?.classList.add('hidden');
                 modal.classList.remove('hidden');
                 modal.classList.add('flex');
+                let entrada = null, texto;
+                try {
+                    entrada = await nuevaSubdirXmr(dir, priv, null, true);
+                    if (entrada) texto = t('xmr_recibir_nueva', { i: entrada.i });
+                    else {
+                        const mias = Object.entries(leerJSONLocal(claveSubdirsXmr(dir)) || {}).filter(([k]) => k.startsWith('recibir:')).map(([, x]) => x);
+                        entrada = mias.sort((a, b) => b.i - a.i)[0] || null;
+                        if (entrada) texto = t('xmr_recibir_repetida', { i: entrada.i });
+                    }
+                } catch (e) { console.warn('[monero] subdirección:', e); }
+                copiar.disabled = false;
+                // Mientras tanto pudo cambiar de red o de billetera, o tocar Recibir otra vez.
+                if (vuelta !== vueltaRecibirXmr || !redXmrActiva() || currentWallet?.address !== dir) return;
+                const direccion = entrada ? entrada.dir : est.direccion;
+                dirEl.textContent = direccion;
+                nota.textContent = texto || t('xmr_recibir_principal');
+                new QRCodeStyling({
+                    width: 220, height: 220, type: 'svg', data: `monero:${direccion}`, margin: 14,
+                    dotsOptions: { color: '#000', type: 'rounded' },
+                    backgroundOptions: { color: '#fff' }
+                }).append(qrEl);
             });
 
             // Un link por línea. Se muestra lo que escribió el usuario, pero se navega a una URL
@@ -29495,6 +29691,7 @@
                     "hist_xmr_txkey": "Clave de la transacción (prueba de pago)",
                     "hist_xmr_main": "A tu dirección principal",
                     "hist_xmr_sub": "A tu subdirección #{i}",
+                    "hist_xmr_sub_corta": "Subdir. #{i}",
                     "hist_xmr_via_sub": "Llegó a la subdirección #{i}, la que le diste en el chat",
                     "hist_xmr_sent": "Enviado",
                     "hist_xmr_wait": "Poniendo Monero al día para armar el historial…",
@@ -30197,6 +30394,9 @@
                     "xmr_solo_wifi_desc": "Cada día sin abrir Monero son unos 28 MB de bloques. Con esto prendido, en datos móviles espera al wifi.",
                     "xmr_guardar": "Guardar",
                     "xmr_copiada": "Dirección de Monero copiada",
+                    "xmr_recibir_nueva": "Dirección nueva (subdirección #{i}). Cada vez que toques Recibir sale otra; las anteriores siguen sirviendo.",
+                    "xmr_recibir_repetida": "Subdirección #{i}. Ya diste muchas sin cobrar, así que se repite la última.",
+                    "xmr_recibir_principal": "Esta es tu dirección principal: no se pudo preparar una nueva.",
                     "xmr_chat_prev_pedido": "💸 Pedido de {monto} XMR",
                     "xmr_chat_prev_pago": "💸 {monto} XMR",
                     "xmr_chat_pediste": "Pediste Monero",
@@ -30237,16 +30437,22 @@
                     "xmr_destino_ph": "Dirección de Monero (4… u 8…)",
                     "xmr_todo": "Todo",
                     "xmr_revisar": "Revisar",
-                    "xmr_armando": "Poniéndose al día y armando la transacción…",
-                    "xmr_sincronizando_corto": "Poniéndose al día… {pct} %",
+                    "xmr_preparando": "Preparando…",
+                    "xmr_poniendose": "Poniéndose al día…",
+                    "xmr_conf_propia": "Esta dirección es tuya: la plata vuelve a esta misma billetera y solo pagás la comisión. No vas a ver un aviso de cobro.",
+                    "xmr_llego_espera": "Se puede gastar en unos 20 minutos",
+                    "hist_xmr_propio": "Movimiento entre tus propias direcciones: solo pagaste la comisión",
+                    "hist_xmr_movido": "Monto movido",
+                    "xmr_armando": "Armando la transacción…",
                     "xmr_conf_monto": "Mandás {monto} XMR",
-                    "xmr_conf_destino": "a {dir}",
+                    "xmr_conf_destino": "Va a esta dirección:",
                     "xmr_conf_comision": "Comisión de la red: {monto} XMR",
                     "xmr_conf_total": "Total: {monto} XMR",
                     "xmr_conf_aviso": "Revisá la dirección: en Monero un envío no se puede deshacer.",
-                    "xmr_mandar": "Mandar",
+                    "xmr_deslizar": "Deslizá para mandar {monto} XMR →",
                     "xmr_enviando": "Mandando…",
                     "xmr_enviado": "Mandaste {monto} XMR",
+                    "xmr_enviado_nota": "Ya salió a la red. Del otro lado aparece en unos minutos.",
                     "xmr_err_bloqueado": "Ese dinero todavía no se puede gastar: Monero pide 10 confirmaciones (unos 20 minutos).",
                     "xmr_err_sin_fondos": "No alcanza, contando la comisión.",
                     "xmr_err_direccion": "Esa dirección de Monero no es válida.",
@@ -30556,6 +30762,7 @@
                     "hist_xmr_txkey": "Transaction key (payment proof)",
                     "hist_xmr_main": "To your main address",
                     "hist_xmr_sub": "To your subaddress #{i}",
+                    "hist_xmr_sub_corta": "Subaddr. #{i}",
                     "hist_xmr_via_sub": "Arrived at subaddress #{i}, the one you gave them in the chat",
                     "hist_xmr_sent": "Sent",
                     "hist_xmr_wait": "Syncing Monero to build the history…",
@@ -31258,6 +31465,9 @@
                     "xmr_solo_wifi_desc": "Each day without opening Monero is about 28 MB of blocks. With this on, it waits for wifi when on mobile data.",
                     "xmr_guardar": "Save",
                     "xmr_copiada": "Monero address copied",
+                    "xmr_recibir_nueva": "New address (subaddress #{i}). You get another one each time you tap Receive; earlier ones still work.",
+                    "xmr_recibir_repetida": "Subaddress #{i}. Many earlier ones haven't been paid yet, so the last one is reused.",
+                    "xmr_recibir_principal": "This is your main address: a new one couldn't be prepared.",
                     "xmr_chat_prev_pedido": "💸 Request for {monto} XMR",
                     "xmr_chat_prev_pago": "💸 {monto} XMR",
                     "xmr_chat_pediste": "You requested Monero",
@@ -31298,16 +31508,22 @@
                     "xmr_destino_ph": "Monero address (4… or 8…)",
                     "xmr_todo": "All",
                     "xmr_revisar": "Review",
-                    "xmr_armando": "Catching up and building the transaction…",
-                    "xmr_sincronizando_corto": "Catching up… {pct}%",
+                    "xmr_preparando": "Preparing…",
+                    "xmr_poniendose": "Catching up…",
+                    "xmr_conf_propia": "This address is yours: the money comes back to this same wallet and you only pay the fee. You won't get an incoming alert.",
+                    "xmr_llego_espera": "Spendable in about 20 minutes",
+                    "hist_xmr_propio": "Moved between your own addresses: you only paid the fee",
+                    "hist_xmr_movido": "Amount moved",
+                    "xmr_armando": "Building the transaction…",
                     "xmr_conf_monto": "You send {monto} XMR",
-                    "xmr_conf_destino": "to {dir}",
+                    "xmr_conf_destino": "To this address:",
                     "xmr_conf_comision": "Network fee: {monto} XMR",
                     "xmr_conf_total": "Total: {monto} XMR",
                     "xmr_conf_aviso": "Check the address: a Monero transfer can't be undone.",
-                    "xmr_mandar": "Send",
+                    "xmr_deslizar": "Slide to send {monto} XMR →",
                     "xmr_enviando": "Sending…",
                     "xmr_enviado": "You sent {monto} XMR",
+                    "xmr_enviado_nota": "It's on the network. It shows up on the other side in a few minutes.",
                     "xmr_err_bloqueado": "That money can't be spent yet: Monero needs 10 confirmations (about 20 minutes).",
                     "xmr_err_sin_fondos": "Not enough, counting the fee.",
                     "xmr_err_direccion": "That Monero address isn't valid.",
@@ -31617,6 +31833,7 @@
                     "hist_xmr_txkey": "Clé de la transaction (preuve de paiement)",
                     "hist_xmr_main": "Vers ton adresse principale",
                     "hist_xmr_sub": "Vers ta sous-adresse #{i}",
+                    "hist_xmr_sub_corta": "Sous-adr. #{i}",
                     "hist_xmr_via_sub": "Arrivé sur la sous-adresse #{i}, celle que tu lui as donnée dans le chat",
                     "hist_xmr_sent": "Envoyé",
                     "hist_xmr_wait": "Mise à jour de Monero pour construire l'historique…",
@@ -32319,6 +32536,9 @@
                     "xmr_solo_wifi_desc": "Chaque jour sans ouvrir Monero représente environ 28 Mo de blocs. Activé, il attend le wifi en données mobiles.",
                     "xmr_guardar": "Enregistrer",
                     "xmr_copiada": "Adresse Monero copiée",
+                    "xmr_recibir_nueva": "Nouvelle adresse (sous-adresse #{i}). Une autre est créée à chaque appui sur Recevoir ; les précédentes restent valables.",
+                    "xmr_recibir_repetida": "Sous-adresse #{i}. Beaucoup n'ont pas encore été payées, la dernière est donc réutilisée.",
+                    "xmr_recibir_principal": "C'est ton adresse principale : impossible d'en préparer une nouvelle.",
                     "xmr_chat_prev_pedido": "💸 Demande de {monto} XMR",
                     "xmr_chat_prev_pago": "💸 {monto} XMR",
                     "xmr_chat_pediste": "Vous avez demandé des Monero",
@@ -32359,16 +32579,22 @@
                     "xmr_destino_ph": "Adresse Monero (4… ou 8…)",
                     "xmr_todo": "Tout",
                     "xmr_revisar": "Vérifier",
-                    "xmr_armando": "Mise à jour et préparation de la transaction…",
-                    "xmr_sincronizando_corto": "Mise à jour… {pct} %",
+                    "xmr_preparando": "Préparation…",
+                    "xmr_poniendose": "Mise à jour…",
+                    "xmr_conf_propia": "Cette adresse est à vous : l'argent revient dans ce même portefeuille et vous ne payez que les frais. Aucun avis de réception.",
+                    "xmr_llego_espera": "Utilisable dans environ 20 minutes",
+                    "hist_xmr_propio": "Mouvement entre vos propres adresses : vous n'avez payé que les frais",
+                    "hist_xmr_movido": "Montant déplacé",
+                    "xmr_armando": "Création de la transaction…",
                     "xmr_conf_monto": "Vous envoyez {monto} XMR",
-                    "xmr_conf_destino": "à {dir}",
+                    "xmr_conf_destino": "À cette adresse :",
                     "xmr_conf_comision": "Frais du réseau : {monto} XMR",
                     "xmr_conf_total": "Total : {monto} XMR",
                     "xmr_conf_aviso": "Vérifiez l'adresse : un envoi Monero est irréversible.",
-                    "xmr_mandar": "Envoyer",
+                    "xmr_deslizar": "Glissez pour envoyer {monto} XMR →",
                     "xmr_enviando": "Envoi…",
                     "xmr_enviado": "Vous avez envoyé {monto} XMR",
+                    "xmr_enviado_nota": "C'est parti sur le réseau. L'autre côté le verra dans quelques minutes.",
                     "xmr_err_bloqueado": "Cet argent n'est pas encore dépensable : Monero demande 10 confirmations (environ 20 minutes).",
                     "xmr_err_sin_fondos": "Pas assez, frais compris.",
                     "xmr_err_direccion": "Cette adresse Monero n'est pas valide.",
@@ -32748,6 +32974,8 @@
                 qrContainer.innerHTML = ''; // Limpiar QR anterior
                 const qrCode = new QRCodeStyling({
                     width: 330, height: 330, data: signedTx,
+                    // Un registro firmado es largo: menos corrección = cuadraditos más grandes para la cámara.
+                    qrOptions: { errorCorrectionLevel: signedTx.length > 500 ? 'L' : 'Q' },
                     dotsOptions: { color: "#000000", type: "square" },
                     backgroundOptions: { color: "#ffffff" },
                 });
@@ -32950,8 +33178,13 @@
                     const t = payload.tx;
                     if (!ethers.isAddress(t.to) || !ethers.isAddress(t.from)) throw new Error('direcciones inválidas');
                     BigInt(t.value); BigInt(t.gasLimit); BigInt(t.chainId); // valida numéricos
+                    delete payload.__registro; delete payload.__erc20; // sólo valen los que se decodifican acá
+                    if (!Number.isSafeInteger(Number(t.nonce))) throw new Error('nonce inválido');
                     if (t.data && t.data !== '0x') {
                         if (!/^0x([0-9a-fA-F]{2})+$/.test(t.data)) throw new Error('calldata inválida');
+                        payload.__registro = leerRegistroMusicLog(t);
+                    }
+                    if (t.data && t.data !== '0x' && !payload.__registro) {
                         // Sólo se firma calldata que esta wallet sepa LEER. Firmar bytes opacos es
                         // firmar a ciegas, justo lo que el circuito frío existe para evitar.
                         const iface = new ethers.Contract(t.to, erc20Abi).interface;
@@ -33005,8 +33238,6 @@
                 try {
                     // Firma 100% local: no requiere provider ni red
                     const raw = await currentWallet.signTransaction(txObj);
-                    // Un registro firmado es largo: menos corrección = cuadraditos más grandes para la cámara.
-                    qrOptions: { errorCorrectionLevel: signedTx.length > 500 ? 'L' : 'Q' },
                     hideColdTxSignModal();
                     showSignedTxModal(SIGNED_TX_PREFIX + raw);
                 } catch (e) {
@@ -33178,13 +33409,8 @@
                 document.getElementById('userInfoCard').style.display = 'none';
                 abrirEditorDePerfil();
             });
-                    delete payload.__registro; delete payload.__erc20; // sólo valen los que se decodifican acá
-                    if (!Number.isSafeInteger(Number(t.nonce))) throw new Error('nonce inválido');
 
             function saveUserProfile() {
-                        payload.__registro = leerRegistroMusicLog(t);
-                    }
-                    if (t.data && t.data !== '0x' && !payload.__registro) {
                 const alias = userDidAliasInput.value;
                 const links = document.getElementById('userDidLinks').value;
                 const avatar = userDidAvatar.src;

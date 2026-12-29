@@ -12,7 +12,7 @@ import os from 'node:os';
 import fs from 'node:fs';
 import { Wallet } from 'ethers';
 
-const CHROME = '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome';
+const CHROME = process.env.CHROME || '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome';
 const BASE = process.env.BASE || 'http://127.0.0.1:8847/dapp.html';
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 let fails = 0;
@@ -62,6 +62,7 @@ const rpcNodo = async (method, params) => (await (await fetch(NODO + '/json_rpc'
 const minar = (n, addr) => rpcNodo('generateblocks', { amount_of_blocks: n, wallet_address: addr });
 const clic = (C, sel) => C.ev(`(() => { const e = document.querySelector(${JSON.stringify(sel)}); if (!e) return false; e.click(); return true; })()`);
 const boton = (C, txt) => C.ev(`(() => { const b = [...document.querySelectorAll('#xmrModal button')].find(b => b.textContent.trim() === ${JSON.stringify(txt)} && !b.disabled); if (!b) return false; b.click(); return true; })()`);
+const deslizar = (C, v = 100) => C.ev(`(() => { const r = document.querySelector('#xmrModal .xmr-deslizador input[type=range]'); if (!r || !r.offsetWidth || r.disabled) return false; r.value = ${v}; r.dispatchEvent(new Event('input')); r.dispatchEvent(new Event('change')); return true; })()`);
 const textoModal = (C) => C.ev(`document.getElementById('xmrModal')?.innerText || ''`);
 async function captura(C, nombre) {
     if (!process.env.SHOTS) return;
@@ -111,6 +112,32 @@ try {
     await boton(A, 'Cancelar');
     ok(!!await A.listo(`pintarRedXmr(true).then(() => true)`, 120), 'cancelar suelta la billetera (se puede volver a poner al día)');
 
+    console.log('\n── cancelar mientras se prepara ──');
+    await clic(A, '#sendBtn');
+    await A.listo(`!!document.querySelector('#xmrModal textarea')`, 10);
+    await A.ev(`document.querySelector('#xmrModal textarea').value = '${dirs.b}'; document.querySelector('#xmrModal input[type=text]').value = '1'; true`);
+    // Con el turno tomado (como cuando el saldo se está actualizando) queda esperando.
+    await A.ev(`turnoXmr().then(f => { window.__soltarPrueba = f; xmrInfo = { progreso: 0.43, faltan: 1234 }; return true; })`);
+    await boton(A, 'Revisar');
+    await sleep(800);
+    const prep = await A.ev(`(() => { const m = document.getElementById('xmrModal'), b = [...m.querySelectorAll('button')].pop(); return { txt: m.innerText, boton: b.textContent, apagado: b.disabled && +getComputedStyle(b).opacity < 0.6, ancho: m.querySelector('.xmr-barra > div').style.width, barra: m.querySelector('.xmr-barra').offsetHeight }; })()`);
+    ok(prep.apagado && prep.boton === 'Preparando…', 'mientras prepara, el botón se ve apagado y dice «Preparando…»', JSON.stringify(prep.boton));
+    ok(parseInt(prep.ancho) >= 38 && prep.barra > 0 && /43 % \(faltan 1.?234 bloques\)/.test(prep.txt), 'muestra el avance de la puesta al día en curso', prep.ancho);
+    await captura(A, 'xmr-envio-0-avance');
+    await A.ev(`document.getElementById('xmrModal').click(); true`);
+    ok(await A.ev(`!!document.getElementById('xmrModal')`), 'tocar afuera no corta la preparación');
+    await boton(A, 'Cancelar');
+    await A.ev(`xmrInfo = null; __soltarPrueba(); true`);
+    ok(await A.ev(`Promise.race([turnoXmr().then(f => { f(); return true; }), new Promise(r => setTimeout(() => r(false), 8000))])`), 'cancelar esperando no deja la billetera trabada');
+    // Y cancelar con la billetera ya abierta, preparando.
+    await clic(A, '#sendBtn');
+    await A.listo(`!!document.querySelector('#xmrModal textarea')`, 10);
+    await A.ev(`document.querySelector('#xmrModal textarea').value = '${dirs.b}'; document.querySelector('#xmrModal input[type=text]').value = '1'; true`);
+    await boton(A, 'Revisar');
+    await sleep(300);
+    await boton(A, 'Cancelar');
+    ok(await A.ev(`Promise.race([turnoXmr().then(f => { f(); return true; }), new Promise(r => setTimeout(() => r(false), 90000))])`), 'cancelar preparando la suelta al terminar');
+
     console.log('\n── mandar 1,5 XMR ──');
     await clic(A, '#sendBtn');
     await A.listo(`!!document.querySelector('#xmrModal textarea')`, 10);
@@ -119,10 +146,15 @@ try {
     const listo = await A.listo(`/Comisión/.test(document.getElementById('xmrModal')?.innerText || '')`, 120);
     const resumen = await textoModal(A);
     ok(!!listo && /Mandás 1,5 XMR/.test(resumen) && /Total:/.test(resumen), 'muestra monto, comisión y total antes de mandar', resumen.split('\n').filter(l => /Comisión|Total/.test(l)).join(' | '));
+    ok(await A.ev(`(() => { const d = document.querySelector('#xmrModal .xmr-dir-entera'); return d && d.offsetHeight > 0 && d.textContent === '${dirs.b}'; })()`), 'muestra la dirección COMPLETA antes de mandar');
     await captura(A, 'xmr-envio-1-confirmar');
-    await boton(A, 'Mandar');
+    await deslizar(A, 60);
+    await sleep(500);
+    ok(await A.ev(`(() => { const m = document.getElementById('xmrModal'); return m.querySelector('.xmr-deslizador input').value === '0' && !m.querySelector('.xmr-tilde') && ![...m.querySelectorAll('button')].some(b => b.offsetWidth && b.textContent !== 'Cancelar'); })()`), 'se confirma deslizando; soltar a mitad de camino no manda');
+    ok(await deslizar(A), 'desliza hasta el final');
     const fin = await A.listo(`/Mandaste/.test(document.getElementById('xmrModal')?.innerText || '')`, 60);
     ok(!!fin, 'dice «Mandaste 1,5 XMR»');
+    ok(await A.ev(`document.querySelector('#xmrModal .xmr-tilde')?.offsetHeight > 0 && document.querySelector('#xmrModal .xmr-barra').offsetHeight === 0`), 'con un ✓ grande y sin barra');
     await captura(A, 'xmr-envio-2-enviado');
     const envios = await A.ev(`leerJSONLocal(claveEnviosXmr(currentWallet.address))`);
     ok(envios && envios[0] && envios[0].monto === '1500000000000' && envios[0].claves[0], 'queda anotado con su clave de transacción (para probar el pago)');
@@ -132,6 +164,37 @@ try {
     await minar(12, dirs.a);
     const recibido = await A.ev(`(async () => { const M = await cwCargarMonero(); const r = await M.sincronizar({ privEvm: '${pkB}', nodo: '${NODO}', nacimiento: 0, datos: null, regtest: true }); return r.total; })()`);
     ok(recibido === '1500000000000', 'B (que estaba vacía) recibe exactamente 1,5 XMR', recibido);
+
+    console.log('\n── a una subdirección propia ──');
+    await A.ev(`pintarRedXmr(true).then(() => true)`);
+    const antesPropio = await A.ev(`estadoXmr().total`);
+    const mia = await A.ev(`nuevaSubdirXmr(currentWallet.address, currentWallet.privateKey, null, true)`);
+    await clic(A, '#sendBtn');
+    await A.listo(`!!document.querySelector('#xmrModal textarea')`, 10);
+    await A.ev(`document.querySelector('#xmrModal textarea').value = '${mia.dir}'; document.querySelector('#xmrModal input[type=text]').value = '0,7'; window.__anchos = []; window.__obs = setInterval(() => { const b = document.querySelector('#xmrModal .xmr-barra:not(.hidden) > div'); if (b) __anchos.push(parseInt(b.style.width)); }, 150); true`);
+    await boton(A, 'Revisar');
+    await A.listo(`/Comisión/.test(document.getElementById('xmrModal')?.innerText || '')`, 120);
+    const anchos = await A.ev(`clearInterval(__obs), __anchos`);
+    ok(anchos.length > 5 && anchos.every((x, i) => !i || x >= anchos[i - 1]) && new Set(anchos).size > 5 && anchos.at(-1) === 100, 'la barra avanza de a poco, sin retroceder, y termina en 100', [...new Set(anchos)].join(' '));
+    ok(/Esta dirección es tuya/.test(await textoModal(A)), 'avisa que la dirección es propia');
+    await deslizar(A);
+    ok(!!await A.listo(`/Mandaste 0,7/.test(document.getElementById('xmrModal')?.innerText || '')`, 60), 'la manda');
+    await boton(A, 'Cerrar');
+    const e3 = await A.ev(`({ total: estadoXmr().total, com: leerJSONLocal(claveEnviosXmr(currentWallet.address))[0].comision })`);
+    ok(BigInt(antesPropio) - BigInt(e3.total) === BigInt(e3.com), 'el saldo sólo baja la comisión', `${antesPropio} → ${e3.total}`);
+    await A.ev(`(async () => { document.querySelector('[data-view="historyView"]').click(); await new Promise(r => setTimeout(r, 300)); historyNetworkSelector.value = 'xmr'; await fetchTransactionHistory(); return true; })()`);
+    const f0 = await A.listo(`document.querySelector('#transactionList .hist-quien')?.textContent`, 20);
+    const f1 = await A.ev(`(() => { const f = document.querySelector('#transactionList .hist-fila'); return { monto: f.querySelector('.hist-monto').textContent, det: f.querySelector('.hist-detalle').textContent, entero: f.querySelector('.hist-quien').scrollWidth <= f.querySelector('.hist-quien').clientWidth + 1 }; })()`);
+    ok(f0 === 'Subdir. #' + mia.i && f1.entero && f1.det.includes('A tu subdirección #' + mia.i), 'el historial dice a qué subdirección propia fue, sin cortar el número', f0);
+    ok(/^−0,00\d+ XMR$/.test(f1.monto), 'y resta sólo la comisión', f1.monto);
+
+    console.log('\n── cobro nuevo ──');
+    // C le paga a la subdirección de A; A se entera sola, sin tocar nada.
+    await A.ev(`(async () => { const M = await cwCargarMonero(); const s = await M.prepararEnvio({ privEvm: '${pkC}', nodo: '${NODO}', nacimiento: 0, datos: null, regtest: true, destino: '${mia.dir}', monto: '300000000000' }); await s.confirmar();
+        const k = claveEstadoXmr(currentWallet.address), e = leerJSONLocal(k); e.t = Date.now() - 3 * 60 * 1000; localStorage.setItem(k, JSON.stringify(e)); return true; })()`);
+    const aviso = await A.listo(`(document.body.innerText.match(/Llegaron 0,3 XMR[\\s\\S]{0,60}/) || [])[0]`, 60);
+    ok(!!aviso && aviso.includes('subdirección #' + mia.i), 'con la app abierta se entera sola y avisa a qué subdirección llegó', String(aviso).replace(/\s+/g, ' '));
+    await captura(A, 'xmr-envio-3-cobro');
 
     console.log('\n── sin errores de página ──');
     const errs = A.errores.filter(e => !/favicon|ERR_|Failed to fetch|NetworkError|XMTP|xmtp/i.test(e));

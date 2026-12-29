@@ -17,6 +17,18 @@ Las versiones anteriores a la 3.00 están en los
 
 ## Sin publicar
 
+- Con **Monero** elegido, cada vez que tocás **Recibir** sale una **dirección nueva** (una subdirección): quien reciba dos direcciones tuyas no puede saber que son de la misma persona. Las anteriores siguen sirviendo y todo llega a la misma billetera.
+
+- Pedir Monero en un chat por primera vez ahora es **inmediato**, aunque la billetera se esté poniendo al día.
+
+- Al **mandar Monero**, antes de confirmar se ve la **dirección completa**, con el principio y el final resaltados para compararla. Mientras se prepara hay una **barra de avance** y el botón se ve apagado; al terminar, un ✓ bien claro. Y se confirma **deslizando**, igual que en las otras redes.
+
+- Mandar Monero ya no se corta si tocás afuera de la ventana, cancelar a mitad de camino no deja trabada la billetera, y si pasan los 5 minutos podés volver a revisar sin empezar de nuevo.
+
+- Cuando **te llega Monero** la app ahora **suena y avisa**, y dice a qué subdirección llegó. Con Monero elegido y la app abierta vuelve a mirar sola cada 2 minutos.
+
+- Si te mandás Monero **a una dirección tuya**, te lo dice antes de confirmar, y en el historial figura con el número de subdirección.
+
 ## 3.157 — 2026-12-22
 
 - En **Modo frío** ahora podés firmar el **registro de autoría de MusicLog**: escaneás el QR de la compu y ChatWallet te muestra, sin conexión, cuántos archivos se registran, la huella, la red y el gas máximo antes de firmar. Sigue sin firmar contratos que no sabe leer.
