@@ -17,6 +17,8 @@ Las versiones anteriores a la 3.00 están en los
 
 ## Sin publicar
 
+## 3.158 — 2026-12-29
+
 - Con **Monero** elegido, cada vez que tocás **Recibir** sale una **dirección nueva** (una subdirección): quien reciba dos direcciones tuyas no puede saber que son de la misma persona. Las anteriores siguen sirviendo y todo llega a la misma billetera.
 
 - Pedir Monero en un chat por primera vez ahora es **inmediato**, aunque la billetera se esté poniendo al día.
