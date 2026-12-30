@@ -17,6 +17,8 @@ Las versiones anteriores a la 3.00 están en los
 
 ## Sin publicar
 
+## 3.159 — 2026-12-30
+
 - En el historial de **Monero**, lo que te mandás a una dirección tuya ahora muestra **las dos partes**: lo que salió y lo que entró. Y ya no desaparece de la lista cuando se confirma.
 
 - Y cuando esa plata entra en un bloque, la app **suena y avisa que llegó**, como con cualquier otro cobro.
