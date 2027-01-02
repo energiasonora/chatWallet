@@ -17,6 +17,8 @@ Las versiones anteriores a la 3.00 están en los
 
 ## Sin publicar
 
+## 3.160 — 2027-01-02
+
 - En la página del **libro**, si ya lo compraste con tu wallet, ahora recuperás la descarga **firmando con esa wallet** (no cuesta gas). Así nadie más puede bajarse tu copia.
 
 ## 3.159 — 2026-12-30
