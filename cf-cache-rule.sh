@@ -92,6 +92,20 @@ read -r -d '' RULE <<JSON || true
 }
 JSON
 
+# Gateway IPFS: Kubo cambia el formato de la respuesta según Accept (bloque crudo, CAR, TAR…) pero
+# Cloudflare no pone Accept en la clave de caché. Medido el 2/1/2027: pedir un .js del espejo con
+# Accept: application/vnd.ipld.raw dejaba la copia cruda guardada 4 h para todos los demás.
+# Esos pedidos van directo al nodo y no se guardan; ?format= no hace falta, la query sí está en la clave.
+GW_DESC="chatWallet: gateway IPFS, no cachear formatos pedidos por Accept"
+GW_RULE=$(python3 -c '
+import json,sys
+acc="any(lower(http.request.headers[\"accept\"][*])[*] contains \"%s\")"
+tipos=["application/vnd.ipld","application/vnd.ipfs","application/x-tar","application/json","application/cbor"]
+print(json.dumps({"description":sys.argv[1],
+  "expression":"(http.host eq \"gateway.%s\" and (%s))" % (sys.argv[2]," or ".join(acc % t for t in tipos)),
+  "action":"set_cache_settings","enabled":True,"action_parameters":{"cache":False}}))
+' "$GW_DESC" "$ZONE_NAME")
+
 # ── 3. Leer las reglas que ya existen en la fase (NO pisarlas) ──
 PHASE="https://api.cloudflare.com/client/v4/zones/${ZONE_ID}/rulesets/phases/http_request_cache_settings/entrypoint"
 EXISTING=$(api "$PHASE" || true)
@@ -111,13 +125,13 @@ for r in rules:
 BODY=$(python3 -c '
 import json,sys
 existing=json.loads(sys.argv[1] or "{}")
-ours=[json.loads(sys.argv[3]), json.loads(sys.argv[2])]   # la general PRIMERO y medios AL FINAL: en la fase de cache la última regla que matchea pisa a las anteriores (con medios primero, el catch-all volvía a poner cache:true y el mp4 seguía cacheándose)
+ours=[json.loads(sys.argv[3]), json.loads(sys.argv[2]), json.loads(sys.argv[4])]   # la general PRIMERO y medios AL FINAL: en la fase de cache la última regla que matchea pisa a las anteriores (con medios primero, el catch-all volvía a poner cache:true y el mp4 seguía cacheándose)
 mine={r["description"] for r in ours}
 rules=(existing.get("result") or {}).get("rules") or []
 rules=[r for r in rules if r.get("description") not in mine]
 keep=lambda r:{k:v for k,v in r.items() if k in ("description","expression","action","action_parameters","enabled")}
 print(json.dumps({"rules":[keep(r) for r in ours+rules]}))
-' "$EXISTING" "$MEDIA_RULE" "$RULE")
+' "$EXISTING" "$MEDIA_RULE" "$RULE" "$GW_RULE")
 
 if [ "$DRY" = "1" ]; then
   echo "✦ --dry-run; esto es lo que se mandaría:"; echo "$BODY" | python3 -m json.tool; exit 0
