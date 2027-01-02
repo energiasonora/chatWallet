@@ -6,13 +6,13 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Cripto para Soberanos — Libro</title>
     <meta name="description"
-        content="Guía práctica para empezar de cero en cripto desde la soberanía: la semilla, la wallet, la blockchain, DeFi, privacidad y herencia. 203 páginas · digital y físico · pagá con ETH o Mercado Pago.">
+        content="Guía práctica para empezar de cero en cripto desde la soberanía: la semilla, la wallet, la blockchain, DeFi, privacidad y herencia. 215 páginas · digital y físico · pagá con ETH o Mercado Pago.">
     <link rel="canonical" href="https://chatwallet.org/book.html">
     <!-- Social cards: la tapa vive en src/static/img (se copia verbatim al build → URL estable sin hash) -->
     <meta property="og:type" content="book">
     <meta property="og:title" content="Cripto para Soberanos — el libro">
     <meta property="og:description"
-        content="Guía práctica para arrancar en cripto desde cero, con soberanía: 13 capítulos, 203 páginas. Digital $10 · físico $35 · pagá con ETH o Mercado Pago.">
+        content="Guía práctica para arrancar en cripto desde cero, con soberanía: 13 capítulos, 215 páginas. Digital $10 · físico $35 · pagá con ETH o Mercado Pago.">
     <meta property="og:url" content="https://chatwallet.org/book.html">
     <!-- Apaisada 1200×630: con la tapa vertical X descartaba la imagen y mostraba la tarjeta vacía. -->
     <meta property="og:image" content="https://chatwallet.org/img/og-libro.jpg">
@@ -22,7 +22,7 @@
     <meta name="twitter:card" content="summary_large_image">
     <meta name="twitter:title" content="Cripto para Soberanos — el libro">
     <meta name="twitter:description"
-        content="Guía práctica para arrancar en cripto desde cero, con soberanía: 13 capítulos, 203 páginas.">
+        content="Guía práctica para arrancar en cripto desde cero, con soberanía: 13 capítulos, 215 páginas.">
     <meta name="twitter:image" content="https://chatwallet.org/img/og-libro.jpg">
     <!-- Web3Modal trae metido en su código un @import de Inter desde fonts.googleapis.com (le
          pasaría la IP del visitante a Google). Esta política lo bloquea: Inter ya la servimos
@@ -625,7 +625,7 @@
             margin-bottom: 1.5rem;
         }
 
-        .sel.hidden { display: none; }
+        .sel.hidden, .pill.hidden { display: none; }
 
         /* País de entrega: no es un paso más de la lista, es una consecuencia de haber
            elegido "Físico". Va anidado bajo el formato (filete + sangría) y entra animado
@@ -1329,11 +1329,12 @@
         <!-- LIBRO -->
         <div class="cover-col">
             <div class="book-cover" onclick="openDemo()" role="button" title="Hojeá las primeras páginas">
-                <img id="book-cover-es" src="./img/tapacpsES.jpg" alt="Cripto para Soberanos">
-                <img id="book-cover-fr" src="./img/LIBROFRv2.jpg" alt="Crypto pour les Souverains" style="display:none;">
+                <img id="book-cover-es" src="./img/tapa-v35-frente-es.jpg" alt="Cripto para Soberanos">
+                <img id="book-cover-fr" src="./img/tapa-v35-frente-fr.jpg" alt="Crypto pour Souverains" style="display:none;">
+                <img id="book-cover-en" src="./img/tapa-v35-frente-en.jpg" alt="Crypto for Sovereigns" style="display:none;">
             </div>
             <button class="peek-hint" onclick="openDemo()">👀 Tocá la tapa y hojeá las primeras páginas</button>
-            <a class="cert-link" id="cert-link" href="https://musiclog.org/?q=mlog0x9575469ab5017cf0" target="_blank"
+            <a class="cert-link" id="cert-link" href="https://musiclog.org/mlog/eth-2-arch-archivos-del-30-12-2026" target="_blank"
                 rel="noopener noreferrer"><span class="dot"></span>Autoría verificada on-chain ↗</a>
         </div>
 
@@ -1343,7 +1344,7 @@
             <h1>Cripto para <em>Soberanos</em></h1>
             <p class="lead">Este libro es una guía práctica para empezar de cero en el mundo cripto, desde la
                 perspectiva soberana. Elegí cómo lo querés y pagá con tu wallet — o como prefieras.</p>
-            <p class="specs">203 páginas · 13 capítulos: de la semilla y la wallet a DeFi, privacidad y herencia
+            <p class="specs"><span id="spec-pags">215</span> páginas · 13 capítulos: de la semilla y la wallet a DeFi, privacidad y herencia
                 soberana · <button type="button" onclick="openDemo()">ver el índice</button></p>
 
             <!-- IDIOMA (aplica a digital y físico) -->
@@ -1352,6 +1353,7 @@
                 <div class="pills" id="lang-pills">
                     <button type="button" class="pill active" data-lang="es" onclick="selectLang('es')">Castellano</button>
                     <button type="button" class="pill" data-lang="fr" onclick="selectLang('fr')">Français</button>
+                    <button type="button" class="pill" data-lang="en" onclick="selectLang('en')">English</button>
                 </div>
             </div>
 
@@ -1467,13 +1469,12 @@
             <p class="funding-note" id="funding-note">Cada copia financia el libro: al alcanzar 2 ETH, el PDF se libera
                 gratis para todos.</p>
 
-            <p class="foot">Impresión artesanal en Argentina a cargo del autor · en Europa vía Amazon. Contenido
-                registrado en musiclog.org (<a href="https://musiclog.org/?q=mlog0x9575469ab5017cf0" target="_blank"
-                    rel="noopener">ES</a> · <a href="https://musiclog.org/?q=mlog0x05c881dc6fe6cbea" target="_blank"
-                    rel="noopener">FR</a>) · Contacto:
+            <p class="foot">Impresión artesanal en Argentina a cargo del autor · en Europa vía Amazon. Contenido registrado en musiclog.org (<a href="https://musiclog.org/mlog/eth-2-arch-archivos-del-30-12-2026" target="_blank" rel="noopener">v35f, las tres ediciones</a> · anteriores: <a href="https://musiclog.org/mlog/mlog0x4dd62a2637c21ed5" target="_blank"
+                    rel="noopener">ES v35</a> · <a href="https://musiclog.org/mlog/mlog0x05c881dc6fe6cbea" target="_blank"
+                    rel="noopener">FR v34b</a>) · Contacto:
                 <a href="mailto:energiasonorasoftware@protonmail.com">energiasonorasoftware@protonmail.com</a></p>
             <!-- Bumpear en CADA deploy de book.html (trackeo de versiones de la página) -->
-            <p class="foot" id="book-version">v 1.09</p>
+            <p class="foot" id="book-version">v 1.12</p>
         </div>
     </div>
 
@@ -1632,7 +1633,7 @@
         let signer = null;
         let selectedFormat = 'digital';   // digital | physical-only | physical (= físico + digital)
         let selectedCountry = 'ar';       // ar | fr | es
-        let selectedLang = 'es';          // es | fr
+        let selectedLang = 'es';          // es | fr | en
         let selectedNetwork = 'arbitrum'; // arbitrum | mainnet
         // eth = cripto con wallet a elegir en el momento de pagar (modal ChatWallet/otra) | mp | amazon | none
         let selectedPay = 'eth';
@@ -1697,10 +1698,22 @@
             closeCountrySheet();
         }
 
+        // Ediciones a la venta (v35f). mlog: certificado en musiclog.org/mlog/…; null = todavía sin registrar,
+        // y entonces no se muestra «Autoría verificada».
+        const EDICIONES = {
+            es: { pags: 215, mlog: 'eth-2-arch-archivos-del-30-12-2026', nombre: 'castellano', demo: 'Primeras páginas · Cripto para Soberanos' },
+            fr: { pags: 229, mlog: 'eth-2-arch-archivos-del-30-12-2026', nombre: '<strong>français</strong>', demo: 'Premières pages · Crypto pour Souverains' },
+            en: { pags: 217, mlog: 'eth-2-arch-archivos-del-30-12-2026', nombre: '<strong>English</strong>', demo: 'First pages · Crypto for Sovereigns' },
+        };
+
         function selectLang(l) {
             selectedLang = l;
             setActivePill('lang-pills', 'lang', l);
-            updateUI();
+            // El inglés, por ahora, solo en digital
+            document.querySelectorAll('#format-pills [data-format]').forEach(b =>
+                b.classList.toggle('hidden', l === 'en' && b.dataset.format !== 'digital'));
+            if (l === 'en' && isPhysical()) selectFormat('digital');
+            else updateUI();
         }
 
         function selectMethod(m) {
@@ -1805,19 +1818,21 @@
 
             // Tapa según idioma.
             // Las dos <img> viven en el HTML para que Parcel resuelva los assets.
-            const wantFr = selectedLang === 'fr';
-            document.getElementById('book-cover-es').style.display = wantFr ? 'none' : 'block';
-            document.getElementById('book-cover-fr').style.display = wantFr ? 'block' : 'none';
+            const edicion = EDICIONES[selectedLang];
+            for (const l of Object.keys(EDICIONES))
+                document.getElementById('book-cover-' + l).style.display = l === selectedLang ? 'block' : 'none';
+            document.getElementById('spec-pags').textContent = edicion.pags;
 
             // Registro on-chain (musiclog) de la edición elegida
-            document.getElementById('cert-link').href =
-                `https://musiclog.org/?q=${wantFr ? 'mlog0x05c881dc6fe6cbea' : 'mlog0x9575469ab5017cf0'}`;
+            const cert = document.getElementById('cert-link');
+            cert.style.display = edicion.mlog ? '' : 'none';
+            if (edicion.mlog) cert.href = `https://musiclog.org/mlog/${edicion.mlog}`;
 
             // Nota de entrega
             const note = document.getElementById('delivery-note');
             if (!physical) {
                 note.innerHTML = '<strong>PDF al instante</strong> tras el pago on-chain · edición en ' +
-                    (wantFr ? '<strong>français</strong>.' : 'castellano.');
+                    edicion.nombre + (selectedLang === 'en' ? ' (por ahora, solo digital).' : '.');
             } else if (selectedCountry === 'ar') {
                 note.innerHTML = 'Impreso y encuadernado <strong>por el autor</strong> · envío a toda Argentina en <strong>~10 días</strong>' +
                     (withPdf ? ' · <strong>incluye el PDF</strong>.' : ' · no incluye la edición digital.') +
@@ -1965,7 +1980,7 @@
             const pages = all[selectedLang] || all.es;
             if (!pages || !pages.length) return;
             document.getElementById('demo-title').textContent =
-                selectedLang === 'fr' ? 'Premières pages · Crypto pour Souverains' : 'Primeras páginas · Cripto para Soberanos';
+                EDICIONES[selectedLang].demo;
             const cont = document.getElementById('demo-pages');
             cont.innerHTML = pages.map((u, i) => `<img src="${u}" loading="lazy" alt="página ${i + 1}">`).join('');
             cont.scrollTop = 0;
@@ -2027,7 +2042,7 @@
                 const fmtLabel = { digital: 'Digital', 'physical-only': 'Físico', physical: 'Físico + digital' }[o.format] || o.format || '—';
                 const hasDownload = !!o.downloadToken;
                 body.innerHTML =
-                    `<p class="track-meta">${fmtLabel}${o.lang === 'fr' ? ' · français' : ''}${fecha ? ' · creado el ' + fecha : ''}</p>` +
+                    `<p class="track-meta">${fmtLabel}${o.lang === 'fr' ? ' · français' : o.lang === 'en' ? ' · English' : ''}${fecha ? ' · creado el ' + fecha : ''}</p>` +
                     '<ol class="timeline">' +
                     trackSteps(o, hasDownload).map(([t, d], i) => {
                         const n = i + 1;
@@ -2624,48 +2639,90 @@
             }
         }
 
-        // ── Verificar compra previa al cargar ──
-        async function checkExistingPurchase() {
-            try {
-                let address = null;
-                if (window.ethereum) {
-                    const accounts = await window.ethereum.request({ method: 'eth_accounts' });
-                    if (accounts && accounts.length > 0) address = accounts[0];
-                }
-                if (!address) {
-                    const modal = window.__web3modal;
-                    if (modal && modal.getIsConnected()) {
-                        const walletProvider = modal.getWalletProvider();
-                        if (walletProvider) {
-                            const p = new ethers.BrowserProvider(walletProvider);
-                            const s = await p.getSigner();
-                            address = await s.getAddress();
-                        }
-                    }
-                }
-                if (!address) return;
+        // ── Compra previa ──
+        // Al cargar sólo se pregunta si la wallet conectada tiene compras. El enlace de descarga
+        // sale con una firma de esa wallet: las direcciones que pagaron son públicas en la cadena.
+        let compraPreviaAvisada = false;
 
-                const resp = await fetch(`${CONFIG.API_BASE}/purchases?address=${address}`);
+        async function walletYaConectada() {
+            if (window.ethereum) {
+                const accounts = await window.ethereum.request({ method: 'eth_accounts' });
+                if (accounts && accounts.length > 0) return { address: accounts[0], prov: window.ethereum };
+            }
+            const modal = window.__web3modal;
+            const prov = modal && modal.getIsConnected() ? modal.getWalletProvider() : null;
+            if (!prov) return null;
+            const s = await new ethers.BrowserProvider(prov).getSigner();
+            return { address: await s.getAddress(), prov };
+        }
+
+        async function checkExistingPurchase() {
+            if (compraPreviaAvisada) return;
+            try {
+                const w = await walletYaConectada();
+                if (!w) return;
+                const resp = await fetch(`${CONFIG.API_BASE}/purchases?address=${w.address}`);
                 const data = await resp.json();
-                if (data.purchases && data.purchases.length > 0) {
-                    const latest = data.purchases[0];
-                    const explorer = latest.network === 'ethereum' ? NETWORKS.mainnet.explorer : NETWORKS.arbitrum.explorer;
-                    downloadLink.href = `${CONFIG.API_BASE}/download?token=${latest.id}`;
-                    downloadLink.style.display = latest.format === 'physical-only' ? 'none' : 'flex';
-                    const histLabels = { digital: 'Digital', 'physical-only': 'Físico', physical: 'Físico + digital', pickup: 'Digital + retiro' };
-                    document.getElementById('r-format').textContent = histLabels[latest.format] || 'Digital';
-                    document.getElementById('r-network').textContent = latest.network;
-                    document.getElementById('r-amount').textContent = `${parseFloat(latest.amountEth).toFixed(6)} ETH`;
-                    document.getElementById('r-block').textContent = `#${latest.blockNumber}`;
-                    document.getElementById('r-hash').innerHTML = `<a href="${explorer}/tx/${latest.txHash}" target="_blank">${latest.txHash.slice(0, 12)}...${latest.txHash.slice(-6)}</a>`;
-                    mintBtn.textContent = '✓ Ya compraste este libro';
-                    mintBtn.disabled = true;
-                    resultSection.style.display = 'block';
-                    setStatus('Bienvenido de nuevo. Tu descarga está lista.');
-                }
+                // Si mientras tanto empezó una compra, no se le pisa el estado.
+                if (!data.hay || compraPreviaAvisada || statusBox.innerHTML || resultSection.style.display === 'block') return;
+                compraPreviaAvisada = true;
+                ofrecerRecuperar(w);
             } catch (err) {
                 console.error("checkExistingPurchase error:", err);
             }
+        }
+
+        function ofrecerRecuperar(w, aviso) {
+            setStatus(`${aviso || 'Ya compraste este libro con esta wallet.'}<br><button type="button" id="recuperar-compra" class="cta paybar-btn" style="margin-top:12px">Recuperar mi descarga</button><br><span style="font-size:.85em">Tu wallet te va a pedir una firma. No cuesta gas.</span>`, !!aviso);
+            document.getElementById('recuperar-compra').addEventListener('click', () => recuperarCompra(w));
+        }
+
+        // Tiene que ser IDÉNTICO al de book-api/src/worker.js (mensajeCompras).
+        const mensajeCompras = (addr, ts) =>
+            `Cripto para Soberanos (chatwallet.org)\nRecuperar mis compras. No mueve fondos ni cuesta gas.\n\nWallet: ${addr}\nHora: ${ts}`;
+
+        async function recuperarCompra(w) {
+            setStatus('Confirmá la firma en tu wallet...');
+            try {
+                const address = w.address.toLowerCase();
+                const ts = Date.now();
+                const s = await new ethers.BrowserProvider(w.prov).getSigner(w.address);
+                const signature = await s.signMessage(mensajeCompras(address, ts));
+                const resp = await fetch(`${CONFIG.API_BASE}/purchases`, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ address, ts, signature }),
+                });
+                const data = await resp.json();
+                if (!resp.ok || !data.purchases?.length) return ofrecerRecuperar(w, escapeTexto(data.error || 'No encontramos la compra.'));
+                mostrarCompraPrevia(data.purchases[0]);
+            } catch (err) {
+                const cancelo = err.code === 4001 || err.code === 'ACTION_REJECTED';
+                if (!cancelo) console.error('recuperarCompra error:', err);
+                ofrecerRecuperar(w, cancelo ? 'Firma cancelada.' : 'No se pudo recuperar la compra. Probá de nuevo.');
+            }
+        }
+
+        function escapeTexto(s) {
+            const d = document.createElement('div');
+            d.textContent = String(s);
+            return d.innerHTML;
+        }
+
+        function mostrarCompraPrevia(latest) {
+            const explorer = latest.network === 'ethereum' ? NETWORKS.mainnet.explorer : NETWORKS.arbitrum.explorer;
+            downloadLink.href = `${CONFIG.API_BASE}/download?token=${latest.id}`;
+            downloadLink.style.display = latest.format === 'physical-only' ? 'none' : 'flex';
+            const histLabels = { digital: 'Digital', 'physical-only': 'Físico', physical: 'Físico + digital', pickup: 'Digital + retiro' };
+            document.getElementById('r-format').textContent = histLabels[latest.format] || 'Digital';
+            document.getElementById('r-network').textContent = latest.network;
+            document.getElementById('r-amount').textContent = `${parseFloat(latest.amountEth).toFixed(6)} ETH`;
+            document.getElementById('r-block').textContent = `#${latest.blockNumber}`;
+            document.getElementById('r-hash').innerHTML = `<a href="${explorer}/tx/${latest.txHash}" target="_blank">${latest.txHash.slice(0, 12)}...${latest.txHash.slice(-6)}</a>`;
+            mintBtn.textContent = '✓ Ya compraste este libro';
+            mintBtn.disabled = true;
+            resultSection.style.display = 'block';
+            setStatus(latest.format === 'physical-only' ? 'Bienvenido de nuevo. Esta es tu compra.' : 'Bienvenido de nuevo. Tu descarga está lista.');
         }
 
         // ── Init ──
@@ -2720,6 +2777,15 @@
                 new URL('./img/demo/fr-5.jpg', import.meta.url),
                 new URL('./img/demo/fr-6.jpg', import.meta.url),
                 new URL('./img/demo/fr-7.jpg', import.meta.url),
+            ],
+            en: [
+                new URL('./img/demo/en-1.jpg', import.meta.url),
+                new URL('./img/demo/en-2.jpg', import.meta.url),
+                new URL('./img/demo/en-3.jpg', import.meta.url),
+                new URL('./img/demo/en-4.jpg', import.meta.url),
+                new URL('./img/demo/en-5.jpg', import.meta.url),
+                new URL('./img/demo/en-6.jpg', import.meta.url),
+                new URL('./img/demo/en-7.jpg', import.meta.url),
             ],
         };
     </script>

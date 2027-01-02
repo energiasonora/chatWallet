@@ -7,7 +7,8 @@
 //    POST /mpWebhook       · notificación de MP: pago acreditado → avanza etapa / libera PDF
 //    GET  /orderStatus?id= · seguimiento público del pedido
 //    GET  /download?token= · sirve el PDF desde R2 (gated por token)
-//    GET  /purchases?address= · lista compras de una address
+//    GET  /purchases?address= · dice si esa address tiene compras (sin datos)
+//    POST /purchases      · compras + token de descarga, con firma de la wallet
 //    GET  /funding            · recaudación acumulada (meta soberana)
 //    /admin/*                 · panel book-admin.html + notificador de la caja
 //  Libro en junas (Ğ1) · libro.chatwallet.org — ver src/libro-g1.js:
@@ -16,7 +17,7 @@
 //  Secrets: TOKEN_SECRET · MP_ACCESS_TOKEN · ADMIN_TOKEN (panel) · NOTIFIER_TOKEN (caja, solo /admin/events)
 // ════════════════════════════════════════════════
 import { ethers } from "ethers";
-import { rutaLibroG1, eventosLibroG1 } from "./libro-g1.js";
+import { rutaLibroG1, eventosLibroG1, nombresG1, enlaceBloqueG1, enlaceCuentaG1 } from "./libro-g1.js";
 
 const CHAINLINK_ABI = [
   "function latestRoundData() view returns (uint80, int256 answer, uint256, uint256, uint80)",
@@ -173,7 +174,7 @@ async function verifyPayment(req, env, C) {
   const { txHash, address, format, network, lang, code } = await req.json().catch(() => ({}));
   if (!txHash || !address) return json(400, { error: "txHash y address son requeridos" });
 
-  const langOk = ["es", "fr"].includes(lang) ? lang : "es";
+  const langOk = ["es", "fr", "en"].includes(lang) ? lang : "es";
 
   const netKey = network || "arbitrum-one";
   const net = C.NETWORKS[netKey];
@@ -254,10 +255,13 @@ async function download(url, env, C) {
   if (row.format === "physical-only")
     return json(403, { error: "Tu compra es solo la edición física: no incluye el PDF" });
 
-  // Edición según idioma de la compra; si la FR no está subida a R2, cae a la ES.
-  const wantsFr = row.lang === "fr" && env.BOOK_FILE_KEY_FR;
-  let obj = wantsFr ? await env.BOOK_BUCKET.get(env.BOOK_FILE_KEY_FR) : null;
-  const servedFr = !!obj;
+  // Edición según idioma de la compra; si esa no está subida a R2, cae a la ES.
+  const otra = {
+    fr: { key: env.BOOK_FILE_KEY_FR, nombre: "Crypto-pour-Souverains.pdf" },
+    en: { key: env.BOOK_FILE_KEY_EN, nombre: "Crypto-for-Sovereigns.pdf" },
+  }[row.lang];
+  let obj = otra?.key ? await env.BOOK_BUCKET.get(otra.key) : null;
+  const servedOtra = !!obj;
   if (!obj) obj = await env.BOOK_BUCKET.get(C.BOOK_FILE_KEY);
   if (!obj) return json(404, { error: "Archivo no disponible" });
 
@@ -266,8 +270,8 @@ async function download(url, env, C) {
     "UPDATE purchases SET downloads = downloads + 1, last_download_at = ? WHERE token = ?"
   ).bind(Date.now(), token).run();
 
-  // ES con i (como la tapa: "Cripto"); FR con y (grafía francesa correcta)
-  const filename = servedFr ? "Crypto-pour-Souverains.pdf" : "Cripto-para-Soberanos.pdf";
+  // ES con i (como la tapa: "Cripto"); FR y EN con y
+  const filename = servedOtra ? otra.nombre : "Cripto-para-Soberanos.pdf";
   return new Response(obj.body, {
     headers: {
       "Content-Type": "application/pdf",
@@ -576,6 +580,91 @@ async function adminPurchases(env) {
   return json(200, { purchases: results || [] });
 }
 
+// ── Ventas: todo junto (junas + cripto + Mercado Pago) para ver y gestionar ──
+// Cada venta una sola vez: los pedidos (físicos, o pagados con MP) salen de `orders`;
+// las compras digitales directas (ETH o Ğ1) salen de `purchases`. Las de MP en purchases
+// son la descarga de un pedido que ya está en orders, así que no se cuentan dos veces.
+const ARBISCAN = "https://arbiscan.io/tx/", ETHERSCAN = "https://etherscan.io/tx/";
+const NODO_G1_EXPLORER = enlaceBloqueG1;
+
+async function pagosEnCadena(env) {
+  // Pagos que entraron a la dirección del libro (Arbitrum y Mainnet). Solo con ETHERSCAN_KEY.
+  if (!env.ETHERSCAN_KEY || !env.PAYMENT_ADDRESS) return null;
+  const dir = env.PAYMENT_ADDRESS.toLowerCase();
+  const out = [];
+  for (const [chain, red, scan] of [["42161", "arbitrum-one", ARBISCAN], ["1", "ethereum", ETHERSCAN]]) {
+    try {
+      const r = await fetch(`https://api.etherscan.io/v2/api?chainid=${chain}&module=account&action=txlist&address=${dir}&sort=desc&page=1&offset=200&apikey=${env.ETHERSCAN_KEY}`);
+      const j = await r.json();
+      if (!Array.isArray(j.result)) continue;
+      for (const t of j.result) {
+        if ((t.to || "").toLowerCase() !== dir || t.isError !== "0" || BigInt(t.value || "0") === 0n) continue;
+        out.push({ red, tx: t.hash.toLowerCase(), desde: t.from, eth: Number(BigInt(t.value)) / 1e18, fecha: Number(t.timeStamp) * 1000, recibo: scan + t.hash });
+      }
+    } catch { /* un explorador caído no frena la página */ }
+  }
+  return out;
+}
+
+async function adminVentas(env) {
+  const [ordersR, purchR, g1R, usadosR] = await Promise.all([
+    env.DB.prepare("SELECT * FROM orders ORDER BY created_at DESC LIMIT 500").all(),
+    env.DB.prepare("SELECT token, address, tx_hash, downloads, amount_eth, block_number, network, format, lang, created_at, last_download_at FROM purchases ORDER BY created_at DESC LIMIT 1000").all(),
+    env.DB.prepare("SELECT code, lang, centimos, paid_centimos, via, from_account, block_number, transfer_id, created_at, paid_at, wallet_address, token FROM g1_orders ORDER BY created_at DESC LIMIT 500").all().catch(() => ({ results: [] })),
+    env.DB.prepare("SELECT tx_hash FROM used_tx_hashes").all().catch(() => ({ results: [] })),
+  ]);
+  const orders = ordersR.results || [], purchases = purchR.results || [], g1 = g1R.results || [];
+  const g1PorToken = new Map(g1.filter((o) => o.token).map((o) => [o.token, o]));
+  const nombres = await nombresG1(env, g1.map((o) => o.from_account));
+  const compraPorTx = new Map(purchases.filter((p) => p.tx_hash).map((p) => [String(p.tx_hash).toLowerCase(), p]));
+  const ventas = [];
+
+  for (const p of purchases) {
+    if (p.network === "mercadopago") continue;           // ya está en orders
+    if (p.format && p.format !== "digital") continue;     // físico con cripto: va por orders
+    if (p.network === "g1") {
+      const o = g1PorToken.get(p.token) || {};
+      ventas.push({ fecha: p.created_at, medio: "Ğ1", monto: (o.paid_centimos || o.centimos || 0) / 100, moneda: "Ğ1",
+        formato: "digital", idioma: p.lang || "es", ref: o.code || null, comprador: o.from_account || String(p.address || "").replace(/^g1:/, ""),
+        compradorNombre: nombres.get(o.from_account) || null, compradorEnlace: enlaceCuentaG1(o.from_account),
+        recibo: o.via === "manual" ? null : NODO_G1_EXPLORER(o.block_number || p.block_number), descargas: p.downloads || 0,
+        chatwallet: o.wallet_address || null, estado: "entregado" });
+    } else {
+      const tx = String(p.tx_hash || "");
+      ventas.push({ fecha: p.created_at, medio: p.network === "ethereum" ? "ETH (Mainnet)" : "ETH (Arbitrum)", monto: Number(p.amount_eth) || 0, moneda: "ETH",
+        formato: "digital", idioma: p.lang || "es", ref: null, comprador: p.address || null,
+        recibo: /^0x[0-9a-f]{64}$/i.test(tx) ? (p.network === "ethereum" ? ETHERSCAN : ARBISCAN) + tx : null,
+        descargas: p.downloads || 0, estado: "entregado" });
+    }
+  }
+  for (const o of orders) {
+    const pagado = !!o.paid || o.payment_method === "crypto";
+    if (!pagado) continue;
+    const c = o.tx_hash ? compraPorTx.get(String(o.tx_hash).toLowerCase()) : null;
+    const esMP = o.payment_method === "mercadopago";
+    ventas.push({ fecha: o.paid_at || o.created_at, medio: esMP ? "Mercado Pago" : "ETH", monto: esMP ? (o.ars_amount || 0) : (c ? Number(c.amount_eth) || 0 : null),
+      moneda: esMP ? "ARS" : "ETH", formato: o.format || "?", idioma: o.lang || "es", ref: o.public_id,
+      comprador: o.name || o.email || null, recibo: o.tx_hash ? ARBISCAN + o.tx_hash : null, descargas: c ? c.downloads : null,
+      estado: o.format === "digital" ? (o.stage >= 3 ? "entregado" : "pendiente") : ["", "nuevo", "imprimiendo", "enviado"][o.stage] || "?" });
+  }
+  ventas.sort((a, b) => b.fecha - a.fecha);
+
+  // Para gestionar: físicos pagados que no salieron, y pedidos que quedaron sin pagar
+  const gestionar = orders.filter((o) => (o.paid || o.payment_method === "crypto") && o.format !== "digital" && o.stage < 3);
+  const sinPagar = orders.filter((o) => !o.paid && o.payment_method !== "crypto");
+  const g1SinPagar = g1.filter((o) => !o.token);
+
+  // Pagos que entraron a la dirección del libro y no tienen venta registrada
+  let huerfanos = null;
+  const cadena = await pagosEnCadena(env);
+  if (cadena) {
+    const conocidos = new Set([...purchases.map((p) => String(p.tx_hash || "").toLowerCase()),
+      ...orders.map((o) => String(o.tx_hash || "").toLowerCase()), ...(usadosR.results || []).map((u) => String(u.tx_hash || "").toLowerCase())]);
+    huerfanos = cadena.filter((t) => !conocidos.has(t.tx));
+  }
+  return json(200, { ahora: Date.now(), ventas, gestionar, sinPagar, g1SinPagar, huerfanos, pagoDir: env.PAYMENT_ADDRESS || null });
+}
+
 async function adminOrderStage(req, env) {
   const { publicId, stage, tracking } = await req.json().catch(() => ({}));
   const id = String(publicId || "").toUpperCase();
@@ -669,16 +758,32 @@ async function adminEvents(url, env) {
        ORDER BY created_at ASC LIMIT 50`
     ).bind(since).all(),
     env.DB.prepare(
-      `SELECT tx_hash, amount_eth, network, format, lang, created_at FROM purchases
+      `SELECT tx_hash, amount_eth, address, block_number, network, format, lang, created_at, token FROM purchases
        WHERE network != 'mercadopago' AND (format = 'digital' OR format IS NULL) AND created_at > ?1
        ORDER BY created_at ASC LIMIT 50`
     ).bind(since).all(),
   ]);
+  // Ventas en junas: monto, pedido, quién pagó y el recibo (bloque + transferencia) salen de g1_orders
+  const g1Tokens = (purchases.results || []).filter((p) => p.network === "g1" && p.token).map((p) => p.token);
+  const g1Info = new Map();
+  if (g1Tokens.length) {
+    const ph = g1Tokens.map((_, i) => `?${i + 1}`).join(",");
+    const rows = await env.DB.prepare(
+      `SELECT token, code, paid_centimos, centimos, from_account, block_number, transfer_id, via, wallet_address FROM g1_orders WHERE token IN (${ph})`
+    ).bind(...g1Tokens).all().catch(() => ({ results: [] }));
+    for (const r of rows.results || []) g1Info.set(r.token, r);
+  }
   // Libro en junas: entregas por ChatWallet (si la tabla todavía no existe, no frena lo demás)
   const libroG1 = await eventosLibroG1(env, since).catch(() => []);
   const events = [
     ...(orders.results || []).map((o) => ({ type: "pedido", at: o.paid_at || o.created_at, ...o })),
-    ...(purchases.results || []).map((p) => ({ type: "compra-crypto", at: p.created_at, ...p })),
+    ...(purchases.results || []).map(({ token, ...p }) => {
+      const g = g1Info.get(token);
+      return g
+        ? { type: "compra-crypto", at: p.created_at, ...p, codigo: g.code, centimos: g.paid_centimos || g.centimos,
+            desde: g.from_account, bloque: g.block_number, transferencia: g.transfer_id, via: g.via, chatwallet: g.wallet_address || null }
+        : { type: "compra-crypto", at: p.created_at, ...p };
+    }),
     ...libroG1,
   ].sort((a, b) => a.at - b.at);
   return json(200, { now, events });
@@ -708,15 +813,43 @@ async function orderStatus(url, env) {
   });
 }
 
+// GET público: sólo dice si esa address tiene compras. El token ES la descarga y quién le pagó
+// al libro se ve en la cadena, así que acá no sale ni el token ni ningún otro dato.
+// `purchases: []` queda para las páginas viejas en caché: no muestran nada, en vez de un enlace roto.
 async function purchases(url, env) {
   const address = url.searchParams.get("address");
   if (!address) return json(400, { error: "address requerida" });
+  const row = await env.DB.prepare(
+    // Las compras en Ğ1 no se cuentan acá: la cuenta que paga es pública en la cadena
+    // (la descarga sale sólo con la clave del pedido, ver libro-g1.js).
+    "SELECT 1 FROM purchases WHERE address = ? AND (network IS NULL OR network != 'g1') LIMIT 1"
+  ).bind(address.toLowerCase()).first();
+  return json(200, { hay: !!row, purchases: [] });
+}
+
+// Lo que firma la wallet para recuperar sus compras. Tiene que ser IDÉNTICO al de src/book.html.
+const FIRMA_COMPRAS_VENCE = 5 * 60_000;
+const mensajeCompras = (addr, ts) =>
+  `Cripto para Soberanos (chatwallet.org)\nRecuperar mis compras. No mueve fondos ni cuesta gas.\n\nWallet: ${addr}\nHora: ${ts}`;
+
+// POST /purchases {address, ts, signature} → las compras con su token, sólo para el dueño.
+// Sólo cuentas comunes (EOA): verifyPayment exige tx.from == address, así que no hay otras.
+async function misCompras(req, env) {
+  const b = (await req.json().catch(() => null)) || {};
+  const addr = String(b.address || "").toLowerCase();
+  const ts = Number(b.ts);
+  if (!/^0x[0-9a-f]{40}$/.test(addr) || !Number.isSafeInteger(ts) || typeof b.signature !== "string")
+    return json(400, { error: "Faltan address, ts o signature" });
+  if (Math.abs(Date.now() - ts) > FIRMA_COMPRAS_VENCE)
+    return json(401, { error: "La firma venció: revisá la hora del dispositivo y probá de nuevo" });
+  let firmo;
+  try { firmo = ethers.verifyMessage(mensajeCompras(addr, ts), b.signature).toLowerCase(); }
+  catch { return json(401, { error: "Firma ilegible" }); }
+  if (firmo !== addr) return json(401, { error: "La firma no es de esa wallet" });
 
   const { results } = await env.DB.prepare(
-    // Las compras en Ğ1 no se listan acá: la cuenta que paga es pública en la cadena
-    // (la descarga sale sólo con la clave del pedido, ver libro-g1.js).
     "SELECT token, address, tx_hash, amount_eth, block_number, network, format FROM purchases WHERE address = ? AND (network IS NULL OR network != 'g1') ORDER BY created_at DESC"
-  ).bind(address.toLowerCase()).all();
+  ).bind(addr).all();
 
   // El frontend espera camelCase y usa `id` como token de descarga (paridad con Firebase).
   const list = (results || []).map((r) => ({
@@ -728,8 +861,9 @@ async function purchases(url, env) {
     network: r.network,
     format: r.format,
   }));
-
-  return json(200, { purchases: list });
+  const res = json(200, { purchases: list });
+  res.headers.set("Cache-Control", "no-store");
+  return res;
 }
 
 // ════════════════════════════════════════════════
@@ -754,6 +888,7 @@ export default {
         if (!authed) return json(401, { error: "No autorizado" });
         if (request.method === "GET" && path === "/admin/orders") return await adminOrders(env);
         if (request.method === "GET" && path === "/admin/purchases") return await adminPurchases(env);
+        if (request.method === "GET" && path === "/admin/ventas") return await adminVentas(env);
         if (request.method === "GET" && path === "/admin/events") return await adminEvents(url, env);
         if (request.method === "POST" && path === "/admin/orderStage") return await adminOrderStage(request, env);
         if (request.method === "POST" && path === "/admin/sendOrderEmail") return await adminSendOrderEmail(request, env);
@@ -770,6 +905,7 @@ export default {
       if (request.method === "GET" && path === "/funding") return await funding(env, C);
       if (request.method === "GET" && path === "/download") return await download(url, env, C);
       if (request.method === "GET" && path === "/purchases") return await purchases(url, env);
+      if (request.method === "POST" && path === "/purchases") return await misCompras(request, env);
       // Fuera de api.chatwallet.org (libro.chatwallet.org, o localhost en desarrollo):
       // las páginas del libro en junas.
       if (env.ASSETS && url.hostname !== "api.chatwallet.org" && request.method === "GET")

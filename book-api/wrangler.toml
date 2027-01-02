@@ -43,12 +43,14 @@ name = "EMAIL"
 # ── Config pública (no secretos) ──
 [vars]
 PAYMENT_ADDRESS    = "0x1c87FDF8844cbEe5DC7f0F1681C44bF3c99A0e3d"
-BOOK_FILE_KEY      = "cryptoParaSoberanos-v35-ES.pdf"
-# v35 ES (2026-11-28) registrada en musiclog, keccak 0xb4e7af64375cb031764776f26c6694bb02729efe06e3540e4dd62a2637c21ed5
+BOOK_FILE_KEY      = "cryptoParaSoberanos-v35f-ES.pdf"
+# v35f (2026-12-30), las tres ediciones; huellas en libro-cps/versiones/v35f/huellas.txt, registradas en Ethereum: musiclog.org/mlog/eth-2-arch-archivos-del-30-12-2026
+# Anterior: v35 ES (2026-11-28) registrada en musiclog, keccak 0xb4e7af64375cb031764776f26c6694bb02729efe06e3540e4dd62a2637c21ed5
 # Edición francesa (compras con lang=fr). Subir nuevas versiones:
 #   wrangler r2 object put chatwallet-book/<archivo>.pdf --file=$HOME/Desktop/LIBRO/<archivo>.pdf --content-type=application/pdf --remote
 # Ambas v34b registradas en musiclog (Arbitrum One): ES mlog0x9575469ab5017cf0 · FR mlog0x05c881dc6fe6cbea
-BOOK_FILE_KEY_FR   = "cryptoPourSouverains-v34b.pdf"
+BOOK_FILE_KEY_FR   = "cryptoPourSouverains-v35f-FR.pdf"
+BOOK_FILE_KEY_EN   = "cryptoForSovereigns-v35f-EN.pdf"
 PRICE_USD          = "10"
 CHAIN_ID           = "42161"
 RPC_URL            = "https://arb1.arbitrum.io/rpc"

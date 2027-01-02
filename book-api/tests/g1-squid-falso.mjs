@@ -17,7 +17,13 @@ const srv = http.createServer(async (req, res) => {
   if (caido) { res.writeHead(502); return res.end('caido'); }
   const { query, variables } = JSON.parse(body || '{}');
   if (/universalDividends/.test(query)) return ok({ data: { universalDividends: { nodes: [{ amount: '1217' }] } } });
-  if (/accounts\(/.test(query)) return ok({ data: { accounts: { nodes: variables.c.startsWith('g1Xunorus') ? [{ id: variables.c, identity: { name: 'Xunorus' } }] : [] } } });
+  if (/accounts\(/.test(query)) {
+    const ids = variables.ids || [variables.c];
+    const nombre = (id) => id.startsWith('g1Xunorus') ? 'Xunorus' : id.startsWith('g1Pagador') ? 'Pagador' : null;
+    const nodes = ids.filter((id) => variables.ids || nombre(id)).map((id) => ({ id, identity: nombre(id) ? { name: nombre(id) } : null }));
+    return ok({ data: { accounts: { nodes } } });
+  }
+  if (/transfers\(/.test(query) && variables.id) return ok({ data: { transfers: { nodes: transf.filter((t) => t.id === variables.id) } } });
   if (/transfers\(/.test(query)) {
     const nodes = transf.filter((t) => t.toId === variables.c && t.timestamp >= variables.d).reverse();
     return ok({ data: { transfers: { nodes } } });

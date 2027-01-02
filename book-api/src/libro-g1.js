@@ -22,7 +22,8 @@
 //  Cerrar la venta sólo impide pedidos NUEVOS: los pedidos abiertos se siguen verificando,
 //  para que nadie pague y se quede sin el libro.
 // ════════════════════════════════════════════════
-import { computeAddress } from "ethers";
+import { computeAddress, verifyMessage, getAddress } from "ethers";
+import IusG1 from "../../ius/js/g1.js";
 import QRCodeCore from "qrcode/lib/core/qrcode.js";
 import SvgTag from "qrcode/lib/renderer/svg-tag.js";
 
@@ -46,6 +47,15 @@ export function direccionDe(texto) {
   const pk = t.match(/(?:^|[?&]pk=)(0[23][0-9a-fA-F]{64})(?![0-9a-fA-F])/);
   if (pk) { try { return computeAddress("0x" + pk[1]).toLowerCase(); } catch { return null; } }
   return null;
+}
+// Una cuenta g1 sola no es una dirección de chat. Si el dueño publicó desde ChatWallet el vínculo
+// 0x ↔ g1 (norma ius-naturalis/vinculo-g1, un comentario firmado en la cadena), se usa esa 0x.
+const G1_EN_TEXTO = /g1[1-9A-HJ-NP-Za-km-z]{45,50}/;
+export async function chatDeCuentaG1(g1) {
+  try {
+    const v = await IusG1.vinculoDeG1(g1, { verifyMessage, getAddress }, fetch);
+    return v && v.evm ? v.evm.toLowerCase() : null;
+  } catch { return null; }
 }
 const LIBRO_URL = "https://libro.chatwallet.org";
 
@@ -73,6 +83,19 @@ async function squid(env, query, variables) {
     } catch (e) { ultimo = e; }
   }
   throw ultimo || new Error("sin indexador");
+}
+
+// Seudónimos Ğ1 (identidad de la Web of Trust) de varias cuentas en una sola consulta: Map g1 → nombre.
+// Las cuentas sin identidad (billeteras simples) no tienen nombre. Si el indexador falla, Map vacío.
+export async function nombresG1(env, cuentas) {
+  const ids = [...new Set(cuentas.filter((c) => CUENTA_RE.test(c || "")))];
+  const m = new Map();
+  if (!ids.length) return m;
+  try {
+    const d = await squid(env, "query($ids:[String!]!){ accounts(filter:{id:{in:$ids}}){ nodes{ id identity{ name } } } }", { ids });
+    for (const n of d?.accounts?.nodes || []) if (n.identity?.name) m.set(n.id, n.identity.name);
+  } catch { /* indexador caído: se muestra la cuenta sola */ }
+  return m;
 }
 
 export function qrSvg(texto) {
@@ -180,7 +203,23 @@ async function acreditar(env, p, { via, transferId, desde, centimos, bloque }) {
        WHERE EXISTS (SELECT 1 FROM g1_orders WHERE code = ?7 AND token = ?1)`
     ).bind(token, "g1:" + (desde || "manual"), "g1:" + (transferId || p.code), bloque, p.lang, ahora, p.code),
   ]);
+  // Si pagó desde una cuenta con el vínculo a ChatWallet publicado, el libro le llega solo al chat.
+  if (!p.wallet_address && desde && CUENTA_RE.test(desde)) {
+    const chat = await chatDeCuentaG1(desde);
+    if (chat) await env.DB.prepare("UPDATE g1_orders SET wallet_address = ?1, wallet_at = ?2 WHERE code = ?3 AND wallet_address IS NULL")
+      .bind(chat, Date.now(), p.code).run();
+  }
   return env.DB.prepare("SELECT * FROM g1_orders WHERE code = ?").bind(p.code).first();
+}
+
+// Recibo verificable: el bloque de la transferencia en el explorador Ğ1 de ChatWallet, que lo
+// comprueba contra un nodo de la red y muestra quién pagó, cuánto y con qué comentario.
+export const EXPLORADOR_G1 = "https://chatwallet.org/g1/";
+export function enlaceBloqueG1(bloque) {
+  return bloque ? `${EXPLORADOR_G1}?bloque=${bloque}` : null;
+}
+export function enlaceCuentaG1(cuenta) {
+  return CUENTA_RE.test(cuenta || "") ? `${EXPLORADOR_G1}?cuenta=${cuenta}` : null;
 }
 
 function vistaPedido(p, url) {
@@ -199,6 +238,14 @@ function vistaPedido(p, url) {
   if (p.token) {
     v.descarga = `${base}/download?token=${p.token}`;
     v.qrDescarga = qrSvg(v.descarga);
+    v.recibo = {
+      via: p.via || null,
+      desde: p.from_account || null,
+      recibido: p.paid_centimos || null,
+      bloque: p.block_number || null,
+      transferencia: p.transfer_id || null,
+      enlace: p.via === "manual" ? null : enlaceBloqueG1(p.block_number),
+    };
   } else {
     v.qrPago = qrSvg(v.pago);
   }
@@ -273,8 +320,13 @@ async function ponerChatwallet(req, env, url) {
   const code = String(b.codigo || "").toUpperCase().trim();
   const p = await env.DB.prepare("SELECT * FROM g1_orders WHERE code = ?").bind(code).first();
   if (!p || !iguales(String(b.s || ""), p.secret || "")) return json(404, { error: "Pedido no encontrado" });
-  const wallet = direccionDe(b.wallet);
-  if (!wallet) return json(400, { error: "direccion" });
+  let wallet = direccionDe(b.wallet);
+  if (!wallet) {
+    const g1 = String(b.wallet || "").match(G1_EN_TEXTO);
+    if (!g1) return json(400, { error: "direccion" });
+    wallet = await chatDeCuentaG1(g1[0]);
+    if (!wallet) return json(400, { error: "sinVinculo" });
+  }
   if (wallet !== p.wallet_address) {
     await env.DB.prepare("UPDATE g1_orders SET wallet_address = ?, wallet_at = ? WHERE code = ?")
       .bind(wallet, Date.now(), code).run();
@@ -316,15 +368,33 @@ async function adminVer(env) {
     } catch { /* indexador caído: el panel lo muestra como desconocido */ }
   }
   const { results } = await env.DB.prepare(
-    `SELECT code, lang, centimos, created_at, paid_at, via, from_account, paid_centimos, token, wallet_address,
+    `SELECT code, lang, centimos, created_at, paid_at, via, from_account, paid_centimos, token, wallet_address, block_number,
        (SELECT downloads FROM purchases WHERE purchases.token = g1_orders.token) AS downloads
      FROM g1_orders ORDER BY created_at DESC LIMIT 60`
   ).all();
+  // Pagos a la cuenta que no quedaron en ningún pedido (sin código, código mal escrito, monto
+  // distinto): se pueden asignar a mano desde el panel. Últimos 60 días.
+  let sueltos = null;
+  if (CUENTA_RE.test(aj.cuenta)) {
+    try {
+      const d = await squid(env, Q_TRANSFERENCIAS, { c: aj.cuenta, d: new Date(Date.now() - 60 * 864e5).toISOString() });
+      const { results: usados } = await env.DB.prepare("SELECT transfer_id FROM g1_orders WHERE transfer_id IS NOT NULL").all();
+      const ya = new Set((usados || []).map((u) => u.transfer_id));
+      sueltos = (d?.transfers?.nodes || []).filter((t) => !ya.has(t.id)).map((t) => ({
+        id: t.id, bloque: t.blockNumber, fecha: Date.parse(t.timestamp), centimos: Number(t.amount),
+        desde: t.fromId, comentario: t.comment?.remark || "", enlace: enlaceBloqueG1(t.blockNumber), desdeEnlace: enlaceCuentaG1(t.fromId),
+      }));
+    } catch { /* indexador caído */ }
+  }
+  const nombres = await nombresG1(env, [...(results || []).map((r) => r.from_account), ...(sueltos || []).map((t) => t.desde)]);
+  for (const t of sueltos || []) t.desdeNombre = nombres.get(t.desde) || null;
   return json(200, {
+    sueltos,
     activo: aj.activo, centimos: aj.centimos, cuenta: aj.cuenta, cuentaExiste: existe, cuentaNombre: nombre,
     pedidos: (results || []).map((r) => ({
       codigo: r.code, lang: r.lang, centimos: r.centimos, creado: r.created_at, pagado: r.paid_at,
-      via: r.via, desde: r.from_account, recibido: r.paid_centimos, descargas: r.downloads ?? null,
+      via: r.via, desde: r.from_account, desdeNombre: nombres.get(r.from_account) || null, desdeEnlace: enlaceCuentaG1(r.from_account),
+      recibo: r.via === "manual" ? null : enlaceBloqueG1(r.block_number), recibido: r.paid_centimos, descargas: r.downloads ?? null,
       tieneDescarga: !!r.token, chatwallet: r.wallet_address || null,
     })),
   });
@@ -368,6 +438,36 @@ async function adminPagado(req, env, url) {
   return json(200, vistaPedido(q, url));
 }
 
+// POST /admin/g1/asignar {transferencia, lang?} → libro para un pago que llegó sin pedido.
+// Crea el pedido y lo acredita con ESA transferencia (queda el recibo y quién pagó), aunque el
+// monto sea distinto al precio (parte en papel, descuento, regalo) y aunque la venta esté cerrada.
+async function adminAsignar(req, env, url) {
+  const b = await req.json().catch(() => ({}));
+  const id = String(b.transferencia || "").trim();
+  const lang = b.lang === "fr" ? "fr" : "es";
+  if (!id) return json(400, { error: "Falta la transferencia" });
+  const ya = await env.DB.prepare("SELECT * FROM g1_orders WHERE transfer_id = ?").bind(id).first();
+  if (ya) return json(200, vistaPedido(ya, url));
+  const aj = await leerAjustes(env);
+  const d = await squid(env, "query($id:String!){ transfers(filter:{id:{equalTo:$id}}){ nodes{ id blockNumber timestamp amount fromId toId } } }", { id });
+  const t = d?.transfers?.nodes?.[0];
+  if (!t) return json(404, { error: "Transferencia no encontrada en el indexador" });
+  for (let i = 0; i < 3; i++) {
+    const code = nuevoCodigo();
+    try {
+      await env.DB.prepare(
+        "INSERT INTO g1_orders (code, secret, lang, centimos, cuenta, created_at) VALUES (?, ?, ?, ?, ?, ?)"
+      ).bind(code, hex(16), lang, aj.centimos, t.toId, Date.parse(t.timestamp) || Date.now()).run();
+      const p = await env.DB.prepare("SELECT * FROM g1_orders WHERE code = ?").bind(code).first();
+      const q = await acreditar(env, p, { via: "asignado", transferId: t.id, desde: t.fromId, centimos: Number(t.amount), bloque: t.blockNumber });
+      return json(200, vistaPedido(q, url));
+    } catch (e) {
+      if (!/UNIQUE/i.test(String(e?.message))) throw e;
+    }
+  }
+  return json(500, { error: "no se pudo crear el pedido" });
+}
+
 // GET /admin/g1/pedido?codigo= → incluye el enlace de descarga (para mostrarle el QR al comprador)
 async function adminPedido(url, env) {
   const code = (url.searchParams.get("codigo") || "").toUpperCase().trim();
@@ -398,6 +498,7 @@ export async function rutaLibroG1(request, env, url, path, isAdmin) {
     if (request.method === "POST" && path === "/admin/g1/config") return adminConfig(request, env);
     if (request.method === "POST" && path === "/admin/g1/pagado") return adminPagado(request, env, url);
     if (request.method === "GET" && path === "/admin/g1/pedido") return adminPedido(url, env);
+    if (request.method === "POST" && path === "/admin/g1/asignar") return adminAsignar(request, env, url);
     return json(404, { error: "Endpoint no encontrado" });
   }
   if (request.method === "GET" && path === "/g1/estado") return estado(env);

@@ -83,6 +83,10 @@
     <h2>Pedidos <span id="cuantos"></span></h2>
     <div id="pedidos"></div>
     <p class="info">Si el comprador no puso el comentario o la cadena no responde: mirá el pago en tu billetera y tocá «Marcar pagado».</p>
+
+    <h2>Pagos sin pedido <span id="cuantosSueltos"></span></h2>
+    <div id="sueltos"></div>
+    <p class="info">Ğ1 que llegó a la cuenta sin código de pedido (o con otro monto: parte en papel, un descuento, un regalo). «Dar el libro» crea el pedido con ese pago como recibo y te da el enlace de descarga. Lo que no es una venta, ocultalo.</p>
     <p class="err" id="panelErr"></p>
     <p class="info"><button class="btn sec chico" id="salir" type="button">Salir</button></p>
   </section>
@@ -94,6 +98,7 @@
     <p style="margin:0 0 8px"><b id="mTitulo"></b></p>
     <div class="qr" id="mQr"></div>
     <p class="info" id="mNota">Que el comprador escanee este QR para bajar el PDF.</p>
+    <p id="mLinkFila" hidden style="display:flex;gap:6px;align-items:center"><input id="mLink" readonly style="flex:1;font-size:12px"> <button class="btn sec chico" id="mCopiar" type="button">Copiar</button></p>
     <p><button class="btn chico" id="mCerrar" type="button">Cerrar</button></p>
   </div>
 </div>
@@ -150,11 +155,47 @@
           : `<button class="btn chico" type="button" data-pagar="${esc(p.codigo)}">Marcar pagado</button>`}
         <div class="meta">${esc(p.lang === 'fr' ? 'FR' : 'ES')} · ${g1(p.centimos)} Ğ1 · ${hace(p.creado)} ·
           ${p.pagado
-            ? `✓ pagado ${hace(p.pagado)} (${p.via === 'manual' ? 'a mano' : 'cadena'})${p.desde ? ' · de ' + esc(p.desde.slice(0, 8)) + '…' : ''} · ${p.descargas ?? 0} descargas`
+            ? `✓ pagado ${hace(p.pagado)} (${p.via === 'manual' ? 'a mano' : p.via === 'asignado' ? 'asignado' : 'cadena'})${p.desde ? ' · de ' + `<a href="${esc(p.desdeEnlace || '#')}" target="_blank" rel="noopener" title="${esc(p.desde)}">${p.desdeNombre ? `<b>${esc(p.desdeNombre)}</b>` : esc(p.desde.slice(0, 8)) + '…'}</a>` : ''} ${p.recibo ? ` · <a href="${esc(p.recibo)}" target="_blank" rel="noopener">tx ↗</a>` : ''} · ${p.descargas ?? 0} descargas`
               + (p.chatwallet ? ` · 📲 ChatWallet ${esc(p.chatwallet.slice(0, 6))}…${esc(p.chatwallet.slice(-4))}` : '')
             : (p.recibido ? `llegaron ${g1(p.recibido)} Ğ1 (parcial)` : 'esperando el pago')}</div>
       </div>`).join('') : '<p class="info">Todavía no hay pedidos.</p>';
+    pintarSueltos(d.sueltos);
   }
+
+  const OCULTOS = 'libro-admin-ocultos';
+  const ocultos = () => new Set(JSON.parse(localStorage.getItem(OCULTOS) || '[]'));
+  function pintarSueltos(lista) {
+    if (lista == null) { $('sueltos').innerHTML = '<p class="info">No se pudo consultar la cadena ahora.</p>'; $('cuantosSueltos').textContent = ''; return; }
+    const oc = ocultos();
+    const ver = lista.filter((t) => !oc.has(t.id));
+    $('cuantosSueltos').textContent = ver.length ? `· ${ver.length}` : '';
+    $('sueltos').innerHTML = ver.length ? ver.map((t) => `
+      <div class="pedido">
+        <code>${g1(t.centimos)} Ğ1</code>
+        <span><button class="btn chico" type="button" data-asignar="${esc(t.id)}">Dar el libro</button>
+        <button class="btn sec chico" type="button" data-ocultar="${esc(t.id)}">Ocultar</button></span>
+        <div class="meta">${hace(t.fecha)} · de <a href="${esc(t.desdeEnlace || '#')}" target="_blank" rel="noopener" title="${esc(t.desde)}">${t.desdeNombre ? `<b>${esc(t.desdeNombre)}</b>` : esc(t.desde.slice(0, 8)) + '…'}</a>
+          ${t.comentario ? ` · «${esc(t.comentario)}»` : ' · sin comentario'} · <a href="${esc(t.enlace)}" target="_blank" rel="noopener">tx ↗</a></div>
+      </div>`).join('') : '<p class="info">Nada pendiente.</p>';
+  }
+  $('sueltos').addEventListener('click', async (ev) => {
+    const b = ev.target.closest('button');
+    if (!b) return;
+    if (b.dataset.ocultar) {
+      const oc = ocultos(); oc.add(b.dataset.ocultar);
+      localStorage.setItem(OCULTOS, JSON.stringify([...oc]));
+      return pintarSueltos(datos?.sueltos);
+    }
+    if (b.dataset.asignar) {
+      if (b.dataset.seguro !== '1') { b.dataset.seguro = '1'; b.textContent = '¿Seguro? Tocá de nuevo'; return; }
+      try {
+        b.disabled = true;
+        const p = await api('/admin/g1/asignar', { transferencia: b.dataset.asignar });
+        modal(`${p.codigo} · libro asignado`, p.qrDescarga, NOTA_QR, enlacePedido(p));
+        cargar(false);
+      } catch (e) { $('panelErr').textContent = e.message; b.disabled = false; }
+    }
+  });
 
   async function cargar(campos) {
     clearTimeout(timer);
@@ -207,10 +248,19 @@
     } catch (e) { $('guardado').textContent = e.message; }
   });
 
-  function modal(titulo, svg, nota) {
+  function modal(titulo, svg, nota, link) {
     $('mTitulo').textContent = titulo; $('mQr').innerHTML = svg || ''; $('mNota').textContent = nota;
+    $('mLink').value = link || ''; $('mLinkFila').hidden = !link; $('mLinkFila').style.display = link ? 'flex' : 'none';
+    $('mCopiar').textContent = 'Copiar';
     $('modal').hidden = false;
   }
+  $('mCopiar').addEventListener('click', async () => {
+    try { await navigator.clipboard.writeText($('mLink').value); }
+    catch { $('mLink').select(); document.execCommand('copy'); }
+    $('mCopiar').textContent = '✓ copiado';
+  });
+  const NOTA_QR = 'Que el comprador escanee el QR, o mandale el enlace (abre su pedido con el botón de descarga y el recibo).';
+  const enlacePedido = (p) => `https://libro.chatwallet.org/?codigo=${encodeURIComponent(p.codigo)}&s=${encodeURIComponent(p.s)}`;
   $('mCerrar').addEventListener('click', () => ($('modal').hidden = true));
 
   $('pedidos').addEventListener('click', async (ev) => {
@@ -220,11 +270,11 @@
       if (b.dataset.pagar) {
         if (b.dataset.seguro !== '1') { b.dataset.seguro = '1'; b.textContent = '¿Seguro? Tocá de nuevo'; return; }
         const p = await api('/admin/g1/pagado', { codigo: b.dataset.pagar });
-        modal(`${p.codigo} · pagado`, p.qrDescarga, 'Que el comprador escanee este QR para bajar el PDF.');
+        modal(`${p.codigo} · pagado`, p.qrDescarga, NOTA_QR, enlacePedido(p));
         cargar(false);
       } else if (b.dataset.qr) {
         const p = await api('/admin/g1/pedido?codigo=' + encodeURIComponent(b.dataset.qr));
-        modal(`${p.codigo} · descarga`, p.qrDescarga, 'Que el comprador escanee este QR para bajar el PDF.');
+        modal(`${p.codigo} · descarga`, p.qrDescarga, NOTA_QR, enlacePedido(p));
       }
     } catch (e) { $('panelErr').textContent = e.message; }
   });

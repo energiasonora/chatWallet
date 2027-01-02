@@ -96,8 +96,10 @@ await pagar({ toId: CUENTA, amount: 15000, remark: pw.codigo });
 [s, j] = await get(`/g1/pedido?codigo=${pw.codigo}&s=${pw.s}`);
 chk(j.pagado, 'pago del pedido con ChatWallet');
 [s, j] = await get(`/admin/events?since=${antes}`, ADM);
-ent = j.events.filter((e) => e.codigo === pw.codigo);
-chk(ent.length === 1 && ent[0].type === 'libro-g1-chat', 'al pagarse sale el envío por ChatWallet');
+ent = j.events.filter((e) => e.codigo === pw.codigo && e.type === 'libro-g1-chat');
+chk(ent.length === 1, 'al pagarse sale el envío por ChatWallet');
+const venta = j.events.find((e) => e.codigo === pw.codigo && e.type === 'compra-crypto');
+chk(venta && venta.centimos === 15000 && venta.bloque && venta.transferencia && venta.desde, 'el aviso de venta trae monto, pedido, quién pagó y el recibo');
 // cambiar la dirección vuelve a mandar
 await dormir(5);
 const otro = Wallet.createRandom();
@@ -153,6 +155,19 @@ chk(j.events.filter((e) => e.network === 'g1').length === 4, 'el notificador de 
 chk(pag.some((p) => p.chatwallet === otro.address.toLowerCase()), 'panel: muestra la ChatWallet del comprador');
 [s, j] = await get('/funding');
 chk(s === 200, '/funding sigue andando con compras en Ğ1 (sin monto ETH)');
+
+// pago sin código (140 Ğ1 + 10 en papel): aparece suelto y se le da el libro a mano
+await pagar({ toId: CUENTA, amount: 14000, remark: 'libro criptosoberanos', fromId: 'g1PagadorSinCodigo11111111111111111111111111111' });
+[s, j] = await get('/admin/g1', ADM);
+const suelto = (j.sueltos || []).find((t) => t.centimos === 14000);
+chk(suelto && suelto.desdeNombre === 'Pagador' && suelto.comentario === 'libro criptosoberanos', 'panel: el pago sin código aparece en «Pagos sin pedido» con el nombre de quien pagó');
+[s, j] = await post('/admin/g1/asignar', { transferencia: suelto.id }, ADM);
+chk(s === 200 && j.pagado && j.descarga && j.recibo?.recibido === 14000, 'asignar: pedido creado con ese pago (aunque la venta esté cerrada y el monto sea otro) y enlace de descarga');
+const cod = j.codigo;
+[s, j] = await post('/admin/g1/asignar', { transferencia: suelto.id }, ADM);
+chk(j.codigo === cod, 'asignar dos veces el mismo pago no crea otro pedido');
+[s, j] = await get('/admin/g1', ADM);
+chk(!(j.sueltos || []).some((t) => t.id === suelto.id) && j.pedidos.find((p) => p.codigo === cod)?.via === 'asignado', 'asignado: sale de los sueltos y queda en los pedidos');
 
 console.log(`\n${ok} ✔  ${mal} ✘`);
 process.exit(mal ? 1 : 0);

@@ -4,9 +4,9 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Cripto para Soberanos · en junas (Ğ1)</title>
-<meta name="description" content="El libro digital «Cripto para Soberanos», pagado en junas (Ğ1). 251 páginas, 13 capítulos.">
+<meta name="description" content="El libro digital «Cripto para Soberanos», pagado en junas (Ğ1). 215 páginas, 13 capítulos.">
 <meta property="og:title" content="Cripto para Soberanos · en junas (Ğ1)">
-<meta property="og:description" content="El libro digital, pagado en junas (Ğ1). 251 páginas, 13 capítulos.">
+<meta property="og:description" content="El libro digital, pagado en junas (Ğ1). 215 páginas, 13 capítulos.">
 <meta property="og:image" content="https://libro.chatwallet.org/tapa-es.jpg">
 <meta name="theme-color" content="#0a0a0a">
 <style>
@@ -45,6 +45,8 @@
   dl { margin: 0 0 12px; display: grid; grid-template-columns: auto 1fr auto; gap: 6px 10px; align-items: center; font-size: .9rem; }
   dt { color: var(--gris); }
   dd { margin: 0; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; overflow-wrap: anywhere; }
+  .cod { display: inline-flex; align-items: center; gap: 10px; }
+  .copiar.grande { font-size: .9rem; padding: 6px 12px; }
   .copiar { border: 1px solid var(--linea); background: #fff; border-radius: 8px; font: inherit; font-size: .8rem; padding: 4px 8px; cursor: pointer; }
   .estado { display: flex; gap: 10px; align-items: center; justify-content: center; margin: 12px 0 4px; font-size: .95rem; }
   .punto { width: 10px; height: 10px; border-radius: 50%; background: var(--acento); animation: latido 1.2s ease-in-out infinite; flex: none; }
@@ -68,6 +70,57 @@
   body.compacto .kicker, body.compacto .lead, body.compacto .specs { display: none; }
   body.compacto h1 { font-size: 1.25rem; margin: 0 0 10px; }
   [hidden] { display: none !important; }
+  .recibo { text-align: center; margin-top: 10px; }
+  #cwDesdePago { margin: 4px 0 10px; font-size: .88rem; }
+  .recibo a { color: var(--acento); }
+  .cw button.cam { background: var(--papel); color: var(--tinta); border: 1px solid var(--linea); padding: 0 12px; font-size: 1.1rem; }
+  #escaner { position: fixed; inset: 0; background: rgba(0,0,0,.88); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 14px; z-index: 50; padding: 20px; }
+  #escaner video { width: min(86vw, 420px); aspect-ratio: 1; object-fit: cover; border-radius: 14px; background: #000; }
+  #escaner p { color: #fff; margin: 0; text-align: center; font-size: .95rem; }
+  #escaner button { border: 0; border-radius: 999px; padding: 10px 22px; font: inherit; background: #fff; color: var(--tinta); cursor: pointer; }
+  /* ── Una sola pantalla ── */
+  .izq .txt { min-width: 0; }
+  /* Teléfono: tapa chica al costado del título, todo entra sin bajar */
+  @media (max-width: 819px) {
+    main { padding: 14px 16px 24px; }
+    .izq { display: grid; grid-template-columns: 34% 1fr; gap: 14px; align-items: center; margin-bottom: 16px; }
+    .izq .tapa { width: 100%; margin: 0; }
+    .izq .kicker, .izq h1, .izq .lead, .izq .specs { text-align: left; }
+    .izq h1 { font-size: 1.55rem; margin: 2px 0 6px; }
+    .izq .lead { font-size: .9rem; line-height: 1.35; }
+    .izq .specs { margin: 4px 0 0; font-size: .82rem; }
+    .precio { margin-bottom: 12px; }
+    footer { margin-top: 18px; }
+    body.compacto .izq { grid-template-columns: 56px 1fr; margin-bottom: 10px; }
+    body.compacto .izq .tapa { width: 56px; }
+    body.compacto .caja { padding: 12px; }
+    body.compacto .qr { width: 54%; max-width: 210px; margin: 2px auto 6px; }
+    body.compacto .codigo { margin: 4px 0 8px; }
+    body.compacto .codigo strong { font-size: 1.35rem; }
+    body.compacto dl { font-size: .82rem; gap: 4px 8px; margin-bottom: 10px; }
+    body.compacto .nota { font-size: .78rem; margin-top: 6px; }
+    body.compacto .estado { margin: 8px 0 2px; }
+    body.compacto .enlaces { margin-top: 8px; }
+  }
+  /* Laptop: dos columnas, el libro a la izquierda y la compra a la derecha */
+  @media (min-width: 820px) {
+    main { max-width: 940px; min-height: 100vh; display: flex; flex-direction: column; padding: 24px 32px; }
+    .grilla { flex: 1; display: grid; grid-template-columns: 1fr 1fr; gap: 56px; align-items: center; }
+    .izq { text-align: center; }
+    .izq .tapa { width: 70%; max-width: 300px; }
+    .der { max-width: 420px; width: 100%; justify-self: center; }
+    footer { margin-top: 16px; }
+    body.compacto .izq .tapa { width: 70%; max-width: 300px; margin: 6px auto 18px; }
+    body.compacto .izq .kicker, body.compacto .izq .lead, body.compacto .izq .specs { display: block; }
+    body.compacto .izq h1 { font-size: 1.9rem; margin: 4px 0 10px; }
+    body.compacto .izq .tapa { max-width: 250px; }
+    .qr { width: 58%; max-width: 210px; }
+    #abrirBilletera { display: none; }
+    body.compacto .caja { padding: 14px 16px; }
+    body.compacto .codigo { margin: 4px 0 8px; }
+    body.compacto dl { margin-bottom: 8px; }
+  }
+
 </style>
 </head>
 <body>
@@ -80,12 +133,18 @@
     </div>
   </div>
 
+  <div class="grilla">
+  <div class="izq">
   <img class="tapa" id="tapa" src="tapa-es.jpg" alt="Cripto para Soberanos">
+  <div class="txt">
   <p class="kicker" data-t="kicker">Libro digital · en junas</p>
   <h1 id="titulo">Cripto para <em>Soberanos</em></h1>
   <p class="lead" data-t="lead">Una guía práctica para empezar de cero en cripto desde la soberanía: la semilla, la wallet, la cadena, privacidad y herencia.</p>
-  <p class="specs" data-t="specs">251 páginas · 13 capítulos · PDF</p>
+  <p class="specs" data-t="specs">215 páginas · 13 capítulos · PDF</p>
+  </div>
 
+  </div>
+  <div class="der">
   <!-- Cargando -->
   <section id="vCargando"><p class="aviso" data-t="cargando">Cargando…</p></section>
 
@@ -98,9 +157,10 @@
 
   <!-- Venta cerrada -->
   <section id="vCerrada" hidden>
+    <img src="gato-cerrado.jpg" alt="" style="display:block;width:100%;border-radius:8px;margin:0 0 12px">
     <div class="caja aviso">
-      <p style="margin:0 0 6px" data-t="cerrada1"><b>La venta en junas está cerrada ahora.</b></p>
-      <p style="margin:0" data-t="cerrada2">La abro cuando participo en un mercado de junas.</p>
+      <p style="margin:0 0 6px" data-t="cerrada1"><b>Cerrado por paranoia.</b></p>
+      <p style="margin:0" data-t="cerrada2">El gato ninja está revisando que nadie nos espíe. La venta en junas vuelve en unos días.</p>
     </div>
     <p class="nota" style="text-align:center"><span data-t="otrasFormas">Con ETH o Mercado Pago:</span> <a href="https://chatwallet.org/book">chatwallet.org/book</a></p>
   </section>
@@ -110,11 +170,10 @@
     <div class="caja">
       <p style="margin:0 0 6px;text-align:center" data-t="escanea"><b>Escaneá con tu billetera Ğ1</b></p>
       <div class="qr" id="qrPago"></div>
-      <div class="codigo"><small data-t="comentario">Comentario de la transferencia (obligatorio)</small><strong id="codigo">CPS-·····</strong></div>
+      <div class="codigo"><small data-t="comentario">Comentario de la transferencia (obligatorio)</small><span class="cod"><strong id="codigo">CPS-·····</strong><button class="copiar grande" type="button" data-copia="codigo" data-t="copiar">Copiar</button></span></div>
       <dl>
         <dt data-t="monto">Monto</dt><dd id="monto"></dd><button class="copiar" type="button" data-copia="monto" data-t="copiar">Copiar</button>
         <dt data-t="cuenta">Cuenta</dt><dd id="cuenta"></dd><button class="copiar" type="button" data-copia="cuenta" data-t="copiar">Copiar</button>
-        <dt data-t="comentarioCorto">Comentario</dt><dd id="codigo2"></dd><button class="copiar" type="button" data-copia="codigo" data-t="copiar">Copiar</button>
       </dl>
       <a class="btn sec" id="abrirBilletera" href="#" data-t="abrir">Abrir en mi billetera (este teléfono)</a>
       <div class="estado" id="estado"><span class="punto"></span><span id="estadoTxt" data-t="esperando">Esperando el pago…</span></div>
@@ -129,6 +188,7 @@
     <div class="caja">
       <h2 class="ok" data-t="gracias">¡Pago recibido, gracias!</h2>
       <a class="btn" id="descargar" href="#" data-t="descargar">Descargar el PDF</a>
+      <p class="nota recibo" id="recibo" hidden></p>
       <p class="nota" style="text-align:center;margin-top:14px" data-t="otroTel">¿Pagaste desde otro teléfono? Escaneá este QR para bajarlo ahí:</p>
       <div class="qr" id="qrDescarga"></div>
       <p class="nota" style="text-align:center" data-t="guardado">El enlace queda guardado en este navegador: podés volver a bajarlo cuando quieras.</p>
@@ -140,8 +200,10 @@
   <section class="cw" id="cwBox" hidden>
     <div id="cwForm">
       <p data-t="cwTitulo"><b>📲 ¿Tenés ChatWallet?</b> Te mandamos el libro al chat.</p>
+      <button type="button" class="btn sec" id="cwDesdePago" hidden></button>
       <div class="fila">
         <input id="cwDir" autocomplete="off" spellcheck="false" inputmode="text" data-t-ph="cwPh" placeholder="0x… o tu enlace de invitación">
+        <button type="button" id="cwEscanear" class="cam" aria-label="Escanear QR" title="Escanear QR">📷</button>
         <button type="button" id="cwGuardar" data-t="cwBoton">Enviar</button>
       </div>
       <p class="mal" id="cwMal" hidden></p>
@@ -150,6 +212,13 @@
   </section>
 
   <p class="nota aviso" id="error" hidden></p>
+  <div id="escaner" hidden>
+    <video id="escVideo" playsinline muted></video>
+    <p id="escTxt" data-t="escTxt">Apuntá al QR de ChatWallet (dirección o invitación)</p>
+    <button type="button" id="escCerrar" data-t="escCerrar">Cerrar</button>
+  </div>
+  </div>
+  </div>
 
   <footer>
     <span data-t="autor">Xunorus · Energía Sonora</span> ·
@@ -163,9 +232,9 @@
     es: {
       kicker: 'Libro digital · en junas', titulo: 'Cripto para <em>Soberanos</em>',
       lead: 'Una guía práctica para empezar de cero en cripto desde la soberanía: la semilla, la wallet, la cadena, privacidad y herencia.',
-      specs: '251 páginas · 13 capítulos · PDF', cargando: 'Cargando…',
+      specs: '215 páginas · 13 capítulos · PDF', cargando: 'Cargando…',
       comprar: 'Comprar con junas', comoSe: 'Pagás desde Ğecko, Cesium² o ChatWallet. La descarga se habilita sola al llegar el pago.',
-      cerrada1: '<b>La venta en junas está cerrada ahora.</b>', cerrada2: 'La abro cuando participo en un mercado de junas.',
+      cerrada1: '<b>Cerrado por paranoia.</b>', cerrada2: 'El gato ninja está revisando que nadie nos espíe. La venta en junas vuelve en unos días.',
       otrasFormas: 'Con ETH o Mercado Pago:',
       escanea: '<b>Escaneá con tu billetera Ğ1</b>', comentario: 'Comentario de la transferencia (obligatorio)',
       monto: 'Monto', cuenta: 'Cuenta', comentarioCorto: 'Comentario', copiar: 'Copiar', copiado: '✓',
@@ -174,24 +243,24 @@
       parcial: (r, f) => `Llegaron ${r} Ğ1. Faltan ${f} Ğ1: mandalos con el mismo comentario.`,
       sinComentario: 'Si tu billetera no dejó poner el comentario, mostrale este código a quien te vende y lo confirma a mano.',
       cancelar: 'Cancelar este pedido', confirmarCancelar: 'Tocá de nuevo para cancelar',
-      gracias: '¡Pago recibido, gracias!', descargar: 'Descargar el PDF',
+      gracias: '¡Pago recibido, gracias!', recibo: 'Recibo:', reciboDe: (d) => `de ${d}`, reciboBloque: (b) => `bloque ${b}`, reciboManual: 'confirmado a mano', reciboVer: 'ver en la cadena', descargar: 'Descargar el PDF',
       otroTel: '¿Pagaste desde otro teléfono? Escaneá este QR para bajarlo ahí:',
       guardado: 'El enlace queda guardado en este navegador: podés volver a bajarlo cuando quieras.',
       nuevo: 'Nuevo pedido', autor: 'Xunorus · Energía Sonora', chatwallet: 'ChatWallet',
       du: (d) => `≈ ${d} DU`, errorRed: 'No hay conexión con el servidor. Probá de nuevo.',
       cerradaAhora: 'La venta acaba de cerrarse.', title: 'Cripto para Soberanos · en junas (Ğ1)',
-      cwTitulo: '<b>📲 ¿Tenés ChatWallet?</b> Te mandamos el libro al chat.', cwPh: '0x… o tu enlace de invitación',
-      cwBoton: 'Enviar', cwMal: 'No reconozco esa dirección. Pegá tu 0x o tu enlace de invitación de ChatWallet.',
+      cwTitulo: '<b>📲 ¿Tenés ChatWallet?</b> Te mandamos el libro al chat.', cwPh: '0x…, g1… o tu enlace de invitación',
+      cwBoton: 'Enviar', escTxt: 'Apuntá al QR de ChatWallet (dirección o invitación)', escCerrar: 'Cerrar', escNo: 'No pude abrir la cámara. Pegá la dirección a mano.', cwMal: 'No reconozco esa dirección. Pegá tu 0x, tu cuenta Ğ1 o tu enlace de invitación de ChatWallet.', cwSinVinculo: 'Esa cuenta Ğ1 no tiene publicado su vínculo con ChatWallet. Pegá la 0x o escaneá el QR de tu ChatWallet.', cwDesdePago: (d) => `Enviar a la ChatWallet de la cuenta que pagó (${d})`,
       cwEspera: (d) => `✓ Cuando llegue el pago, te lo mandamos por ChatWallet a ${d} (desde «Energía Sonora»).`,
       cwEnviado: (d) => `✓ Te lo mandamos por ChatWallet a ${d}: llega en un minuto, desde «Energía Sonora».`,
       alt: 'Cripto para Soberanos',
     },
     fr: {
-      kicker: 'Livre numérique · en junes', titulo: 'Crypto pour les <em>Souverains</em>',
+      kicker: 'Livre numérique · en junes', titulo: 'Crypto pour <em>Souverains</em>',
       lead: 'Un guide pratique pour démarrer en crypto à partir de zéro, en souverain : la phrase secrète, le portefeuille, la chaîne, la vie privée et la transmission.',
-      specs: '251 pages · 13 chapitres · PDF', cargando: 'Chargement…',
+      specs: '229 pages · 13 chapitres · PDF', cargando: 'Chargement…',
       comprar: 'Acheter en junes', comoSe: 'Vous payez avec Ğecko, Cesium² ou ChatWallet. Le téléchargement s’active tout seul à l’arrivée du paiement.',
-      cerrada1: '<b>La vente en junes est fermée pour le moment.</b>', cerrada2: 'Je l’ouvre quand je participe à un marché en junes.',
+      cerrada1: '<b>Fermé pour cause de paranoïa.</b>', cerrada2: 'Le chat ninja vérifie que personne ne nous espionne. La vente en junes revient dans quelques jours.',
       otrasFormas: 'En ETH ou Mercado Pago :',
       escanea: '<b>Scannez avec votre portefeuille Ğ1</b>', comentario: 'Commentaire du virement (obligatoire)',
       monto: 'Montant', cuenta: 'Compte', comentarioCorto: 'Commentaire', copiar: 'Copier', copiado: '✓',
@@ -200,17 +269,17 @@
       parcial: (r, f) => `${r} Ğ1 reçues. Il manque ${f} Ğ1 : envoyez-les avec le même commentaire.`,
       sinComentario: 'Si votre portefeuille n’a pas permis de mettre le commentaire, montrez ce code au vendeur : il le confirme à la main.',
       cancelar: 'Annuler cette commande', confirmarCancelar: 'Touchez encore pour annuler',
-      gracias: 'Paiement reçu, merci !', descargar: 'Télécharger le PDF',
+      gracias: 'Paiement reçu, merci !', recibo: 'Reçu :', reciboDe: (d) => `de ${d}`, reciboBloque: (b) => `bloc ${b}`, reciboManual: 'confirmé à la main', reciboVer: 'voir sur la chaîne', descargar: 'Télécharger le PDF',
       otroTel: 'Vous avez payé depuis un autre téléphone ? Scannez ce QR pour le télécharger là-bas :',
       guardado: 'Le lien reste enregistré dans ce navigateur : vous pouvez le retélécharger quand vous voulez.',
       nuevo: 'Nouvelle commande', autor: 'Xunorus · Energía Sonora', chatwallet: 'ChatWallet',
       du: (d) => `≈ ${d} DU`, errorRed: 'Pas de connexion avec le serveur. Réessayez.',
-      cerradaAhora: 'La vente vient de fermer.', title: 'Crypto pour les Souverains · en junes (Ğ1)',
-      cwTitulo: '<b>📲 Vous avez ChatWallet ?</b> On vous envoie le livre dans le chat.', cwPh: '0x… ou votre lien d’invitation',
-      cwBoton: 'Envoyer', cwMal: 'Adresse non reconnue. Collez votre 0x ou votre lien d’invitation ChatWallet.',
+      cerradaAhora: 'La vente vient de fermer.', title: 'Crypto pour Souverains · en junes (Ğ1)',
+      cwTitulo: '<b>📲 Vous avez ChatWallet ?</b> On vous envoie le livre dans le chat.', cwPh: '0x…, g1… ou votre lien d’invitation',
+      cwBoton: 'Envoyer', escTxt: 'Visez le QR ChatWallet (adresse ou invitation)', escCerrar: 'Fermer', escNo: 'Impossible d’ouvrir la caméra. Collez l’adresse à la main.', cwMal: 'Adresse non reconnue. Collez votre 0x, votre compte Ğ1 ou votre lien d’invitation ChatWallet.', cwSinVinculo: 'Ce compte Ğ1 n’a pas publié son lien avec ChatWallet. Collez la 0x ou scannez le QR de votre ChatWallet.', cwDesdePago: (d) => `Envoyer au ChatWallet du compte qui a payé (${d})`,
       cwEspera: (d) => `✓ Dès l’arrivée du paiement, on vous l’envoie par ChatWallet à ${d} (de « Energía Sonora »).`,
       cwEnviado: (d) => `✓ On vous l’envoie par ChatWallet à ${d} : il arrive dans une minute, de « Energía Sonora ».`,
-      alt: 'Crypto pour les Souverains',
+      alt: 'Crypto pour Souverains',
     },
   };
   const $ = (id) => document.getElementById(id);
@@ -257,6 +326,10 @@
     $('cwForm').hidden = !!d;
     $('cwListo').hidden = !d;
     if (d) $('cwListo').textContent = pedido.pagado ? t('cwEnviado', corta(d)) : t('cwEspera', corta(d));
+    // Ya pagó: ofrecer mandarlo a la ChatWallet vinculada a la cuenta que pagó, sin escribir nada
+    const desde = pedido && pedido.pagado && pedido.recibo && pedido.recibo.via !== 'manual' && pedido.recibo.desde;
+    $('cwDesdePago').hidden = !(desde && !d);
+    if (desde) $('cwDesdePago').textContent = t('cwDesdePago', corta(desde));
   }
 
   function pintarPedido() {
@@ -266,12 +339,26 @@
       mostrar('vListo');
       $('descargar').href = p.descarga;
       $('qrDescarga').innerHTML = p.qrDescarga || '';
+      const r = p.recibo;
+      if (r) {
+        const partes = [];
+        if (r.recibido) partes.push(`${fmtG1(r.recibido)} Ğ1`);
+        if (r.desde) partes.push(t('reciboDe', corta(r.desde)));
+        if (r.via === 'manual') partes.push(t('reciboManual'));
+        else if (r.bloque) partes.push(t('reciboBloque', r.bloque));
+        $('recibo').innerHTML = '';
+        $('recibo').append(t('recibo') + ' ' + partes.join(' · '));
+        if (r.enlace) {
+          const a = document.createElement('a'); a.href = r.enlace; a.target = '_blank'; a.rel = 'noopener';
+          a.textContent = t('reciboVer'); $('recibo').append(' · ', a);
+        }
+        $('recibo').hidden = false;
+      }
       return;
     }
     mostrar('vPago');
     if (p.qrPago) $('qrPago').innerHTML = p.qrPago;
     $('codigo').textContent = p.codigo;
-    $('codigo2').textContent = p.codigo;
     $('monto').textContent = `${fmtG1(p.centimos)} Ğ1`;
     $('cuenta').textContent = p.cuenta;
     $('abrirBilletera').href = p.pago;
@@ -368,16 +455,75 @@
       $('cwMal').hidden = true;
       pintarChatwallet();
     } catch (e) {
-      $('cwMal').textContent = e.status === 400 ? t('cwMal') : t('errorRed');
+      $('cwMal').textContent = e.message === 'sinVinculo' ? t('cwSinVinculo') : e.status === 400 ? t('cwMal') : t('errorRed');
       $('cwMal').hidden = false;
     } finally { $('cwGuardar').disabled = false; }
   }
   $('cwGuardar').addEventListener('click', guardarChatwallet);
+  $('cwDesdePago').addEventListener('click', () => { $('cwDir').value = pedido.recibo.desde; guardarChatwallet(); });
+
+  // ── Escanear el QR de ChatWallet (dirección o enlace de invitación) con la cámara ──
+  // BarcodeDetector donde existe (Chrome/Android); si no, jsQR bajado recién al usarlo.
+  let escStream = null, escVivo = false;
+  function cerrarEscaner() {
+    escVivo = false;
+    if (escStream) escStream.getTracks().forEach((tr) => tr.stop());
+    escStream = null; $('escaner').hidden = true;
+  }
+  async function lectorQr() {
+    if ('BarcodeDetector' in window) {
+      try {
+        const formatos = await BarcodeDetector.getSupportedFormats();
+        if (formatos.includes('qr_code')) {
+          const bd = new BarcodeDetector({ formats: ['qr_code'] });
+          return async (video) => { const r = await bd.detect(video); return r[0] ? r[0].rawValue : null; };
+        }
+      } catch {}
+    }
+    if (!window.jsQR) await new Promise((ok, mal) => {
+      const sc = document.createElement('script');
+      sc.src = 'https://cdn.jsdelivr.net/npm/jsqr@1.4.0/dist/jsQR.js'; sc.onload = ok; sc.onerror = mal;
+      document.head.appendChild(sc);
+    });
+    const cv = document.createElement('canvas'); const cx = cv.getContext('2d', { willReadFrequently: true });
+    return async (video) => {
+      const w = video.videoWidth, h = video.videoHeight; if (!w || !h) return null;
+      cv.width = w; cv.height = h; cx.drawImage(video, 0, 0, w, h);
+      const r = window.jsQR(cx.getImageData(0, 0, w, h).data, w, h, { inversionAttempts: 'dontInvert' });
+      return r ? r.data : null;
+    };
+  }
+  async function abrirEscaner() {
+    $('cwMal').hidden = true;
+    try {
+      escStream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment' }, audio: false });
+    } catch { $('cwMal').textContent = t('escNo'); $('cwMal').hidden = false; return; }
+    $('escaner').hidden = false;
+    const video = $('escVideo'); video.srcObject = escStream; await video.play().catch(() => {});
+    let leer;
+    try { leer = await lectorQr(); } catch { cerrarEscaner(); $('cwMal').textContent = t('escNo'); $('cwMal').hidden = false; return; }
+    escVivo = true;
+    const paso = async () => {
+      if (!escVivo) return;
+      let v = null; try { v = await leer(video); } catch {}
+      if (v) { cerrarEscaner(); $('cwDir').value = v.trim(); guardarChatwallet(); return; }
+      setTimeout(paso, 250);
+    };
+    paso();
+  }
+  $('cwEscanear').addEventListener('click', abrirEscaner);
+  $('escCerrar').addEventListener('click', cerrarEscaner);
   $('cwDir').addEventListener('keydown', (e) => { if (e.key === 'Enter') guardarChatwallet(); });
   document.querySelectorAll('[data-copia]').forEach((b) => b.addEventListener('click', async () => {
     const id = b.dataset.copia;
     const v = id === 'monto' ? String(pedido.centimos / 100) : id === 'cuenta' ? pedido.cuenta : pedido.codigo;
-    try { await navigator.clipboard.writeText(v); b.textContent = t('copiado'); setTimeout(() => (b.textContent = t('copiar')), 1500); } catch {}
+    let ok = false;
+    try { await navigator.clipboard.writeText(v); ok = true; } catch {}
+    if (!ok) { // navegadores dentro de apps: copia a la vieja usanza
+      const ta = document.createElement('textarea'); ta.value = v; ta.setAttribute('readonly', ''); ta.style.position = 'fixed'; ta.style.opacity = '0';
+      document.body.appendChild(ta); ta.select(); try { ok = document.execCommand('copy'); } catch {} ta.remove();
+    }
+    if (ok) { b.textContent = t('copiado'); setTimeout(() => (b.textContent = t('copiar')), 1500); }
   }));
   // al volver de la billetera, consultar enseguida
   document.addEventListener('visibilitychange', () => { if (!document.hidden && pedido && !pedido.pagado) consultar(); });

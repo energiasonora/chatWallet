@@ -17,6 +17,8 @@ Las versiones anteriores a la 3.00 están en los
 
 ## Sin publicar
 
+- En la página del **libro**, si ya lo compraste con tu wallet, ahora recuperás la descarga **firmando con esa wallet** (no cuesta gas). Así nadie más puede bajarse tu copia.
+
 ## 3.159 — 2026-12-30
 
 - En el historial de **Monero**, lo que te mandás a una dirección tuya ahora muestra **las dos partes**: lo que salió y lo que entró. Y ya no desaparece de la lista cuando se confirma.

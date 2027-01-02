@@ -1,0 +1,282 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Ventas · Cripto para Soberanos</title>
+<style>
+  :root { --tinta:#0a0a0a; --papel:#fff; --gris:#6b6b6b; --linea:#e4e4e4; --acento:#2b9de3; --suave:#f6f6f6; --ok:#1f8a4c; --ok-s:#e6f5ec; --aviso:#9a6a00; --aviso-s:#fff6e0; --no:#9a3b1e; }
+  * { box-sizing: border-box; }
+  body { margin: 0; font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; color: var(--tinta); background: var(--papel); line-height: 1.45; }
+  main { max-width: 1100px; margin: 0 auto; padding: 18px 18px 60px; }
+  header { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; flex-wrap: wrap; }
+  h1 { font-size: 1.3rem; margin: 0; }
+  h2 { font-size: .8rem; letter-spacing: .08em; text-transform: uppercase; color: var(--gris); margin: 28px 0 10px; }
+  a { color: inherit; }
+  .enlaces { font-size: .85rem; color: var(--gris); }
+  .enlaces a { margin-left: 10px; }
+  input, select { font: inherit; padding: 9px 11px; border: 1px solid var(--linea); border-radius: 10px; }
+  button { font: inherit; cursor: pointer; }
+  .btn { border: 0; border-radius: 999px; padding: 9px 16px; background: var(--tinta); color: #fff; font-weight: 600; }
+  .btn.sec { background: #fff; color: var(--tinta); border: 1px solid var(--linea); font-weight: 500; }
+  .btn.chico { padding: 5px 11px; font-size: .82rem; }
+  .tarjetas { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 10px; }
+  .tarjeta { border: 1px solid var(--linea); border-radius: 14px; padding: 14px; }
+  .tarjeta small { display: block; color: var(--gris); font-size: .78rem; text-transform: uppercase; letter-spacing: .06em; }
+  .tarjeta b { display: block; font-size: 1.7rem; letter-spacing: -.02em; margin: 2px 0; }
+  .tarjeta span { font-size: .82rem; color: var(--gris); }
+  table { width: 100%; border-collapse: collapse; font-size: .86rem; }
+  th, td { text-align: left; padding: 8px 8px; border-bottom: 1px solid var(--linea); vertical-align: top; }
+  th { font-size: .74rem; text-transform: uppercase; letter-spacing: .05em; color: var(--gris); font-weight: 600; white-space: nowrap; }
+  td.num, th.num { text-align: right; white-space: nowrap; }
+  .tabla { overflow-x: auto; border: 1px solid var(--linea); border-radius: 12px; }
+  .tabla table td:first-child, .tabla table th:first-child { padding-left: 12px; }
+  .mono { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: .8rem; }
+  .chip { display: inline-block; font-size: .74rem; padding: 2px 8px; border-radius: 999px; background: var(--suave); white-space: nowrap; }
+  .chip.ok { background: var(--ok-s); color: var(--ok); }
+  .chip.aviso { background: var(--aviso-s); color: var(--aviso); }
+  .pedido { border: 1px solid var(--linea); border-radius: 14px; padding: 14px; margin: 0 0 10px; display: grid; grid-template-columns: 1fr auto; gap: 6px 14px; }
+  .pedido.urgente { border-color: #f0d79a; background: var(--aviso-s); }
+  .pedido .datos { font-size: .88rem; }
+  .pedido .datos div { margin: 1px 0; }
+  .pedido .acciones { display: flex; flex-direction: column; gap: 6px; align-items: stretch; min-width: 220px; }
+  .etapas { display: flex; gap: 4px; }
+  .etapas button { flex: 1; border: 1px solid var(--linea); background: #fff; border-radius: 8px; padding: 6px 4px; font-size: .78rem; }
+  .etapas button.on { background: var(--tinta); color: #fff; border-color: var(--tinta); }
+  .fila { display: flex; gap: 6px; }
+  .fila input { flex: 1; min-width: 0; padding: 6px 9px; font-size: .85rem; }
+  .vacio { color: var(--gris); font-size: .9rem; margin: 0; }
+  .nota { color: var(--gris); font-size: .84rem; margin: 6px 0 0; }
+  .err { color: var(--no); font-size: .9rem; }
+  .filtros { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; margin: 0 0 10px; }
+  #login { max-width: 360px; }
+  [hidden] { display: none !important; }
+  @media (max-width: 640px) { .pedido { grid-template-columns: 1fr; } .pedido .acciones { min-width: 0; } }
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <h1>Ventas · Cripto para Soberanos</h1>
+    <span class="enlaces"><a href="/admin">Panel de junas</a><a href="https://chatwallet.org/book-admin.html">Panel ETH / MP</a><a href="/" target="_blank" rel="noopener">Página de venta ↗</a></span>
+  </header>
+
+  <section id="login" hidden>
+    <h2>Entrar</h2>
+    <p class="nota">Token del panel (el mismo de book-admin y del panel de junas).</p>
+    <input id="token" type="password" autocomplete="off" style="width:100%">
+    <p><button class="btn" id="entrar" type="button">Entrar</button></p>
+    <p class="err" id="loginErr"></p>
+  </section>
+
+  <section id="panel" hidden>
+    <h2>Resumen</h2>
+    <div class="tarjetas" id="tarjetas"></div>
+
+    <h2>Para gestionar</h2>
+    <div id="gestionar"></div>
+
+    <h2>Pagos sin pedido</h2>
+    <div id="huerfanos"></div>
+
+    <h2>Por mes</h2>
+    <div class="tabla"><table id="meses"></table></div>
+
+    <h2>Todas las ventas</h2>
+    <div class="filtros">
+      <select id="fMedio"><option value="">Todos los medios</option></select>
+      <select id="fFormato"><option value="">Todos los formatos</option><option value="digital">Digital</option><option value="fisico">Físico</option></select>
+      <button class="btn sec chico" id="csv" type="button">Descargar CSV</button>
+      <button class="btn sec chico" id="recargar" type="button">Actualizar</button>
+    </div>
+    <div class="tabla"><table id="ventas"></table></div>
+
+    <h2>Pedidos sin pagar</h2>
+    <div id="sinPagar"></div>
+    <p class="nota"><a href="#" id="salir">Salir</a></p>
+  </section>
+</main>
+
+<script>
+(() => {
+  const CLAVE = 'libro-admin-token';   // mismo que el panel de junas
+  const $ = (id) => document.getElementById(id);
+  let datos = null;
+
+  async function api(path, opts = {}) {
+    const r = await fetch(path, { ...opts, cache: 'no-store',
+      headers: { Authorization: 'Bearer ' + localStorage.getItem(CLAVE), ...(opts.body ? { 'Content-Type': 'application/json' } : {}) } });
+    const j = await r.json().catch(() => ({}));
+    if (!r.ok) { const e = new Error(j.error || r.status); e.status = r.status; throw e; }
+    return j;
+  }
+
+  const fecha = (ms) => ms ? new Date(ms).toLocaleString('es-AR', { day: '2-digit', month: '2-digit', year: '2-digit', hour: '2-digit', minute: '2-digit' }) : '';
+  const mes = (ms) => { const d = new Date(ms); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`; };
+  const corta = (s) => s && s.length > 18 ? `${s.slice(0, 8)}…${s.slice(-6)}` : (s || '');
+  const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  const fmtMonto = (v) => {
+    if (v.monto == null) return '?';
+    if (v.moneda === 'ETH') return v.monto.toLocaleString('es-AR', { maximumFractionDigits: 5 }) + ' ETH';
+    if (v.moneda === 'ARS') return '$ ' + v.monto.toLocaleString('es-AR');
+    return v.monto.toLocaleString('es-AR', { maximumFractionDigits: 2 }) + ' Ğ1';
+  };
+  const esFisico = (f) => f && f !== 'digital';
+  const formatoTxt = (f) => ({ digital: 'Digital', physical: 'Físico + digital', 'physical-only': 'Físico' }[f] || f || '?');
+
+  function sumar(ventas) {
+    const t = { 'Ğ1': 0, ETH: 0, ARS: 0 }, n = { total: 0, digital: 0, fisico: 0, es: 0, fr: 0 };
+    for (const v of ventas) {
+      if (v.monto != null) t[v.moneda] = (t[v.moneda] || 0) + v.monto;
+      n.total++; n[esFisico(v.formato) ? 'fisico' : 'digital']++;
+      n[v.idioma === 'fr' ? 'fr' : 'es']++;
+    }
+    return { t, n };
+  }
+
+  function pintarResumen() {
+    const v = datos.ventas;
+    const { t, n } = sumar(v);
+    const esteMes = mes(Date.now());
+    const m = sumar(v.filter((x) => mes(x.fecha) === esteMes));
+    const pend = datos.gestionar.length;
+    $('tarjetas').innerHTML = `
+      <div class="tarjeta"><small>Libros vendidos</small><b>${n.total}</b><span>${n.digital} digital · ${n.fisico} físico · ${n.es} ES · ${n.fr} FR</span></div>
+      <div class="tarjeta"><small>En junas</small><b>${t['Ğ1'].toLocaleString('es-AR')} Ğ1</b><span>${v.filter((x) => x.moneda === 'Ğ1').length} ventas</span></div>
+      <div class="tarjeta"><small>En cripto</small><b>${t.ETH.toLocaleString('es-AR', { maximumFractionDigits: 4 })} ETH</b><span>${v.filter((x) => x.moneda === 'ETH').length} ventas</span></div>
+      <div class="tarjeta"><small>En pesos (MP)</small><b>$ ${t.ARS.toLocaleString('es-AR')}</b><span>${v.filter((x) => x.moneda === 'ARS').length} ventas</span></div>
+      <div class="tarjeta"><small>Este mes</small><b>${m.n.total}</b><span>${m.t['Ğ1'] ? m.t['Ğ1'] + ' Ğ1 · ' : ''}${m.t.ETH ? m.t.ETH.toFixed(4) + ' ETH · ' : ''}${m.t.ARS ? '$ ' + m.t.ARS.toLocaleString('es-AR') : ''}</span></div>
+      <div class="tarjeta" style="${pend ? 'border-color:#f0d79a;background:var(--aviso-s)' : ''}"><small>Envíos pendientes</small><b>${pend}</b><span>${pend ? 'físicos pagados sin enviar' : 'todo al día'}</span></div>`;
+  }
+
+  function pintarMeses() {
+    const g = new Map();
+    for (const v of datos.ventas) { const k = mes(v.fecha); if (!g.has(k)) g.set(k, []); g.get(k).push(v); }
+    const filas = [...g.entries()].sort((a, b) => b[0].localeCompare(a[0])).map(([k, vs]) => {
+      const { t, n } = sumar(vs);
+      return `<tr><td>${k}</td><td class="num">${n.total}</td><td class="num">${n.digital}</td><td class="num">${n.fisico}</td>
+        <td class="num">${t['Ğ1'] ? t['Ğ1'].toLocaleString('es-AR') + ' Ğ1' : '·'}</td><td class="num">${t.ETH ? t.ETH.toFixed(5) + ' ETH' : '·'}</td><td class="num">${t.ARS ? '$ ' + t.ARS.toLocaleString('es-AR') : '·'}</td></tr>`;
+    }).join('');
+    $('meses').innerHTML = `<thead><tr><th>Mes</th><th class="num">Libros</th><th class="num">Digital</th><th class="num">Físico</th><th class="num">Ğ1</th><th class="num">ETH</th><th class="num">ARS</th></tr></thead><tbody>${filas || '<tr><td colspan="7" class="vacio">Sin ventas todavía</td></tr>'}</tbody>`;
+  }
+
+  function filtradas() {
+    const m = $('fMedio').value, f = $('fFormato').value;
+    return datos.ventas.filter((v) => (!m || v.medio === m) && (!f || (f === 'fisico' ? esFisico(v.formato) : !esFisico(v.formato))));
+  }
+  function pintarVentas() {
+    const medios = [...new Set(datos.ventas.map((v) => v.medio))];
+    const sel = $('fMedio').value;
+    $('fMedio').innerHTML = '<option value="">Todos los medios</option>' + medios.map((m) => `<option ${m === sel ? 'selected' : ''}>${esc(m)}</option>`).join('');
+    const filas = filtradas().map((v) => `<tr>
+      <td>${fecha(v.fecha)}</td><td>${esc(v.medio)}</td><td class="num">${fmtMonto(v)}</td>
+      <td>${formatoTxt(v.formato)} · ${(v.idioma || 'es').toUpperCase()}</td>
+      <td class="mono">${esc(v.ref || '')}</td>
+      <td title="${esc(v.comprador || '')}">${(() => { const txt = v.compradorNombre ? `<b>${esc(v.compradorNombre)}</b>` : `<span class="mono">${esc(corta(v.comprador || ''))}</span>`; return v.compradorEnlace ? `<a href="${esc(v.compradorEnlace)}" target="_blank" rel="noopener">${txt}</a>` : txt; })()}</td>
+      <td>${v.recibo ? `<a href="${esc(v.recibo)}" target="_blank" rel="noopener">ver ↗</a>` : '·'}</td>
+      <td class="num">${v.descargas ?? '·'}</td>
+      <td><span class="chip ${v.estado === 'entregado' || v.estado === 'enviado' ? 'ok' : 'aviso'}">${esc(v.estado)}</span></td></tr>`).join('');
+    $('ventas').innerHTML = `<thead><tr><th>Fecha</th><th>Medio</th><th class="num">Monto</th><th>Formato</th><th>Pedido</th><th>Comprador</th><th>Recibo</th><th class="num">Descargas</th><th>Estado</th></tr></thead>
+      <tbody>${filas || '<tr><td colspan="9" class="vacio">Sin ventas</td></tr>'}</tbody>`;
+  }
+
+  function datosPedido(o) {
+    return `<div><b class="mono">${esc(o.public_id)}</b> · ${formatoTxt(o.format)} · ${(o.lang || 'es').toUpperCase()} · ${esc(o.payment_method || '?')}${o.ars_amount ? ' · $ ' + o.ars_amount.toLocaleString('es-AR') : ''} · ${fecha(o.created_at)}</div>
+      <div><b>${esc(o.name || '')}</b>${o.email ? ` · <a href="mailto:${esc(o.email)}">${esc(o.email)}</a>` : ''}${o.phone ? ` · <a href="tel:${esc(o.phone)}">${esc(o.phone)}</a>` : ''}</div>
+      ${o.address || o.city ? `<div>${esc([o.address, o.city, o.cp, o.country].filter(Boolean).join(', '))}</div>` : ''}
+      ${o.delivery_pref ? `<div>Entrega: ${o.delivery_pref === 'coordinar' ? 'coordinar en persona' : 'por correo'}</div>` : ''}
+      ${o.notes ? `<div>Nota: ${esc(o.notes)}</div>` : ''}
+      ${o.tx_hash ? `<div>Pago: <a href="https://arbiscan.io/tx/${esc(o.tx_hash)}" target="_blank" rel="noopener" class="mono">${corta(o.tx_hash)} ↗</a></div>` : ''}
+      ${o.email_sent_at ? `<div class="nota">Último mail al comprador: ${fecha(o.email_sent_at)}</div>` : ''}`;
+  }
+
+  function pintarGestionar() {
+    const g = datos.gestionar;
+    if (!g.length) { $('gestionar').innerHTML = '<p class="vacio">No hay envíos pendientes. ✓</p>'; return; }
+    $('gestionar').innerHTML = g.map((o) => `<div class="pedido urgente" data-id="${esc(o.public_id)}">
+      <div class="datos">${datosPedido(o)}</div>
+      <div class="acciones">
+        <div class="etapas">${['Nuevo', 'Imprimiendo', 'Enviado'].map((t, i) => `<button type="button" data-etapa="${i + 1}" class="${o.stage === i + 1 ? 'on' : ''}">${t}</button>`).join('')}</div>
+        <div class="fila"><input placeholder="Seguimiento (código o link)" value="${esc(o.tracking || '')}" data-tracking><button class="btn sec chico" type="button" data-guardar>Guardar</button></div>
+        ${o.email ? `<button class="btn sec chico" type="button" data-mail>Mandar mail de estado</button>` : ''}
+        <span class="nota" data-estado></span>
+      </div></div>`).join('');
+  }
+
+  function pintarSinPagar() {
+    const s = datos.sinPagar, g = datos.g1SinPagar.filter((o) => Date.now() - o.created_at < 30 * 864e5);
+    let html = '';
+    if (s.length) html += s.map((o) => `<div class="pedido"><div class="datos">${datosPedido(o)}</div>
+      <div class="acciones"><span class="chip aviso">sin pagar</span><span class="nota">Si te pagó por otro lado, avisame y lo marcamos.</span></div></div>`).join('');
+    if (g.length) html += `<p class="nota">Pedidos en junas sin pagar (últimos 30 días): ${g.map((o) => `<span class="mono">${esc(o.code)}</span>`).join(', ')}. Si alguno pagó sin comentario, se marca a mano en el <a href="/admin">panel de junas</a>.</p>`;
+    $('sinPagar').innerHTML = html || '<p class="vacio">Nada pendiente de pago.</p>';
+  }
+
+  function pintarHuerfanos() {
+    const h = datos.huerfanos;
+    if (h === null) {
+      $('huerfanos').innerHTML = `<p class="vacio">Para encontrar pagos en ETH que llegaron a la dirección del libro (<span class="mono">${esc(corta(datos.pagoDir || ''))}</span>) pero no quedaron registrados como venta, hace falta una clave gratuita de Etherscan (secreto <span class="mono">ETHERSCAN_KEY</span> del Worker).</p>`;
+      return;
+    }
+    if (!h.length) { $('huerfanos').innerHTML = '<p class="vacio">Todos los pagos que llegaron tienen su venta registrada. ✓</p>'; return; }
+    $('huerfanos').innerHTML = `<div class="tabla"><table><thead><tr><th>Fecha</th><th>Red</th><th class="num">Monto</th><th>Desde</th><th>Recibo</th></tr></thead><tbody>${
+      h.map((t) => `<tr><td>${fecha(t.fecha)}</td><td>${esc(t.red)}</td><td class="num">${t.eth.toFixed(5)} ETH</td><td class="mono">${esc(corta(t.desde))}</td><td><a href="${esc(t.recibo)}" target="_blank" rel="noopener">ver ↗</a></td></tr>`).join('')
+    }</tbody></table></div><p class="nota">Llegaron a la dirección del libro y no tienen pedido: puede ser alguien que pagó y cerró la página antes de terminar. Con la dirección de quien pagó podés buscarlo.</p>`;
+  }
+
+  function pintar() { pintarResumen(); pintarGestionar(); pintarHuerfanos(); pintarMeses(); pintarVentas(); pintarSinPagar(); }
+
+  async function cargar() {
+    datos = await api('/admin/ventas');
+    pintar();
+  }
+
+  async function entrar() {
+    $('loginErr').textContent = '';
+    try { await cargar(); $('login').hidden = true; $('panel').hidden = false; }
+    catch (e) {
+      if (e.status === 401) { localStorage.removeItem(CLAVE); $('login').hidden = false; $('panel').hidden = true; $('loginErr').textContent = 'Token incorrecto.'; }
+      else { $('loginErr').textContent = 'No pude cargar las ventas (' + e.message + ').'; $('login').hidden = false; }
+    }
+  }
+
+  $('entrar').addEventListener('click', () => { localStorage.setItem(CLAVE, $('token').value.trim()); entrar(); });
+  $('token').addEventListener('keydown', (e) => { if (e.key === 'Enter') $('entrar').click(); });
+  $('salir').addEventListener('click', (e) => { e.preventDefault(); localStorage.removeItem(CLAVE); location.reload(); });
+  $('recargar').addEventListener('click', cargar);
+  $('fMedio').addEventListener('change', pintarVentas);
+  $('fFormato').addEventListener('change', pintarVentas);
+
+  $('gestionar').addEventListener('click', async (e) => {
+    const caja = e.target.closest('.pedido'); if (!caja) return;
+    const id = caja.dataset.id, estado = caja.querySelector('[data-estado]');
+    try {
+      if (e.target.dataset.etapa) {
+        await api('/admin/orderStage', { method: 'POST', body: JSON.stringify({ publicId: id, stage: Number(e.target.dataset.etapa) }) });
+        estado.textContent = 'Etapa guardada ✓'; await cargar();
+      } else if (e.target.hasAttribute('data-guardar')) {
+        await api('/admin/orderStage', { method: 'POST', body: JSON.stringify({ publicId: id, tracking: caja.querySelector('[data-tracking]').value.trim() }) });
+        estado.textContent = 'Seguimiento guardado ✓';
+      } else if (e.target.hasAttribute('data-mail')) {
+        e.target.disabled = true;
+        const r = await api('/admin/sendOrderEmail', { method: 'POST', body: JSON.stringify({ publicId: id }) });
+        estado.textContent = 'Mail enviado a ' + r.to + ' ✓';
+      }
+    } catch (err) { estado.textContent = 'Falló: ' + err.message; }
+    finally { if (e.target.hasAttribute('data-mail')) e.target.disabled = false; }
+  });
+
+  $('csv').addEventListener('click', () => {
+    const cols = ['fecha', 'medio', 'monto', 'moneda', 'formato', 'idioma', 'pedido', 'comprador', 'recibo', 'descargas', 'estado'];
+    const q = (s) => `"${String(s ?? '').replace(/"/g, '""')}"`;
+    const filas = filtradas().map((v) => [new Date(v.fecha).toISOString(), v.medio, v.monto, v.moneda, v.formato, v.idioma, v.ref, v.compradorNombre ? `${v.compradorNombre} (${v.comprador})` : v.comprador, v.recibo, v.descargas, v.estado].map(q).join(','));
+    const blob = new Blob([[cols.join(','), ...filas].join('\n')], { type: 'text/csv;charset=utf-8' });
+    const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = `ventas-libro-${new Date().toISOString().slice(0, 10)}.csv`; a.click();
+  });
+
+  if (localStorage.getItem(CLAVE)) entrar(); else $('login').hidden = false;
+})();
+</script>
+</body>
+</html>

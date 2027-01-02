@@ -11,8 +11,8 @@ export PATH="$HOME/.nvm/versions/node/v22.23.4/bin:$PATH"; unset NODE_OPTIONS
 EST=$(mktemp -d)
 printf '%%PDF-1.4\n%% libro ES de prueba\n' > "$EST/es.pdf"; printf '%%PDF-1.4\n%% livre FR de test\n' > "$EST/fr.pdf"
 npx wrangler d1 execute chatwallet-purchases --local --persist-to "$EST/d" --file=schema.sql > /dev/null
-npx wrangler r2 object put chatwallet-book/cryptoParaSoberanos-v34b.pdf --file="$EST/es.pdf" --local --persist-to "$EST/d" > /dev/null
-npx wrangler r2 object put chatwallet-book/cryptoPourSouverains-v34b.pdf --file="$EST/fr.pdf" --local --persist-to "$EST/d" > /dev/null
+npx wrangler r2 object put chatwallet-book/cryptoParaSoberanos-v35f-ES.pdf --file="$EST/es.pdf" --local --persist-to "$EST/d" > /dev/null
+npx wrangler r2 object put chatwallet-book/cryptoPourSouverains-v35f-FR.pdf --file="$EST/fr.pdf" --local --persist-to "$EST/d" > /dev/null
 node tests/g1-squid-falso.mjs > "$EST/squid.log" 2>&1 & SQ=$!
 # --local-upstream: wrangler dev reescribe el host con el de la 1.ª ruta (api.), que esconde las páginas
 npx wrangler dev --local --persist-to "$EST/d" --port 8787 --local-upstream libro.chatwallet.org \

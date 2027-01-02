@@ -13,7 +13,8 @@ Backend de venta del libro, migrado desde Firebase Cloud Functions a un Worker d
 |---|---|---|
 | `POST` | `/verifyPayment` | Valida la tx on-chain (Arbitrum + Chainlink) y emite token de descarga |
 | `GET`  | `/download?token=` | Sirve el PDF desde R2, gated por token |
-| `GET`  | `/purchases?address=` | Lista las compras de una address |
+| `GET`  | `/purchases?address=` | Dice si una address tiene compras (`hay`), sin datos |
+| `POST` | `/purchases` | Compras con su token de descarga; pide firma de la wallet (`address`, `ts`, `signature`; vence a los 5 min) |
 
 ## Puesta en marcha (una sola vez)
 
@@ -62,7 +63,7 @@ agregá un CNAME proxied a `chatwallet-book-api.workers.dev`.
   signed-URL temporal de Firebase. R2 tiene egress gratis, así que no hay costo de salida.
 - `format` se guarda en `purchases` pero el cobro sigue siendo $10 fijo (paridad). El cobro por
   formato (digital/físico/pickup) llega en la **Capa 1**.
-- `/purchases` devuelve el token como `id` (igual que Firebase) porque el frontend lo usa como
+- `POST /purchases` devuelve el token como `id` (igual que Firebase) porque el frontend lo usa como
   token de descarga al detectar una compra previa.
 
 ## Libro en junas (Ğ1) · libro.chatwallet.org
